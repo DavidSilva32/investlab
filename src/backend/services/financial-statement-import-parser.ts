@@ -226,7 +226,8 @@ function explicitAccountLabel(rows: StatementRawValue[][], headerRow: number) {
   const uniqueValues = new Set(
     values.map((value) => value.toLocaleLowerCase("pt-BR")),
   );
-  return uniqueValues.size === 1 ? (values[0] ?? null) : null;
+  if (uniqueValues.size !== 1) return null;
+  return values[0]!;
 }
 
 export function parseStatementFile(
