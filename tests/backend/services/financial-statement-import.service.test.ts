@@ -257,6 +257,43 @@ describe("FinancialStatementImportService", () => {
     });
   });
 
+  it("returns an explicit file label without treating it as a saved identity", async () => {
+    parseStatementFile.mockReturnValue({
+      hash: "a".repeat(64),
+      headers: ["Data", "Descrição", "Valor"],
+      detectedAccountLabel: "Conta de teste",
+      rows: [{ sourceRow: 2, values: ["14/11/2026", "Compra", "10,00"] }],
+    });
+    listAccountAliases.mockResolvedValue(["Outra", "Conta de teste"]);
+
+    const result = await financialStatementImportService.preview({
+      name: "extrato.csv",
+      buffer: Buffer.from("x"),
+    });
+
+    expect(result.detectedAccountLabel).toBe("Conta de teste");
+    expect(result.accountAliases).toEqual(["Outra", "Conta de teste"]);
+    expect(result).not.toHaveProperty("matchedAccountAlias");
+  });
+
+  it("does not infer a saved account from a bank name alone", async () => {
+    parseStatementFile.mockReturnValue({
+      hash: "a".repeat(64),
+      headers: ["Data", "Descrição", "Valor"],
+      detectedAccountLabel: "Banco Inter",
+      rows: [{ sourceRow: 2, values: ["14/11/2026", "Compra", "10,00"] }],
+    });
+    listAccountAliases.mockResolvedValue(["Inter principal", "Inter"]);
+
+    const result = await financialStatementImportService.preview({
+      name: "extrato.csv",
+      buffer: Buffer.from("x"),
+    });
+
+    expect(result.detectedAccountLabel).toBe("Banco Inter");
+    expect(result).not.toHaveProperty("matchedAccountAlias");
+  });
+
   it("infers ISO dates and dot decimal values from the file content", async () => {
     parseStatementFile.mockReturnValue({
       hash: "a".repeat(64),

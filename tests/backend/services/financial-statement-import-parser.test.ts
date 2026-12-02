@@ -41,6 +41,7 @@ describe("financial statement import parser", () => {
       "Valor",
       "Saldo",
     ]);
+    expect(parsed.detectedAccountLabel).toBe("Conta de teste");
     expect(parsed.rows).toHaveLength(2);
     expect(parsed.rows[0]).toMatchObject({
       sourceRow: 7,
@@ -111,6 +112,23 @@ describe("financial statement import parser", () => {
 
     expect(parsed).not.toHaveProperty("source");
     expect(parsed.rows).toHaveLength(1);
+  });
+
+  it("does not guess the account from conflicting metadata or file name", () => {
+    const parsed = parseStatementFile(
+      "inter-extrato.csv",
+      Buffer.from(
+        [
+          "Conta;Conta principal",
+          "Nome da conta;Conta secundária",
+          "Data;Descrição;Valor",
+          "14/11/2026;Compra;10,00",
+        ].join("\n"),
+        "utf8",
+      ),
+    );
+
+    expect(parsed.detectedAccountLabel).toBeNull();
   });
 
   it("requires valid dates and amounts and supports debit and credit columns", () => {

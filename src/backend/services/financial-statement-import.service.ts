@@ -559,12 +559,15 @@ export class FinancialStatementImportService {
     );
     const accountAliases =
       await financialStatementImportRepository.listAccountAliases();
+    const detectedAccountLabel =
+      parsedFile.detectedAccountLabel?.trim() || null;
     return {
       hash: parsedFile.hash,
       headers: parsedFile.headers,
       coverageStart: recognizedDates[0] ?? null,
       coverageEnd: recognizedDates.at(-1) ?? null,
       accountAliases,
+      detectedAccountLabel,
       mapping,
       rows: rows.map((row) => {
         const descriptionKey = normalizeStatementDescription(row.description);
