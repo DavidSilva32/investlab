@@ -13,6 +13,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({ request: vi.fn() }));
 const state = vi.hoisted(() => ({ supportView: false, searchParams: "" }));
 vi.mock("@/lib/api-client", () => ({
+  ApiError: class ApiError extends Error {
+    constructor(message: string) {
+      super(message);
+      this.name = "ApiError";
+    }
+  },
   apiRequest: (url: string, ...args: unknown[]) => api.request(url, ...args),
 }));
 vi.mock("@/components/app-shell", () => ({
@@ -25,6 +31,24 @@ vi.mock("next/navigation", () => ({
 import { FinancialOverview } from "@/app/(private)/financas/_components/financial-overview";
 
 const categoryId = "24e0fa40-0563-4e4e-a52e-64fab0e6f79f";
+const noPortfolioHistory = {
+  availablePeriods: [],
+  history: [],
+  selectedPeriod: null,
+  untrackedManualPositionCount: 0,
+  status: "no_history" as const,
+  dateAlignment: "unavailable" as const,
+  compositionCoverage: "unknown" as const,
+  valuationMethodCoverage: "unknown" as const,
+  current: null,
+  previous: null,
+  observedChangeCents: null,
+  gapMonths: 0,
+  flowSeparation: {
+    status: "unavailable" as const,
+    explanation: "Não é possível separar aportes e rendimentos.",
+  },
+};
 const overview = {
   summary: {
     expectedIncome: null,
@@ -72,6 +96,8 @@ beforeEach(() => {
       return Promise.resolve(overview);
     if (url.startsWith("/api/financial-recurrences"))
       return Promise.resolve({ recurrences: [], recurrenceOccurrences: [] });
+    if (url.startsWith("/api/portfolio/monthly-review"))
+      return Promise.resolve(noPortfolioHistory);
     return Promise.resolve({});
   });
 });
@@ -84,6 +110,49 @@ afterEach(() => {
 });
 
 describe("FinancialOverview", () => {
+  it("loads the portfolio review for the selected finance month", async () => {
+    renderFinance();
+
+    expect(
+      await screen.findByText(/Ainda não há retratos mensais da carteira/),
+    ).toBeTruthy();
+    const financeRequest = api.request.mock.calls.find(([url]) =>
+      String(url).startsWith("/api/finance-overview?month="),
+    );
+    const portfolioRequest = api.request.mock.calls.find(([url]) =>
+      String(url).startsWith("/api/portfolio/monthly-review?period="),
+    );
+    const financeMonth = new URLSearchParams(
+      String(financeRequest?.[0]).split("?")[1],
+    ).get("month");
+
+    expect(portfolioRequest?.[0]).toBe(
+      `/api/portfolio/monthly-review?period=${financeMonth}`,
+    );
+  });
+
+  it("keeps the finance screen available when the portfolio review fails", async () => {
+    api.request.mockImplementation((url: string) => {
+      if (url.startsWith("/api/finance-overview"))
+        return Promise.resolve(overview);
+      if (url.startsWith("/api/portfolio/monthly-review"))
+        return Promise.reject(new Error("detalhe interno"));
+      if (url.startsWith("/api/financial-recurrences"))
+        return Promise.resolve({ recurrences: [], recurrenceOccurrences: [] });
+      return Promise.resolve({});
+    });
+
+    renderFinance();
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Não foi possível carregar a revisão da carteira.",
+    );
+    expect(screen.queryByText("detalhe interno")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Fluxo do mês" })).toBeTruthy();
+    expect(screen.getByText("Lançamentos e vencimentos")).toBeTruthy();
+    expect(screen.getByText("Entradas realizadas")).toBeTruthy();
+  });
+
   it("shows only realized totals and a category breakdown without card reconciliation", async () => {
     renderFinance();
 
@@ -572,7 +641,7 @@ describe("FinancialOverview", () => {
     ).toBeNull();
   });
 
-  it("refreshes finance data after closing a past month", async () => {
+  it("loads a past month without requiring a manual close action", async () => {
     const user = userEvent.setup();
     let overviewReads = 0;
     api.request.mockImplementation((url: string) => {
@@ -582,23 +651,26 @@ describe("FinancialOverview", () => {
       }
       if (url.startsWith("/api/financial-recurrences"))
         return Promise.resolve({ recurrences: [], recurrenceOccurrences: [] });
+      if (url.startsWith("/api/portfolio/monthly-review"))
+        return Promise.resolve(noPortfolioHistory);
       return Promise.resolve({});
     });
     renderFinance();
     await screen.findByText(/Ainda não há registros neste mês/);
     await user.click(screen.getByRole("button", { name: "Mês anterior" }));
     await waitFor(() => expect(overviewReads).toBeGreaterThanOrEqual(2));
-    await user.click(screen.getByRole("button", { name: "Fechar mês" }));
-    await user.click(
-      screen.getByRole("button", { name: "Confirmar fechamento" }),
+    expect(screen.getByText("novembro de 2026")).toBeTruthy();
+    await waitFor(() =>
+      expect(api.request).toHaveBeenCalledWith(
+        "/api/portfolio/monthly-review?period=2026-11",
+        undefined,
+        "Não foi possível carregar os fechamentos da carteira.",
+      ),
     );
-
-    await waitFor(() => expect(overviewReads).toBeGreaterThanOrEqual(3));
-    expect(api.request).toHaveBeenCalledWith(
-      "/api/finance-close",
-      expect.objectContaining({ method: "POST" }),
-      "Não foi possível fechar o mês.",
-    );
+    expect(screen.queryByRole("button", { name: "Fechar mês" })).toBeNull();
+    expect(
+      api.request.mock.calls.some(([url]) => url === "/api/finance-close"),
+    ).toBe(false);
   });
 
   it("retries recurring data and creates a model from a launch", async () => {
