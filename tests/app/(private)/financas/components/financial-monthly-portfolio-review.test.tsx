@@ -151,6 +151,19 @@ describe("FinancialMonthlyPortfolioReview", () => {
     expect(screen.queryByText(/Diferença observada/)).toBeNull();
   });
 
+  it("keeps the first-snapshot message when its current summary is missing", async () => {
+    api.request.mockResolvedValueOnce(
+      review("no_previous_close", {
+        current: null,
+        previous: null,
+        observedChangeCents: null,
+      }),
+    );
+    renderReview();
+
+    expect(await screen.findByText(/primeiro retrato disponível/)).toBeTruthy();
+  });
+
   it("labels partial comparison and shows coverage gaps", async () => {
     api.request.mockResolvedValueOnce(
       review("partial", {
@@ -235,6 +248,17 @@ describe("FinancialMonthlyPortfolioReview", () => {
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Falha segura.",
     );
+  });
+
+  it("shows the empty-history fallback when the query resolves without data", async () => {
+    api.request.mockResolvedValueOnce(null);
+    renderReview();
+
+    expect(
+      await screen.findByText(
+        "Não há retratos mensais da carteira disponíveis para este mês.",
+      ),
+    ).toBeTruthy();
   });
 
   it("renders loading and retries a safe error message", async () => {
