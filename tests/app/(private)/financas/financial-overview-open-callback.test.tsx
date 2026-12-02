@@ -12,6 +12,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock("@/lib/api-client", () => ({
+  ApiError: class ApiError extends Error {
+    constructor(message: string) {
+      super(message);
+      this.name = "ApiError";
+    }
+  },
   apiRequest: (url: string, ...args: unknown[]) => api.request(url, ...args),
 }));
 vi.mock("@/components/app-shell", () => ({ useAdminSupportView: () => false }));

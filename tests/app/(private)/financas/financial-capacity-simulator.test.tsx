@@ -14,6 +14,17 @@ const toast = vi.hoisted(() => ({ error: vi.fn() }));
 vi.mock("@/lib/api-client", () => ({ apiRequest: api.request }));
 vi.mock("sonner", () => ({ toast }));
 
+const currentMonth = (() => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(new Date());
+  const year = parts.find((part) => part.type === "year")?.value;
+  const month = parts.find((part) => part.type === "month")?.value;
+  return `${year}-${month}`;
+})();
+
 import { FinancialCapacitySimulator } from "@/app/(private)/financas/_components/financial-capacity-simulator";
 
 const baseline = (
@@ -91,9 +102,9 @@ describe("FinancialCapacitySimulator", () => {
   it("uses the current-month baseline explanation after a successful simulation", async () => {
     const user = userEvent.setup();
     api.request
-      .mockResolvedValueOnce(baseline("2026-11"))
-      .mockResolvedValueOnce(simulation("2026-11"));
-    render(<FinancialCapacitySimulator month="2026-11" />);
+      .mockResolvedValueOnce(baseline(currentMonth))
+      .mockResolvedValueOnce(simulation(currentMonth));
+    render(<FinancialCapacitySimulator month={currentMonth} />);
     await user.click(
       screen.getByRole("button", { name: "Simular mudança no mês" }),
     );
