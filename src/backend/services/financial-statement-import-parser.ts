@@ -207,6 +207,29 @@ function headerIndex(rows: StatementRawValue[][]) {
   return candidates.find((candidate) => candidate.score === 3)?.index ?? 0;
 }
 
+function explicitAccountLabel(rows: StatementRawValue[][], headerRow: number) {
+  const accountLabels = new Set([
+    "account",
+    "account name",
+    "bank account",
+    "conta",
+    "conta bancaria",
+    "identificacao da conta",
+    "nome da conta",
+  ]);
+  const values = rows.slice(0, headerRow).flatMap((row) => {
+    const key = normalizeHeader(row[0]);
+    if (!accountLabels.has(key)) return [];
+    const value = String(row[1] ?? "").trim();
+    return value ? [value] : [];
+  });
+  const uniqueValues = new Set(
+    values.map((value) => value.toLocaleLowerCase("pt-BR")),
+  );
+  if (uniqueValues.size !== 1) return null;
+  return values[0]!;
+}
+
 export function parseStatementFile(
   fileName: string,
   buffer: Buffer,
@@ -214,6 +237,7 @@ export function parseStatementFile(
   hash: string;
   headers: string[];
   rows: StatementRawRow[];
+  detectedAccountLabel: string | null;
 } {
   if (!/\.(csv|xls|xlsx)$/i.test(fileName)) {
     throw new ApplicationError("Use um arquivo CSV, XLS ou XLSX.", 400);
@@ -268,6 +292,7 @@ export function parseStatementFile(
     });
   }
   const headerRow = headerIndex(matrix);
+  const detectedAccountLabel = explicitAccountLabel(matrix, headerRow);
   const rows = matrix.slice(headerRow);
   if (rows.length < 2) {
     throw new ApplicationError(
@@ -319,6 +344,7 @@ export function parseStatementFile(
     hash: createHash("sha256").update(buffer).digest("hex"),
     headers,
     rows: rawRows,
+    detectedAccountLabel,
   };
 }
 

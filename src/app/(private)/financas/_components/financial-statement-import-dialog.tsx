@@ -37,6 +37,7 @@ type PreviewResponse = {
   coverageStart?: string | null;
   coverageEnd?: string | null;
   accountAliases?: string[];
+  detectedAccountLabel?: string | null;
   rows: Array<
     ParsedStatementRow & {
       alreadyImported?: boolean;
@@ -69,6 +70,33 @@ type ReviewRow = ParsedStatementRow & {
   categorySource?: "saved" | "suggested";
   included: boolean;
 };
+
+function normalizeAccountLabel(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLocaleLowerCase("pt-BR");
+}
+
+export function isStatementImportRowIgnored(input: {
+  alreadyImported?: boolean;
+  hasUnresolvedManualDuplicate: boolean;
+  manualDuplicateEntryId: string;
+  accountDuplicateEntryId: string;
+  matchesSelectedAccount: boolean;
+}) {
+  if (input.alreadyImported) return true;
+  return (
+    !input.hasUnresolvedManualDuplicate &&
+    Boolean(
+      input.manualDuplicateEntryId ||
+      input.accountDuplicateEntryId ||
+      input.matchesSelectedAccount,
+    )
+  );
+}
+
 function toIsoDate(value: string | null) {
   if (!value) return null;
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
@@ -140,6 +168,7 @@ export function FinancialStatementImportDialog({
   const [reviewRows, setReviewRows] = useState<ReviewRow[]>([]);
   const [rememberCategories, setRememberCategories] = useState(true);
   const [accountAlias, setAccountAlias] = useState("");
+  const [accountChoice, setAccountChoice] = useState("unknown");
   const [linkLegacyDuplicates, setLinkLegacyDuplicates] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -147,13 +176,29 @@ export function FinancialStatementImportDialog({
     () => reviewRows.filter((row) => row.included),
     [reviewRows],
   );
+  const detectedAccountLabel = preview?.detectedAccountLabel;
+  const suggestedSavedAliases = detectedAccountLabel
+    ? (preview?.accountAliases ?? []).filter(
+        (alias) =>
+          normalizeAccountLabel(alias) ===
+          normalizeAccountLabel(detectedAccountLabel),
+      )
+    : [];
+  const suggestedAlias =
+    suggestedSavedAliases.length === 1
+      ? suggestedSavedAliases[0]
+      : (preview?.detectedAccountLabel?.trim() ?? "");
+  const missingNewAccountLabel =
+    accountChoice === "new" && !accountAlias.trim();
   const matchesSelectedAccount = (row: ReviewRow) =>
     Boolean(
       accountAlias.trim() &&
-      row.possibleDuplicateAccountAliases.some(
+      [
+        ...row.possibleDuplicateAccountAliases,
+        ...row.otherPossibleDuplicateAccountAliases,
+      ].some(
         (alias) =>
-          alias.trim().toLocaleLowerCase("pt-BR") ===
-          accountAlias.trim().toLocaleLowerCase("pt-BR"),
+          normalizeAccountLabel(alias) === normalizeAccountLabel(accountAlias),
       ),
     );
   const legacyDuplicateCandidate = (row: ReviewRow) =>
@@ -179,6 +224,10 @@ export function FinancialStatementImportDialog({
     (!accountAlias.trim() ||
       row.possibleDuplicateAccountAliases.some((alias) => !alias.trim()) ||
       row.otherPossibleDuplicateAccountAliases.some((alias) => !alias.trim()));
+  const hasUnresolvedManualDuplicate = (row: ReviewRow) =>
+    row.manualDuplicateCandidates.length > 0 &&
+    !row.manualDuplicateEntryId &&
+    !row.confirmedDistinct;
   const legacyDuplicateRows = accountAlias.trim()
     ? includedRows.filter((row) => legacyDuplicateCandidate(row))
     : [];
@@ -199,23 +248,45 @@ export function FinancialStatementImportDialog({
       (Boolean(selectedAccountDuplicateEntryId(row)) && !accountAlias.trim()) ||
       (row.manualDuplicateCandidates.length > 0 &&
         !row.manualDuplicateEntryId &&
-        !row.confirmedDistinct),
+        !row.confirmedDistinct) ||
+      missingNewAccountLabel,
   );
-  const duplicateCount = reviewRows.filter(
+  const ignoredRows = includedRows.filter((row) =>
+    isStatementImportRowIgnored({
+      alreadyImported: row.alreadyImported,
+      hasUnresolvedManualDuplicate: hasUnresolvedManualDuplicate(row),
+      manualDuplicateEntryId: row.manualDuplicateEntryId,
+      accountDuplicateEntryId: selectedAccountDuplicateEntryId(row),
+      matchesSelectedAccount: matchesSelectedAccount(row),
+    }),
+  );
+  const pendingReviewRows = includedRows.filter(
     (row) =>
-      requiresDuplicateReview(row) ||
-      row.alreadyImported ||
-      row.manualDuplicateCandidates.length > 0 ||
-      row.reversalReview,
-  ).length;
+      !ignoredRows.includes(row) &&
+      (row.errors.length > 0 ||
+        (!row.categoryId && !row.alreadyImported) ||
+        (requiresDuplicateReview(row) &&
+          !row.confirmedDistinct &&
+          !row.accountDuplicateEntryId) ||
+        (row.manualDuplicateCandidates.length > 0 &&
+          !row.manualDuplicateEntryId &&
+          !row.confirmedDistinct) ||
+        row.reversalReview),
+  );
+  const importableCount = Math.max(
+    0,
+    includedRows.length - ignoredRows.length - pendingReviewRows.length,
+  );
+  const ignoredCount = ignoredRows.length;
   const rowsForReview = reviewRows.filter((row) => !row.alreadyImported);
-  const classifiedAutomaticallyCount = includedRows.filter(
-    (row) =>
-      row.categorySource === "saved" || row.categorySource === "suggested",
-  ).length;
-  const needsCategoryCount = includedRows.filter(
-    (row) => row.kind && !row.categoryId && !row.alreadyImported,
-  ).length;
+  const duplicateWillBeIgnored = (row: ReviewRow) =>
+    isStatementImportRowIgnored({
+      alreadyImported: row.alreadyImported,
+      hasUnresolvedManualDuplicate: hasUnresolvedManualDuplicate(row),
+      manualDuplicateEntryId: row.manualDuplicateEntryId,
+      accountDuplicateEntryId: selectedAccountDuplicateEntryId(row),
+      matchesSelectedAccount: matchesSelectedAccount(row),
+    });
   const activeCategories = categories.filter((category) => category.active);
   const reset = () => {
     requestGeneration.current += 1;
@@ -224,6 +295,7 @@ export function FinancialStatementImportDialog({
     setReviewRows([]);
     setRememberCategories(true);
     setAccountAlias("");
+    setAccountChoice("unknown");
     setLinkLegacyDuplicates(false);
     setLoading(false);
   };
@@ -243,6 +315,8 @@ export function FinancialStatementImportDialog({
       const result = await postPreview(selected);
       if (generation !== requestGeneration.current) return;
       setPreview(result);
+      setAccountAlias("");
+      setAccountChoice("unknown");
       setReviewRows(
         result.rows.map((row) => ({
           ...row,
@@ -349,11 +423,32 @@ export function FinancialStatementImportDialog({
             : row,
         );
       }
+      const fingerprintChanged =
+        patch.kind !== undefined ||
+        patch.description !== undefined ||
+        patch.actualDate !== undefined ||
+        patch.amount !== undefined;
       return rows.map((row) =>
         row.sourceRow === current.sourceRow
           ? {
               ...row,
               ...patch,
+              ...(fingerprintChanged
+                ? {
+                    possibleDuplicate: false,
+                    possibleDuplicateAccountAliases: [],
+                    otherPossibleDuplicateAccountAliases: [],
+                    accountDuplicateCandidates: [],
+                    accountDuplicateEntryId: "",
+                    manualDuplicateCandidates: [],
+                    manualDuplicateEntryId: "",
+                    confirmedDistinct: false,
+                    ...(patch.description !== undefined ||
+                    patch.kind !== undefined
+                      ? { reversalReview: false }
+                      : {}),
+                  }
+                : {}),
               ...(patch.description !== undefined || patch.kind !== undefined
                 ? { categoryId: "", categorySource: undefined }
                 : {}),
@@ -413,25 +508,79 @@ export function FinancialStatementImportDialog({
           )}
           {reviewRows.length > 0 && (
             <section className="space-y-3">
-              <label className="block space-y-1 text-sm">
-                Conta deste extrato
-                <Input
-                  value={accountAlias}
-                  onChange={(event) => {
-                    setAccountAlias(event.target.value);
-                    setLinkLegacyDuplicates(false);
-                  }}
-                  maxLength={80}
-                  list="financial-statement-account-aliases"
-                  placeholder="Ex.: Inter principal"
-                  aria-label="Conta deste extrato"
-                />
-                <datalist id="financial-statement-account-aliases">
-                  {(preview?.accountAliases ?? []).map((alias) => (
-                    <option key={alias} value={alias} />
-                  ))}
-                </datalist>
-              </label>
+              <div className="space-y-2">
+                <label className="block space-y-1 text-sm">
+                  Conta do extrato
+                  <Select
+                    value={accountChoice}
+                    onValueChange={(value) => {
+                      setAccountChoice(value);
+                      setAccountAlias(
+                        value.startsWith("saved:")
+                          ? value.slice(6)
+                          : value === "suggested"
+                            ? suggestedAlias
+                            : "",
+                      );
+                      setLinkLegacyDuplicates(false);
+                    }}
+                  >
+                    <SelectTrigger aria-label="Conta do extrato">
+                      <SelectValue placeholder="Escolha se quiser associar uma conta" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="unknown">
+                        Não identificar esta conta agora
+                      </SelectItem>
+                      {(preview?.accountAliases ?? []).map((alias) => (
+                        <SelectItem key={alias} value={`saved:${alias}`}>
+                          {alias}
+                        </SelectItem>
+                      ))}
+                      {preview?.detectedAccountLabel && (
+                        <SelectItem value="suggested">
+                          Usar identificação do arquivo: {suggestedAlias}
+                        </SelectItem>
+                      )}
+                      <SelectItem value="new">Adicionar outra conta</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </label>
+                {accountChoice === "new" && (
+                  <label className="block space-y-1 text-sm">
+                    Nome para reconhecer esta conta nos próximos extratos
+                    <Input
+                      value={accountAlias}
+                      onChange={(event) => {
+                        setAccountAlias(event.target.value);
+                        setLinkLegacyDuplicates(false);
+                      }}
+                      maxLength={80}
+                      placeholder="Ex.: Conta principal"
+                      aria-label="Nome para reconhecer esta conta"
+                      aria-invalid={missingNewAccountLabel}
+                    />
+                    {missingNewAccountLabel && (
+                      <span className="block text-xs text-destructive">
+                        Informe um nome para reconhecer esta conta.
+                      </span>
+                    )}
+                  </label>
+                )}
+                {preview?.detectedAccountLabel ? (
+                  <p className="text-xs text-muted-foreground">
+                    O arquivo informa “{preview.detectedAccountLabel}”. Isso não
+                    identifica uma conta salva com segurança. Selecione a
+                    sugestão para usar esse nome ou escolha uma conta salva.
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Este arquivo não identifica a conta de forma confiável. A
+                    escolha ajuda a reconhecer movimentos já registrados; sem
+                    escolher, possíveis coincidências ficam para revisão.
+                  </p>
+                )}
+              </div>
               {legacyDuplicateRows.length > 0 && (
                 <label className="flex cursor-pointer items-start gap-2 rounded-md border p-3 text-sm">
                   <Checkbox
@@ -456,15 +605,10 @@ export function FinancialStatementImportDialog({
                 aparecem nele.
               </p>
               <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <p>
-                  {includedRows.length} de {reviewRows.length} linhas
-                  selecionadas · {classifiedAutomaticallyCount}{" "}
-                  {classifiedAutomaticallyCount === 1
-                    ? "classificada automaticamente"
-                    : "classificadas automaticamente"}{" "}
-                  · {needsCategoryCount}{" "}
-                  {needsCategoryCount === 1 ? "pendente" : "pendentes"}
-                  {duplicateCount > 0 && ` · ${duplicateCount} para revisar`}
+                <p role="status" aria-live="polite">
+                  {missingNewAccountLabel
+                    ? "Informe um nome para reconhecer a nova conta e continuar."
+                    : `${importableCount} para importar · ${ignoredCount} associados ou ignorados · ${pendingReviewRows.length} para revisar`}
                 </p>
                 {linkLegacyDuplicates && legacyDuplicateRows.length > 0 && (
                   <p>{legacyDuplicateRows.length} repetições serão ignoradas</p>
@@ -499,15 +643,6 @@ export function FinancialStatementImportDialog({
                         !selectedAccountDuplicateEntryId(row)
                       )
                         rowErrors.push("Escolha uma categoria.");
-                      if (
-                        row.included &&
-                        requiresDuplicateReview(row) &&
-                        !row.confirmedDistinct &&
-                        !row.accountDuplicateEntryId
-                      )
-                        rowErrors.push(
-                          "Confirme que é um movimento diferente ou desmarque para não importar.",
-                        );
                       if (
                         row.included &&
                         selectedAccountDuplicateEntryId(row) &&
@@ -644,8 +779,7 @@ export function FinancialStatementImportDialog({
                           </td>
                           <td className="break-words p-2 text-xs">
                             {row.possibleDuplicate &&
-                              (matchesSelectedAccount(row) ||
-                                batchDuplicateEntryId(row)) && (
+                              duplicateWillBeIgnored(row) && (
                                 <p className="mb-2 font-medium text-muted-foreground">
                                   Será ignorada como duplicidade.
                                 </p>
@@ -769,15 +903,6 @@ export function FinancialStatementImportDialog({
                     !selectedAccountDuplicateEntryId(row)
                   )
                     rowErrors.push("Escolha uma categoria.");
-                  if (
-                    row.included &&
-                    requiresDuplicateReview(row) &&
-                    !row.confirmedDistinct &&
-                    !row.accountDuplicateEntryId
-                  )
-                    rowErrors.push(
-                      "Confirme que é um movimento diferente ou desmarque para não importar.",
-                    );
                   if (
                     row.included &&
                     selectedAccountDuplicateEntryId(row) &&
@@ -1011,13 +1136,11 @@ export function FinancialStatementImportDialog({
                           )}
                         </label>
                       )}
-                      {row.possibleDuplicate &&
-                        (matchesSelectedAccount(row) ||
-                          batchDuplicateEntryId(row)) && (
-                          <p className="mb-2 font-medium text-muted-foreground">
-                            Será ignorada como duplicidade.
-                          </p>
-                        )}
+                      {row.possibleDuplicate && duplicateWillBeIgnored(row) && (
+                        <p className="mb-2 font-medium text-muted-foreground">
+                          Será ignorada como duplicidade.
+                        </p>
+                      )}
                       {rowErrors.map((message) => (
                         <p key={message} className="text-xs text-destructive">
                           {message}
@@ -1028,13 +1151,6 @@ export function FinancialStatementImportDialog({
                           Possível estorno/reembolso. Não será renda até ser
                           conferido.
                         </p>
-                      )}
-                      {rowErrors.length > 0 && (
-                        <div className="space-y-1 text-xs text-destructive">
-                          {rowErrors.map((message) => (
-                            <p key={message}>{message}</p>
-                          ))}
-                        </div>
                       )}
                     </article>
                   );
@@ -1053,13 +1169,6 @@ export function FinancialStatementImportDialog({
                   </span>
                 </span>
               </label>
-              {duplicateCount > 0 && (
-                <p className="rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">
-                  {duplicateCount === 1
-                    ? "1 lançamento precisa de revisão antes da importação."
-                    : `${duplicateCount} lançamentos precisam de revisão antes da importação.`}
-                </p>
-              )}
             </section>
           )}
         </div>
