@@ -7,10 +7,7 @@ import { FinancialCategoryChart } from "@/app/(private)/financas/_components/fin
 import { FinancialCapacitySimulator } from "@/app/(private)/financas/_components/financial-capacity-simulator";
 import { FinancialStatementImportDialog } from "@/app/(private)/financas/_components/financial-statement-import-dialog";
 import { FinancialEntryReviews } from "@/app/(private)/financas/_components/financial-entry-reviews";
-import {
-  FinancialMonthClose,
-  type FinancialMonthClose as FinancialMonthCloseData,
-} from "@/app/(private)/financas/_components/financial-month-close";
+import { FinancialMonthlyPortfolioReview } from "@/app/(private)/financas/_components/financial-monthly-portfolio-review";
 import { FinancialRecurrencesSheet as RecurrencesSheet } from "@/app/(private)/financas/_components/financial-recurrences-sheet";
 import { useCallback, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -136,7 +133,6 @@ type Overview = {
     completeness: "recorded_only";
     explanation: string;
   };
-  close: FinancialMonthCloseData | null;
   categories: Category[];
 };
 type RecurrenceOverview = {
@@ -332,12 +328,7 @@ export function FinancialOverview() {
             income={data?.categoryBreakdown?.income ?? []}
             expenses={data?.categoryBreakdown?.expenses ?? []}
           />
-          <FinancialMonthClose
-            month={month}
-            close={data?.close ?? null}
-            readOnly={!canEdit}
-            onClosed={() => void invalidateFinances(client)}
-          />
+          <FinancialMonthlyPortfolioReview month={month} />
           <FinancialEntryReviews
             transfers={data?.transferCandidates ?? []}
             reversals={data?.reversalReviews ?? []}
