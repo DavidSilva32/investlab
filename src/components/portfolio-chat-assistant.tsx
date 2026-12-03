@@ -20,13 +20,15 @@ import {
   parsePortfolioChatManualPositionRequest,
   rankPortfolioChatIntentSuggestions,
   normalizePortfolioChatText,
-  parsePortfolioChatCdiPercentage,
+  resolvePortfolioChatFinanceFollowup,
+  type PortfolioChatFinanceContext,
   resolvePortfolioChatSuggestionReply,
   resolvePortfolioChatDomainFromSuggestion,
   type PortfolioChatManualPositionRequest,
   type PortfolioChatIntent,
   type PortfolioChatMatch,
 } from "@/lib/portfolio-chat-intent";
+import { parsePortfolioChatReserveCdiReply } from "@/lib/portfolio-chat-reserve-cdi-reply";
 import { PortfolioChatManualPosition } from "@/components/portfolio-chat-manual-position";
 import {
   PortfolioChatWealthChart,
@@ -97,6 +99,7 @@ type PortfolioChatQueryResponse = {
   message: string;
   items?: PortfolioChatListedPosition[];
   clarification?: "cdi_percentage";
+  financeContext?: PortfolioChatFinanceContext;
 };
 type PortfolioChatQueryMatch = PortfolioChatMatch & {
   intent:
@@ -420,8 +423,8 @@ function AssistantConversation({
   const [promptSuggestions, setPromptSuggestions] = useState<
     PortfolioChatIntent[]
   >([]);
-  const [pendingCdiMatch, setPendingCdiMatch] =
-    useState<PortfolioChatQueryMatch | null>(null);
+  const pendingCdiMatch = useRef<PortfolioChatQueryMatch | null>(null);
+  const financeContext = useRef<PortfolioChatFinanceContext | null>(null);
   const [assetChoices, setAssetChoices] = useState<AssetChoice[]>([]);
   const [assetList, setAssetList] = useState<PortfolioChatListedPosition[]>([]);
   const [assetChoiceLimit, setAssetChoiceLimit] = useState(8);
@@ -442,6 +445,10 @@ function AssistantConversation({
       destinationBreakdown?: PortfolioDestinationValue[],
       portfolioTotal?: number,
     ) => {
+      if (role === "user") {
+        financeContext.current = null;
+        pendingCdiMatch.current = null;
+      }
       const id = messageSequence.current + 1;
       messageSequence.current = id;
       setMessages((current) => [
@@ -465,7 +472,7 @@ function AssistantConversation({
   const queryPortfolio = useCallback(
     async (match: PortfolioChatQueryMatch) => {
       setIsPortfolioQueryPending(true);
-      setPendingCdiMatch(null);
+      pendingCdiMatch.current = null;
       setIntent(null);
       setAssetChoices([]);
       setAssetList([]);
@@ -496,6 +503,7 @@ function AssistantConversation({
             cdiPercentage: match.cdiPercentage,
             month: match.month,
             compareMonth: match.compareMonth,
+            financeView: match.financeView,
             review: match.review,
             dimension: match.dimension,
             limit: match.limit,
@@ -514,12 +522,15 @@ function AssistantConversation({
           return;
         }
         addMessage("assistant", data.message);
+        if (match.intent === "finance-compare") {
+          financeContext.current = data.financeContext ?? null;
+        }
         if (
           match.intent === "reserve-yield" &&
-          match.cdiPercentage === undefined &&
-          data.clarification === "cdi_percentage"
+          (match.cdiPercentage !== undefined ||
+            data.clarification === "cdi_percentage")
         ) {
-          setPendingCdiMatch(match);
+          pendingCdiMatch.current = match;
         }
         if (match.intent === "asset-list") {
           setAssetList(data.items ?? []);
@@ -783,35 +794,43 @@ function AssistantConversation({
       );
       return true;
     }
-    if (
-      pendingCdiMatch &&
-      /^(?:(?:e|a|rende|rendimento|paga|pode simular com)\s+)?\d{1,4}(?:[.,]\d{1,4})?\s*%\s*(?:(?:do\s+)?cdi)?[.!?]?$/iu.test(
-        message,
-      )
-    ) {
-      const percentage = parsePortfolioChatCdiPercentage(
-        message.replace(/[.!?]$/, ""),
-      );
-      addMessage("user", message);
-      setDraft("");
-      if (percentage === undefined) {
-        addMessage(
-          "assistant",
-          "Informe um percentual do CDI maior que zero e de até 1.000%, por exemplo, 105% do CDI.",
-        );
-      } else {
-        void queryPortfolio({ ...pendingCdiMatch, cdiPercentage: percentage });
+    const reserveContext = pendingCdiMatch.current;
+    if (reserveContext) {
+      const reply = parsePortfolioChatReserveCdiReply(message);
+      if (reply) {
+        addMessage("user", message);
+        setDraft("");
+        if (reply.percentage === undefined) {
+          pendingCdiMatch.current = reserveContext;
+          addMessage(
+            "assistant",
+            "Informe um percentual do CDI maior que zero e de até 1.000%, por exemplo, 105% do CDI.",
+          );
+        } else {
+          void queryPortfolio({
+            ...reserveContext,
+            cdiPercentage: reply.percentage,
+          });
+        }
+        return true;
       }
-      return true;
     }
 
-    setPendingCdiMatch(null);
+    const financeFollowup = resolvePortfolioChatFinanceFollowup(
+      message,
+      financeContext.current,
+    );
     addMessage("user", message);
     setDraft("");
     setPromptSuggestions([]);
     setAssetList([]);
     setSelectedObjective(null);
     setPlanningHref(null);
+
+    if (financeFollowup && isRemotePortfolioChatMatch(financeFollowup)) {
+      void queryPortfolio(financeFollowup);
+      return true;
+    }
 
     if (isPortfolioChatManualPositionRequestAmbiguous(message)) {
       addMessage(
@@ -873,7 +892,8 @@ function AssistantConversation({
     setSelectedObjective(null);
     setPlanningHref(null);
     setPendingMessage(null);
-    setPendingCdiMatch(null);
+    pendingCdiMatch.current = null;
+    financeContext.current = null;
     setSuggestionSource("");
     setPromptSuggestions([]);
     setAssetChoices([]);

@@ -8,6 +8,7 @@ import {
   parsePortfolioChatCdiPercentage,
   resolvePortfolioChatSuggestionReply,
   resolvePortfolioChatDomainFromSuggestion,
+  resolvePortfolioChatFinanceFollowup,
   recognizePortfolioChatMessage,
 } from "@/lib/portfolio-chat-intent";
 import { reserveObjectiveId } from "@/lib/portfolio-objectives";
@@ -811,5 +812,95 @@ describe("datas e limites conversacionais", () => {
     expect(
       recognizePortfolioChatMessage("Mostra top 20 ativos por peso")?.limit,
     ).toBe(10);
+  });
+});
+
+describe("natural spending follow-ups", () => {
+  const now = new Date("2026-12-03T18:00:00Z");
+  const context = { month: "2026-12", compareMonth: "2026-11" };
+
+  it.each([
+    "Quanto gastei este mês?",
+    "Me diz quanto que eu gastei nesse mês.",
+    "Qual foi o total das despesas em novembro de 2026?",
+    "Meus gastos em 2026-11",
+    "Quanto gastei?",
+  ])("recognizes a standalone monthly total: %s", (question) => {
+    expect(recognizePortfolioChatMessage(question)).toMatchObject({
+      intent: "finance-compare",
+      financeView: "expenses",
+    });
+  });
+
+  it.each([
+    "Quanto gastei no cartão?",
+    "Quanto gastei ontem?",
+    "Quanto gastei em alimentação este mês?",
+  ])("does not pretend to support a narrower scope: %s", (question) => {
+    expect(recognizePortfolioChatMessage(question)).toBeNull();
+  });
+
+  it.each([
+    ["E no passado?", "2026-11"],
+    ["E no mês anterior?", "2026-11"],
+    ["E no mês retrasado?", "2026-10"],
+    ["E em outubro de 2026?", "2026-10"],
+    ["E em 2026-11?", "2026-11"],
+  ])("keeps the active month as comparison for %s", (question, month) => {
+    expect(
+      resolvePortfolioChatFinanceFollowup(question, context, now),
+    ).toMatchObject({
+      intent: "finance-compare",
+      month,
+      compareMonth: "2026-12",
+      financeView: "expenses",
+    });
+  });
+
+  it("handles crossing years and avoids comparing a month to itself", () => {
+    expect(
+      resolvePortfolioChatFinanceFollowup(
+        "E no anterior?",
+        { month: "2026-01" },
+        now,
+      ),
+    ).toMatchObject({
+      month: "2025-12",
+      compareMonth: "2026-01",
+    });
+    expect(
+      resolvePortfolioChatFinanceFollowup("E neste mês?", context, now),
+    ).not.toHaveProperty("compareMonth");
+  });
+
+  it.each([
+    "O que mais pesou nessa diferença?",
+    "Quais categorias mais pesaram?",
+    "Por que gastei mais?",
+  ])("explains the same comparison for %s", (question) => {
+    expect(
+      resolvePortfolioChatFinanceFollowup(question, context, now),
+    ).toMatchObject({
+      ...context,
+      financeView: "expense-drivers",
+    });
+    expect(resolvePortfolioChatFinanceFollowup(question, null, now)).toBeNull();
+  });
+
+  it("lets a new topic take precedence", () => {
+    expect(
+      resolvePortfolioChatFinanceFollowup(
+        "E a reserva de emergência no mês passado?",
+        context,
+        now,
+      ),
+    ).toBeNull();
+    expect(
+      resolvePortfolioChatFinanceFollowup(
+        "E em janeiro e fevereiro?",
+        context,
+        now,
+      ),
+    ).toBeNull();
   });
 });

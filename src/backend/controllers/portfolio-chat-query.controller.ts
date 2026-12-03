@@ -52,6 +52,7 @@ const requestSchema = z.union([
     intent: z.literal("finance-compare"),
     month: monthSchema.optional(),
     compareMonth: monthSchema.optional(),
+    financeView: z.enum(["expenses", "expense-drivers"]).optional(),
   }),
   z.object({
     intent: z.literal("objective-review"),
@@ -167,30 +168,118 @@ function reserveAnswer(
   return lines.join("\n");
 }
 
+const expenseScope =
+  "Só inclui saídas realizadas registradas no InvestLab, sem compras de cartão nem previsões. Um mês em andamento pode estar incompleto.";
+
+async function expenseDrivers(
+  ownerId: string,
+  selected: string,
+  reference: string,
+) {
+  const [current, previous] = await Promise.all([
+    mcpPortfolioToolsService.getMyFinancialSummary(ownerId, selected),
+    mcpPortfolioToolsService.getMyFinancialSummary(ownerId, reference),
+  ]);
+  if (current.summary.expenses === null || previous.summary.expenses === null) {
+    return "Não consigo explicar a diferença: faltam registros de despesas realizadas em pelo menos um dos meses. Ausência de registros não é zero.";
+  }
+
+  const currentCategories = new Map(
+    current.categoryBreakdown.expenses.map((row) => [row.categoryId, row]),
+  );
+  const previousCategories = new Map(
+    previous.categoryBreakdown.expenses.map((row) => [row.categoryId, row]),
+  );
+  const changes = [
+    ...new Set([...currentCategories.keys(), ...previousCategories.keys()]),
+  ]
+    .flatMap((id) => {
+      const left = currentCategories.get(id);
+      const right = previousCategories.get(id);
+      const difference =
+        (decimalToCents(left?.amount ?? null) ?? 0n) -
+        (decimalToCents(right?.amount ?? null) ?? 0n);
+      return difference === 0n
+        ? []
+        : [
+            {
+              name: (left ?? right)!.categoryName,
+              difference,
+              magnitude: difference < 0n ? -difference : difference,
+            },
+          ];
+    })
+    .sort((a, b) =>
+      a.magnitude === b.magnitude
+        ? a.name.localeCompare(b.name, "pt-BR")
+        : a.magnitude > b.magnitude
+          ? -1
+          : 1,
+    );
+  const period = `${formatMonth(selected)} × ${formatMonth(reference)}`;
+  if (changes.length === 0) {
+    return `Não houve variação nos gastos registrados por categoria em ${period}.
+${expenseScope}`;
+  }
+  return [
+    `O que mais pesou na diferença dos gastos registrados: ${period}.`,
+    ...changes
+      .slice(0, 3)
+      .map(
+        ({ name, difference, magnitude }) =>
+          `• ${name}: ${formatCurrencyCents(magnitude)} a ${difference > 0n ? "mais" : "menos"} no mês consultado.`,
+      ),
+    expenseScope,
+  ].join("\n");
+}
+
 async function financeAnswer(
   ownerId: string,
   month?: string,
   compareMonth?: string,
+  view?: "expenses" | "expense-drivers",
 ) {
   const selected = month ?? currentMonth();
   const reference = compareMonth ?? previousMonth(selected);
+  const financeContext = {
+    month: selected,
+    compareMonth: view === "expenses" ? compareMonth : reference,
+  };
+  const answer = (message: string) => ({ message, financeContext });
+  if (view === "expense-drivers")
+    return answer(await expenseDrivers(ownerId, selected, reference));
   const result = await mcpPortfolioToolsService.getMyFinancialSummary(
     ownerId,
     selected,
-    reference,
+    financeContext.compareMonth,
   );
   const comparison = result.comparison;
+  if (view === "expenses") {
+    const total = result.summary.expenses;
+    const detail =
+      total === null
+        ? `Não há despesas realizadas registradas em ${formatMonth(selected)}. Isso não significa que você não gastou.`
+        : `Seus gastos registrados em ${formatMonth(selected)} somam ${money(total)}.`;
+    const delta = comparison
+      ? `\nEm ${formatMonth(reference)}: ${money(comparison.baseline.expenses)}. Diferença (mês consultado menos referência): ${money(comparison.delta.expenses)}.`
+      : "";
+    return answer(`${detail}${delta}\n${expenseScope}`);
+  }
   if (!comparison) {
-    return "Não consegui comparar os dois meses com os dados registrados.";
+    return answer(
+      "Não consegui comparar os dois meses com os dados registrados.",
+    );
   }
 
-  return [
-    `Comparação dos lançamentos no InvestLab: ${formatMonth(result.month ?? selected)} × ${formatMonth(comparison.baselineMonth ?? reference)}.`,
-    `• Entradas: ${money(result.summary.income)} × ${money(comparison.baseline.income)}; diferença: ${money(comparison.delta.income)}.`,
-    `• Saídas: ${money(result.summary.expenses)} × ${money(comparison.baseline.expenses)}; diferença: ${money(comparison.delta.expenses)}.`,
-    `• Resultado registrado: ${money(result.summary.periodResult)} × ${money(comparison.baseline.periodResult)}; diferença: ${money(comparison.delta.periodResult)}.`,
-    "A diferença é o mês consultado menos o mês de referência. O resultado não é saldo bancário, não inclui compras de cartão nem previsões, e pode estar incompleto.",
-  ].join("\n");
+  return answer(
+    [
+      `Comparação dos lançamentos no InvestLab: ${formatMonth(result.month ?? selected)} × ${formatMonth(comparison.baselineMonth ?? reference)}.`,
+      `• Entradas: ${money(result.summary.income)} × ${money(comparison.baseline.income)}; diferença: ${money(comparison.delta.income)}.`,
+      `• Saídas: ${money(result.summary.expenses)} × ${money(comparison.baseline.expenses)}; diferença: ${money(comparison.delta.expenses)}.`,
+      `• Resultado registrado: ${money(result.summary.periodResult)} × ${money(comparison.baseline.periodResult)}; diferença: ${money(comparison.delta.periodResult)}.`,
+      "A diferença é o mês consultado menos o mês de referência. O resultado não é saldo bancário, não inclui compras de cartão nem previsões, e pode estar incompleto.",
+    ].join("\n"),
+  );
 }
 
 async function objectiveAnswer(
@@ -281,6 +370,7 @@ export class PortfolioChatQueryController {
       const ownerId = authenticatedOwner();
       let message: string;
       let clarification: "cdi_percentage" | undefined;
+      let financeContext: { month: string; compareMonth?: string } | undefined;
       if (input.intent === "reserve-yield") {
         const reserve = await emergencyReserveYieldService.getYield(
           {
@@ -294,7 +384,12 @@ export class PortfolioChatQueryController {
           clarification = "cdi_percentage";
         }
       } else if (input.intent === "finance-compare") {
-        message = await financeAnswer(ownerId, input.month, input.compareMonth);
+        ({ message, financeContext } = await financeAnswer(
+          ownerId,
+          input.month,
+          input.compareMonth,
+          input.financeView,
+        ));
       } else {
         message = await objectiveAnswer(ownerId, input.review, requestId);
       }
@@ -303,7 +398,7 @@ export class PortfolioChatQueryController {
         intent: input.intent,
         resultCount: 0,
       });
-      return Response.json({ message, clarification });
+      return Response.json({ message, clarification, financeContext });
     }
 
     const result = await portfolioChatQueryService.query(
