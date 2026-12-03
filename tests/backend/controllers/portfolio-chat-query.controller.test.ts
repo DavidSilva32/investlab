@@ -234,35 +234,44 @@ describe("authenticated chat read queries", () => {
     );
   });
 
-  it("reports reserve observations and forecast as distinct gross scenarios", async () => {
-    read.getYield.mockResolvedValue({
-      status: "available",
-      balanceCents: "1000000",
-      balanceDate: "2026-12-02",
-      cdiPercentage: 110,
-      cdiSource: { latestDate: "2026-12-02" },
-      dailyGrossCents: "550",
-      monthObservedRateScenarioGrossCents: "1045",
-      monthProjectionGrossCents: "12114",
-      month: "2026-12",
-      officialMonthCount: 2,
-      todayRateStatus: "unpublished",
-      todayGrossCents: null,
-      missingOfficialDates: [],
-    });
-    const response = await askAsOwner({
-      intent: "reserve-yield",
-      cdiPercentage: 110,
-      month: "2026-12",
-    });
-    const { message, clarification } = await response.json();
-    expect(clarification).toBeUndefined();
-    expect(message).toContain("5,50");
-    expect(message).toContain("10,45");
-    expect(message).toContain("121,14");
-    expect(message).toContain("não foi publicado");
-    expect(message).toContain("Não representam o valor efetivamente creditado");
-  });
+  it.each([null, "0.054321"])(
+    "reports distinct gross scenarios (daily rate %s)",
+    async (publishedRate) => {
+      read.getYield.mockResolvedValue({
+        status: "available",
+        balanceCents: "1000000",
+        balanceDate: "2026-12-02",
+        cdiPercentage: 110,
+        cdiSource: {
+          latestDate: "2026-12-02",
+          latestDailyRatePercent: publishedRate,
+        },
+        dailyGrossCents: "550",
+        monthObservedRateScenarioGrossCents: "1045",
+        monthProjectionGrossCents: "12114",
+        month: "2026-12",
+        officialMonthCount: 2,
+        todayRateStatus: "unpublished",
+        todayGrossCents: null,
+        missingOfficialDates: [],
+      });
+      const response = await askAsOwner({
+        intent: "reserve-yield",
+        cdiPercentage: 110,
+        month: "2026-12",
+      });
+      const { message, clarification } = await response.json();
+      expect(clarification).toBeUndefined();
+      expect(message).toContain("5,50");
+      if (publishedRate) expect(message).toContain("0,054321% ao dia");
+      expect(message).toContain("10,45");
+      expect(message).toContain("121,14");
+      expect(message).toContain("não foi publicado");
+      expect(message).toContain(
+        "Não representam o valor efetivamente creditado",
+      );
+    },
+  );
 
   it("does not fill unknown reserve returns with zero", async () => {
     read.getYield.mockResolvedValue({ status: "missing_cdi_rates" });
