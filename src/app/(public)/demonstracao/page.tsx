@@ -29,11 +29,16 @@ export default function DemoPage() {
             produto se conectam para ajudar você a acompanhar seu patrimônio.
           </p>
         </div>
-        <Button asChild variant="outline" className="min-h-11 shrink-0">
-          <Link href="/entrar">
-            Acessar a plataforma <ArrowRight aria-hidden="true" />
-          </Link>
-        </Button>
+        <div className="flex shrink-0 flex-col gap-2 sm:items-end">
+          <Button asChild className="min-h-11">
+            <Link href="/cadastro">
+              Criar conta beta gratuita <ArrowRight aria-hidden="true" />
+            </Link>
+          </Button>
+          <Button asChild variant="ghost" className="min-h-11">
+            <Link href="/entrar">Já tenho conta</Link>
+          </Button>
+        </div>
       </div>
 
       <FinancialDemoTour />
