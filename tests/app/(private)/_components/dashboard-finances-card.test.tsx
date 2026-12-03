@@ -20,7 +20,14 @@ vi.mock("next/link", () => ({
   }) => <a href={href}>{children}</a>,
 }));
 
-import { DashboardFinancesCard } from "@/app/(private)/_components/dashboard-finances-card";
+import {
+  DashboardFinancesCard,
+  useDashboardFinanceOverview,
+} from "@/app/(private)/_components/dashboard-finances-card";
+
+function FinancesHarness() {
+  return <DashboardFinancesCard query={useDashboardFinanceOverview()} />;
+}
 
 function renderCard() {
   const client = new QueryClient({
@@ -28,7 +35,7 @@ function renderCard() {
   });
   return render(
     <QueryClientProvider client={client}>
-      <DashboardFinancesCard />
+      <FinancesHarness />
     </QueryClientProvider>,
   );
 }

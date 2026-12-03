@@ -35,6 +35,7 @@ function renderDashboard(input: {
   positions?: PortfolioInsightPosition[];
   objectives?: typeof objectives;
   reserve?: boolean;
+  financeCompleteness?: "no_data" | "recorded_only";
   onObjectivesOpenChange?: (open: boolean) => void;
   onOpenReserve?: () => void;
   onOpenImport?: () => void;
@@ -93,6 +94,28 @@ describe("DashboardSummary", () => {
     expect(
       screen.getAllByText("Importar arquivo da B3").length,
     ).toBeGreaterThan(0);
+  });
+
+  it("shows monthly setup before the first import when the month is confirmed empty", () => {
+    renderDashboard({
+      positions: [],
+      objectives: [],
+      reserve: false,
+      financeCompleteness: "no_data",
+    });
+    const region = screen.getByRole("region", { name: "Próximas ações" });
+    expect(region.textContent).toContain("Registre o movimento deste mês");
+    expect(region.textContent).not.toContain("Importar carteira");
+    expect(
+      screen
+        .getByRole("link", { name: "Abrir minhas finanças" })
+        .getAttribute("href"),
+    ).toBe("/financas");
+  });
+
+  it("avoids suggesting tasks when records and the reserve are already up to date", () => {
+    renderDashboard({ financeCompleteness: "recorded_only" });
+    expect(screen.queryByRole("region", { name: "Próximas ações" })).toBeNull();
   });
 
   it("shows goal balances separately from the holdings and reserve", () => {

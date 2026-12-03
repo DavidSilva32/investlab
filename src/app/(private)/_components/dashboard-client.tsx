@@ -3,7 +3,10 @@
 import type { DashboardObjective } from "@/app/(private)/_components/dashboard-destinations-overview";
 import { DashboardSummary } from "@/app/(private)/_components/dashboard-summary";
 import { DashboardLearningEntry } from "@/app/(private)/_components/dashboard-learning-entry";
-import { DashboardFinancesCard } from "@/app/(private)/_components/dashboard-finances-card";
+import {
+  DashboardFinancesCard,
+  useDashboardFinanceOverview,
+} from "@/app/(private)/_components/dashboard-finances-card";
 import { AppContentSkeleton } from "@/components/app-page-skeleton";
 import { useAdminSupportView } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -49,6 +52,7 @@ export function DashboardClient({
   const objectivesQuery = usePortfolioObjectives<{
     objectives?: DashboardObjective[];
   }>();
+  const financeQuery = useDashboardFinanceOverview();
   const overview = overviewQuery.data;
 
   const error =
@@ -57,7 +61,7 @@ export function DashboardClient({
   if (overviewQuery.isError && !overview)
     return (
       <div className="space-y-4">
-        <DashboardFinancesCard />
+        <DashboardFinancesCard query={financeQuery} />
         <div role="alert" className="space-y-3 text-sm text-destructive">
           <p>{error}</p>
           <Button
@@ -74,14 +78,14 @@ export function DashboardClient({
   if (!overview)
     return (
       <div className="space-y-4">
-        <DashboardFinancesCard />
+        <DashboardFinancesCard query={financeQuery} />
         <AppContentSkeleton title="Dashboard" variant="dashboard" />
       </div>
     );
   return (
     <div className="space-y-4">
       <DashboardLearningEntry />
-      <DashboardFinancesCard />
+      <DashboardFinancesCard query={financeQuery} />
       {overviewQuery.isError && error && (
         <div role="alert" className="space-y-2 text-sm text-destructive">
           <p>{error}</p>
@@ -108,6 +112,11 @@ export function DashboardClient({
       <DashboardSummary
         {...overview}
         manualPositions={overview.positions}
+        financeCompleteness={
+          financeQuery.isSuccess
+            ? financeQuery.data.summary.completeness
+            : undefined
+        }
         objectivesOpen={objectivesNavigation.open}
         objectivesNavigation={objectivesNavigation}
         onObjectivesOpenChange={(open) =>

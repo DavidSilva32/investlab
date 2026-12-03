@@ -5,7 +5,7 @@ import type { EmergencyReserveCalculation } from "@/lib/emergency-reserve";
 
 export type DashboardNextActionData = {
   kind:
-    | "portfolio-empty"
+    | "record-month"
     | "missing-values"
     | "reserve-setup"
     | "reserve-below-target";
@@ -15,94 +15,108 @@ export type DashboardNextActionData = {
   href: string;
 };
 
-export function getDashboardNextAction({
-  positionCount,
-  missingValueCount,
-  reserve,
-}: {
-  positionCount: number;
+type DashboardPriorityInput = {
   missingValueCount: number;
   reserve?: EmergencyReserveCalculation;
-}): DashboardNextActionData | null {
+  financeCompleteness?: "no_data" | "recorded_only";
+};
+
+export function getDashboardNextActions({
+  missingValueCount,
+  reserve,
+  financeCompleteness,
+}: DashboardPriorityInput): DashboardNextActionData[] {
+  const actions: DashboardNextActionData[] = [];
+  if (financeCompleteness === "no_data") {
+    actions.push({
+      kind: "record-month",
+      title: "Registre o movimento deste mês",
+      detail: "Ainda não há entradas ou saídas registradas para este período.",
+      label: "Abrir minhas finanças",
+      href: "/financas",
+    });
+  }
   if (missingValueCount > 0) {
-    return {
+    actions.push({
       kind: "missing-values",
       title: "Revise as posições sem valor atual",
       detail:
         "Valores ausentes deixam o total conhecido e a distribuição incompletos.",
       label: "Revisar carteira",
       href: "/carteira?view=positions",
-    };
-  }
-  if (positionCount === 0) {
-    return {
-      kind: "portfolio-empty",
-      title: "Adicione os dados da sua carteira",
-      detail: "Sem posições, ainda não há base para interpretar sua situação.",
-      label: "Importar carteira",
-      href: "/?openImport=1",
-    };
+    });
   }
   if (
     reserve &&
     (reserve.monthlyExpenses === null || reserve.status === "not_configured")
   ) {
-    return {
+    actions.push({
       kind: "reserve-setup",
       title: "Complete a configuração da reserva",
       detail:
         "Informe suas despesas e defina sua meta pessoal para acompanhar a cobertura.",
       label: "Configurar reserva",
       href: "/carteira?panel=objectives&objective=reserve&screen=reserve-settings",
-    };
-  }
-  if (reserve?.status === "below_target" && reserve.difference !== null) {
-    return {
+    });
+  } else if (
+    reserve?.status === "below_target" &&
+    reserve.difference !== null
+  ) {
+    actions.push({
       kind: "reserve-below-target",
       title: "Acompanhe a evolução da reserva",
       detail: "O saldo informado está abaixo da meta pessoal que você definiu.",
-      label: "Ver reserva",
+      label: "Revisar minha reserva",
       href: "/carteira?panel=objectives&objective=reserve",
-    };
+    });
   }
-  return null;
+  return actions;
 }
 
 export function DashboardNextAction({
-  action,
+  actions,
 }: {
-  action: DashboardNextActionData | null;
+  actions: DashboardNextActionData[];
 }) {
-  if (!action) return null;
+  if (actions.length === 0) return null;
 
   return (
     <section aria-labelledby="dashboard-next-action-title">
-      <Card className="h-full">
-        <CardContent className="h-full p-5 sm:p-6">
-          <h2
-            id="dashboard-next-action-title"
-            className="text-lg font-semibold"
-          >
-            Próxima ação
-          </h2>
-          <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-start">
-            <span className="grid size-12 shrink-0 place-items-center rounded-full border border-primary/40 bg-primary/10 text-primary">
-              <ClipboardList aria-hidden="true" className="size-5" />
+      <Card className="border-primary/20">
+        <CardContent className="p-4 sm:p-5">
+          <div className="flex items-center gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
+              <ClipboardList aria-hidden="true" className="size-4" />
             </span>
-            <div className="min-w-0 flex-1">
-              <p className="mt-1 font-medium">{action.title}</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {action.detail}
-              </p>
-              <Link
-                href={action.href}
-                className="mt-3 inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {action.label}
-                <ArrowRight aria-hidden="true" className="size-4" />
-              </Link>
-            </div>
+            <h2
+              id="dashboard-next-action-title"
+              className="text-lg font-semibold"
+            >
+              Próximas ações
+            </h2>
           </div>
+          <ul className="mt-4 divide-y divide-border">
+            {actions.map((action) => (
+              <li
+                key={action.kind}
+                className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold">{action.title}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {action.detail}
+                  </p>
+                </div>
+                <Link
+                  href={action.href}
+                  className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md px-1 text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {action.label}
+                  <ArrowRight aria-hidden="true" className="size-4" />
+                </Link>
+              </li>
+            ))}
+          </ul>
         </CardContent>
       </Card>
     </section>
