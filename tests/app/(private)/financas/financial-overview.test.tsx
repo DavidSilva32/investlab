@@ -85,6 +85,16 @@ const overview = {
     { id: categoryId, kind: "EXPENSE" as const, name: "Moradia", active: true },
   ],
 };
+function deferredOverview() {
+  let resolve!: (value: typeof overview) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<typeof overview>((accept, fail) => {
+    resolve = accept;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
 function renderFinance() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -159,8 +169,8 @@ describe("FinancialOverview", () => {
 
   it("retries unavailable categories without resetting or submitting the open form", async () => {
     const user = userEvent.setup();
-    const first = Promise.withResolvers<typeof overview>();
-    const retry = Promise.withResolvers<typeof overview>();
+    const first = deferredOverview();
+    const retry = deferredOverview();
     let reads = 0;
     api.request.mockImplementation((url: string, options?: RequestInit) => {
       if (url.startsWith("/api/finance-overview")) {
