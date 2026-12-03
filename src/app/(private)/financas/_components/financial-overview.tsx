@@ -274,13 +274,6 @@ export function FinancialOverview() {
     return true;
   }
 
-  function showSavedEntry() {
-    if (!savedLocation) return;
-    setMonth(savedLocation.month);
-    setFocusedEntryId(savedLocation.id);
-    setSavedLocation(null);
-  }
-
   return (
     <div className="space-y-6">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -356,7 +349,11 @@ export function FinancialOverview() {
             <Button
               variant="outline"
               className="min-h-11"
-              onClick={showSavedEntry}
+              onClick={() => {
+                setMonth(savedLocation.month);
+                setFocusedEntryId(savedLocation.id);
+                setSavedLocation(null);
+              }}
             >
               Ver lançamento
             </Button>

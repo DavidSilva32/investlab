@@ -156,7 +156,7 @@ describe("FinancialOverview", () => {
     ).toBeTruthy();
   });
 
-  it.each(["panel", "finances"])(
+  it.each(["panel", "finances", "removed"])(
     "locates a previous-year expense saved from %s only when requested",
     async (source) => {
       vi.setSystemTime(new Date("2026-01-01T14:00:00Z"));
@@ -181,7 +181,7 @@ describe("FinancialOverview", () => {
           return Promise.resolve({
             ...overview,
             entries: [
-              saved,
+              ...(source === "removed" ? [] : [saved]),
               { ...saved, id: "other", description: "Outro lançamento" },
             ],
           });
@@ -195,7 +195,7 @@ describe("FinancialOverview", () => {
         return Promise.resolve({ recurrences: [], recurrenceOccurrences: [] });
       });
       renderFinance();
-      if (source === "finances") {
+      if (source !== "panel") {
         await user.click(
           await screen.findByRole("button", { name: "Lançamento" }),
         );
@@ -223,11 +223,19 @@ describe("FinancialOverview", () => {
         ),
       ).toBe(false);
       await user.click(screen.getByRole("button", { name: "Ver lançamento" }));
-      expect(
-        await screen.findByRole("button", {
-          name: "Ações para Compra de teste",
-        }),
-      ).toBeTruthy();
+      if (source === "removed") {
+        expect(
+          await screen.findByText(
+            "O lançamento não está mais disponível neste mês.",
+          ),
+        ).toBeTruthy();
+      } else {
+        expect(
+          await screen.findByRole("button", {
+            name: "Ações para Compra de teste",
+          }),
+        ).toBeTruthy();
+      }
       expect(screen.getByText("dezembro de 2025")).toBeTruthy();
       expect(document.activeElement).toBe(
         screen.getByRole("heading", { name: "Lançamentos e vencimentos" }),
