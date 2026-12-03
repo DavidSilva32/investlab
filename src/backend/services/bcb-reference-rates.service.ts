@@ -2,6 +2,11 @@ import { logger } from "@/infrastructure/logging/logger";
 
 type BcbRate = { data: string; valor: string };
 
+export type BcbDailyCdiRate = {
+  date: string;
+  dailyRatePercent: string;
+};
+
 export type BcbReferenceRates = {
   selic: { annualRate: string; date: string } | null;
   cdi: { annualRate: string; date: string } | null;
@@ -13,6 +18,57 @@ export type BcbReferenceRates = {
 };
 
 export class BcbReferenceRatesService {
+  async getDailyCdiRates(
+    from: string,
+    through: string,
+  ): Promise<BcbDailyCdiRate[] | null> {
+    const params = new URLSearchParams({
+      formato: "json",
+      dataInicial: from.split("-").reverse().join("/"),
+      dataFinal: through.split("-").reverse().join("/"),
+    });
+    try {
+      const response = await fetch(
+        `https://api.bcb.gov.br/dados/serie/bcdata.sgs.12/dados?${params}`,
+        { next: { revalidate: 3600 }, signal: AbortSignal.timeout(6_000) },
+      );
+      if (!response.ok) return null;
+      const payload: unknown = await response.json();
+      if (!Array.isArray(payload)) return null;
+
+      const rates = new Map<string, string>();
+      for (const row of payload) {
+        if (
+          !row ||
+          typeof row.data !== "string" ||
+          typeof row.valor !== "string"
+        )
+          return null;
+        const [day, month, year] = row.data.split("/");
+        const dailyRatePercent = row.valor.replace(",", ".");
+        const date = `${year}-${month}-${day}`;
+        const parsed = new Date(`${date}T00:00:00Z`);
+        if (
+          !/^\d{2}\/\d{2}\/\d{4}$/.test(row.data) ||
+          Number.isNaN(parsed.getTime()) ||
+          parsed.toISOString().slice(0, 10) !== date ||
+          !/^\d+(\.\d+)?$/.test(dailyRatePercent)
+        )
+          return null;
+        if (date < from || date > through) continue;
+        if (rates.has(date) && rates.get(date) !== dailyRatePercent)
+          return null;
+        rates.set(date, dailyRatePercent);
+      }
+      return [...rates.entries()]
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([date, dailyRatePercent]) => ({ date, dailyRatePercent }));
+    } catch {
+      logger.warn("bcb_daily_cdi_rates_unavailable");
+      return null;
+    }
+  }
+
   async getReferenceRates(): Promise<BcbReferenceRates> {
     if (process.env.NODE_ENV === "test")
       return { selic: null, cdi: null, ipca: null };

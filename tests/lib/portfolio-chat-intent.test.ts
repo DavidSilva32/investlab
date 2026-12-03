@@ -5,6 +5,9 @@ import {
   normalizePortfolioChatText,
   parsePortfolioChatManualPositionRequest,
   rankPortfolioChatIntentSuggestions,
+  parsePortfolioChatCdiPercentage,
+  resolvePortfolioChatSuggestionReply,
+  resolvePortfolioChatDomainFromSuggestion,
   recognizePortfolioChatMessage,
 } from "@/lib/portfolio-chat-intent";
 import { reserveObjectiveId } from "@/lib/portfolio-objectives";
@@ -605,5 +608,79 @@ describe("recognizePortfolioChatMessage", () => {
     );
     expect(rankPortfolioChatIntentSuggestions("", 3)).toEqual([]);
     expect(rankPortfolioChatIntentSuggestions("saldo", 0)).toEqual([]);
+  });
+});
+
+describe("leitura de perguntas em português do dia a dia", () => {
+  it.each([
+    "Quanto a minha reserva de emergência tá rendendo por dia?",
+    "Quanto pinga por mês na minha caixinha de emergência?",
+    "Meu dinheiro pra emergência cresce quanto por mês?",
+    "Que juros meu fundo de emergência tá dando?",
+    "O pé de meia pra emergência rendeu quanto?",
+  ])(
+    "recognizes reserve yield without assuming a contract rate: %s",
+    (message) => {
+      expect(recognizePortfolioChatMessage(message)).toMatchObject({
+        intent: "reserve-yield",
+      });
+      expect(
+        recognizePortfolioChatMessage(message)?.cdiPercentage,
+      ).toBeUndefined();
+    },
+  );
+
+  it.each([
+    "Compare minhas despesas de novembro de 2026 com outubro de 2026.",
+    "Gastei mais em 2026-11 do que em 2026-10?",
+    "De outubro para novembro de 2026, as saídas aumentaram?",
+  ])("interprets equivalent periods: %s", (message) => {
+    if (message.startsWith("De outubro"))
+      message = message.replace("outubro", "outubro de 2026");
+    expect(recognizePortfolioChatMessage(message)).toMatchObject({
+      intent: "finance-compare",
+      month: "2026-11",
+      compareMonth: "2026-10",
+    });
+  });
+
+  it.each([
+    ["Quais metas estão sem saldo?", "missing"],
+    ["Que objetivos estão desatualizados?", "oldest"],
+    ["Quais metas tão quase lá?", "progress"],
+    ["Quais objetivos estão mais perto de completar?", "progress"],
+  ])("interprets objective review: %s", (message, review) => {
+    expect(recognizePortfolioChatMessage(message)).toMatchObject({
+      intent: "objective-review",
+      review,
+    });
+  });
+
+  it("asks for a choice for two competing requests and retains the original details", () => {
+    const message =
+      "Quanto pinga na reserva a 105,5% do CDI e eu gastei mais esse mês?";
+    expect(recognizePortfolioChatMessage(message)).toBeNull();
+    const options = rankPortfolioChatIntentSuggestions(message);
+    expect(options).toEqual(["reserve-yield", "finance-compare"]);
+    expect(
+      resolvePortfolioChatSuggestionReply("isso", options),
+    ).toBeUndefined();
+    expect(resolvePortfolioChatSuggestionReply("a primeira", options)).toBe(
+      "reserve-yield",
+    );
+    expect(resolvePortfolioChatSuggestionReply("segunda opção", options)).toBe(
+      "finance-compare",
+    );
+    expect(resolvePortfolioChatSuggestionReply("isso", ["reserve-yield"])).toBe(
+      "reserve-yield",
+    );
+    expect(
+      resolvePortfolioChatDomainFromSuggestion(message, "reserve-yield")
+        ?.cdiPercentage,
+    ).toBe(105.5);
+    expect(parsePortfolioChatCdiPercentage("rende 102,5% do CDI")).toBe(102.5);
+    expect(
+      parsePortfolioChatCdiPercentage("voltei a ganhar 10% na poupança"),
+    ).toBeUndefined();
   });
 });

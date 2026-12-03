@@ -182,6 +182,7 @@ describe("McpDocumentation", () => {
         tab: "Planejamento",
         tools: [
           "get_my_emergency_reserve",
+          "get_my_emergency_reserve_yield",
           "get_my_objectives",
           "get_my_long_term_strategy",
           "simulate_objective_projection",

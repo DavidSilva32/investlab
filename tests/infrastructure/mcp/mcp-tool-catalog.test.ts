@@ -20,7 +20,7 @@ describe("MCP documentation catalog", () => {
       "request",
     );
 
-    expect(registeredNames).toHaveLength(24);
+    expect(registeredNames).toHaveLength(25);
     expect(registeredNames.sort()).toEqual([...mcpDocumentedToolNames].sort());
   });
 });

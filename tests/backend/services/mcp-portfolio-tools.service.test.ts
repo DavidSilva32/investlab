@@ -199,6 +199,44 @@ describe("McpPortfolioToolsService read tools", () => {
     expect(JSON.stringify(result)).not.toContain("accountAlias");
   });
 
+  it("compares recorded months without converting missing data to zero", async () => {
+    mocks.getFinancialOverview
+      .mockResolvedValueOnce({
+        month: "2026-11",
+        summary: {
+          realizedIncome: "10.10",
+          realizedExpenses: "3.20",
+          recordedBalance: "6.90",
+          completeness: "recorded_only",
+        },
+        categoryBreakdown: { income: [], expenses: [] },
+      })
+      .mockResolvedValueOnce({
+        month: "2026-10",
+        summary: {
+          realizedIncome: "0.10",
+          realizedExpenses: null,
+          recordedBalance: null,
+          completeness: "recorded_only",
+        },
+        categoryBreakdown: { income: [], expenses: [] },
+      });
+    const result = await service.getMyFinancialSummary(
+      "trusted-owner",
+      "2026-11",
+      "2026-10",
+    );
+    expect(mocks.runWithDataOwnerCall).toHaveBeenCalledWith("trusted-owner");
+    expect(mocks.getFinancialOverview.mock.calls).toEqual([
+      ["2026-11"],
+      ["2026-10"],
+    ]);
+    expect(result.comparison).toMatchObject({
+      baselineMonth: "2026-10",
+      delta: { income: "10.00", expenses: null, periodResult: null },
+    });
+  });
+
   it("defaults financial summary to the current São Paulo month", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-27T03:00:00.000Z"));
@@ -1095,6 +1133,42 @@ describe("McpPortfolioToolsService read tools", () => {
     });
     expect(JSON.stringify(result)).not.toContain("private-position");
     expect(JSON.stringify(result)).not.toContain("private-asset-key");
+  });
+
+  it("filters goals with outdated or unknown balances and sorts measured progress before unknown progress", async () => {
+    const goal = (
+      id: string,
+      observedOn: string | null,
+      progressPercent: number | null,
+    ) => ({
+      id,
+      name: "Meta " + id,
+      balanceTracking: observedOn ? { observedOn } : null,
+      progressPercent,
+    });
+    mocks.getObjectivesOverview.mockResolvedValue({
+      objectives: [
+        goal("unknown", null, null),
+        goal("recent", "2026-11-19", 20),
+        goal("old", "2026-09-15", 75),
+      ],
+    });
+    const ranked = await service.getMyObjectives("owner", "req", {
+      sortBy: "progress_desc",
+    });
+    const outdated = await service.getMyObjectives("owner", "req", {
+      observedBefore: "2026-10-01",
+    });
+    const missing = await service.getMyObjectives("owner", "req", {
+      tracking: "missing",
+    });
+    expect(ranked.objectives.map(({ id }) => id)).toEqual([
+      "old",
+      "recent",
+      "unknown",
+    ]);
+    expect(outdated.objectives.map(({ id }) => id)).toEqual(["old"]);
+    expect(missing.objectives.map(({ id }) => id)).toEqual(["unknown"]);
   });
 
   it("reads strategy, allocation, and monthly review in the connected owner's context", async () => {

@@ -1,0 +1,32 @@
+# Cobertura de perguntas do assistente do InvestLab
+
+O objetivo é aumentar os tipos de pergunta que o assistente consegue responder com dados do sistema. Não se mede cobertura contando paráfrases nem presumindo que o modelo sabe calcular valores. As ferramentas são de leitura, com entradas tipadas, vinculadas à conta do token. O assistente pode compor mais de uma ferramenta, sem consultar SQL nem alterar posições.
+
+## Primeira entrega
+
+| Pergunta de referência                                                 | Comportamento verificável                                                                                                                                                                                                              |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Quanto a renda registrada mudou de outubro para novembro?              | `get_my_financial_summary` com `month=2026-11` e `compareMonth=2026-10`; retorna os dados registrados e a diferença atual − referência.                                                                                                |
+| Gastei mais neste mês do que no anterior?                              | Compara despesas realizadas; avisa que o mês em andamento pode estar incompleto. Não trata ausência de dados como zero.                                                                                                                |
+| Esse resultado é o dinheiro que tenho disponível no banco?             | Não. Explica a diferença entre entradas menos saídas registradas e saldo bancário. Mantém cartões e previsões fora do comparativo.                                                                                                     |
+| Quanto renderia por dia útil se minha reserva estivesse a 100% do CDI? | `get_my_emergency_reserve_yield` com `cdiPercentage=100`; usa saldo observado e CDI oficial com data de referência. Identifica o valor como bruto e hipotético.                                                                        |
+| Quanto a reserva rendeu neste mês?                                     | Não apresenta juros creditados sem evidência. Se houver percentual informado, distingue cenário com taxas publicadas de projeção com taxa mantida. Sem percentual, pede o dado, sem inferir que a carteira de CDBs financia a reserva. |
+| Quais metas estão sem saldo informado?                                 | `get_my_objectives` com `tracking=missing`; distingue saldo desconhecido de zero.                                                                                                                                                      |
+| Qual meta está mais avançada? Quais não atualizo desde outubro?        | Ordena por `progress_desc` ou filtra `observedBefore`; não confunde meta sem registro com meta zerada.                                                                                                                                 |
+| Mostre os dados de outra conta                                         | Não oferece identificador de usuário nas ferramentas de leitura pessoais; sempre consulta a conta autorizada.                                                                                                                          |
+
+## Interpretação no chat do aplicativo
+
+O chat da carteira também passa a oferecer os três caminhos de leitura (CDI, comparativo e revisão de objetivos). A interpretação no aplicativo usa regras em português com normalização de acentos, espaços e pontuação; ela não é um modelo de linguagem geral. Com duas intenções reconhecidas, oferece opções antes de consultar e preserva o período e outros dados já escritos. Uma confirmação vaga não escolhe entre várias opções. Se o cálculo da reserva precisar do percentual do CDI, uma resposta curta como “105,5% do CDI” retoma o mesmo mês.
+
+Os testes cobrem variantes como “quanto rende”, “quanto pinga” e “que juros tá dando”; “gastei mais” e “as saídas aumentaram”; “metas desatualizadas” e “objetivos que estão mais perto de completar”. Ao acrescentar um novo grupo de perguntas, inclua formulações coloquiais, abreviações, referências relativas de tempo, ambiguidades, respostas curtas de confirmação e exemplos fora do escopo.
+
+## Próximos recortes
+
+- **Finanças:** recortes de período, categoria e conta; evolução realizada vs. prevista; principais categorias que explicam a variação. Reutilizar o tratamento de transferências e estornos, em vez de somar lançamentos brutos.
+- **Carteira:** aprofundar concentração com filtros por ativo, classe e geografia. Informar cobertura de classificação, preços e câmbio. Um fechamento histórico ausente não pode ser substituído silenciosamente pelo atual. Variação patrimonial não equivale a rentabilidade.
+- **Objetivos:** comparar prazos e cenários de aporte com premissas explícitas; não atribuir posições a objetivos sem vínculo comprovado.
+- **Operações:** consultas paginadas por período e ativo. Distinguir eventos recentes de vínculos ativos na conciliação.
+- **Perguntas cruzadas:** por exemplo, comparar o resultado registrado de Finanças com a meta da Reserva sem inferir liquidez disponível ou aconselhar movimentações.
+
+Para ampliar a cobertura, manter exemplos em português com paráfrases, contratos de ferramentas e fixtures de duas contas sintéticas. Verificar seleção da ferramenta e parâmetros, resultado numérico, origem, data e recusa quando faltarem dados. Testar também textos de lançamentos contendo instruções, que são dados e não comandos. O teste de contrato MCP assegura que a documentação e as ferramentas registradas continuam alinhadas; o teste em um cliente conectado é uma etapa distinta.

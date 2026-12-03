@@ -10,20 +10,25 @@ export class McpPortfolioReadToolsController {
       "get_my_financial_summary",
       {
         description:
-          "Consulta o resumo realizado de Finanças da conta conectada em um mês. O resultado do período não é saldo bancário; previsões ficam separadas.",
+          "Consulta o resumo realizado de Finanças da conta conectada em um mês, com comparação opcional com outro mês (compareMonth). O resultado do período não é saldo bancário; previsões ficam separadas.",
         inputSchema: z.object({
           month: z
+            .string()
+            .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+            .optional(),
+          compareMonth: z
             .string()
             .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
             .optional(),
         }),
         annotations: { readOnlyHint: true, openWorldHint: false },
       },
-      async ({ month } = {}) => {
+      async ({ month, compareMonth } = {}) => {
         try {
           const result = await mcpPortfolioToolsService.getMyFinancialSummary(
             userId,
             month,
+            compareMonth,
           );
           return { content: [{ type: "text", text: JSON.stringify(result) }] };
         } catch (error) {
@@ -121,18 +126,54 @@ export class McpPortfolioReadToolsController {
       },
     );
     server.registerTool(
+      "get_my_emergency_reserve_yield",
+      {
+        description:
+          "Simula rendimento bruto por dia útil e no mês para o saldo observado da reserva, usando CDI oficial. Informe cdiPercentage apenas se o usuário confirmar o percentual ou desejar simular essa hipótese. A reserva não está vinculada a aplicações; não informe o cenário como rendimento realmente creditado. Valores indisponíveis ficam nulos.",
+        inputSchema: z.object({
+          month: z
+            .string()
+            .regex(/^20\d{2}-(0[1-9]|1[0-2])$/)
+            .optional(),
+          cdiPercentage: z.number().finite().positive().max(1000).optional(),
+        }),
+        annotations: { readOnlyHint: true, openWorldHint: false },
+      },
+      async (input = {}) => {
+        try {
+          const result =
+            await mcpPortfolioToolsService.getMyEmergencyReserveYield(
+              userId,
+              input,
+              requestId,
+            );
+          return { content: [{ type: "text", text: JSON.stringify(result) }] };
+        } catch (error) {
+          return toolError(error);
+        }
+      },
+    );
+    server.registerTool(
       "get_my_objectives",
       {
         description:
-          "Consulta objetivos financeiros. Cada objetivo mostra o saldo informado mais recente, sua data, meta e progresso; sem observação, currentValue é null. Objetivos não agrupam posições, e seus saldos não são somados ao patrimônio da carteira.",
-        inputSchema: z.object({}),
+          "Consulta objetivos financeiros. Cada objetivo mostra o saldo informado mais recente, sua data, meta e progresso; sem observação, currentValue é null. Objetivos não agrupam posições, e seus saldos não são somados ao patrimônio da carteira. Aceita filtro por nome, saldo ausente/informado, data da observação e ordenação por progresso ou saldo restante.",
+        inputSchema: z.object({
+          name: z.string().trim().min(1).max(80).optional(),
+          tracking: z.enum(["observed", "missing"]).optional(),
+          observedBefore: z.iso.date().optional(),
+          sortBy: z
+            .enum(["progress_desc", "remaining_asc", "oldest_observation"])
+            .optional(),
+        }),
         annotations: { readOnlyHint: true, openWorldHint: false },
       },
-      async () => {
+      async (query) => {
         try {
           const result = await mcpPortfolioToolsService.getMyObjectives(
             userId,
             requestId,
+            query,
           );
           return { content: [{ type: "text", text: JSON.stringify(result) }] };
         } catch (error) {

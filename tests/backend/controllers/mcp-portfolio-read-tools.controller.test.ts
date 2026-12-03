@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   getMyPortfolio: vi.fn(),
   listMyManualPositions: vi.fn(),
   getMyEmergencyReserve: vi.fn(),
+  getMyEmergencyReserveYield: vi.fn(),
   getMyObjectives: vi.fn(),
   getMyLongTermStrategy: vi.fn(),
   getMyPortfolioAllocation: vi.fn(),
@@ -23,6 +24,7 @@ vi.mock("@/backend/services/mcp-portfolio-tools.service", () => ({
     getMyPortfolio: mocks.getMyPortfolio,
     listMyManualPositions: mocks.listMyManualPositions,
     getMyEmergencyReserve: mocks.getMyEmergencyReserve,
+    getMyEmergencyReserveYield: mocks.getMyEmergencyReserveYield,
     getMyObjectives: mocks.getMyObjectives,
     getMyLongTermStrategy: mocks.getMyLongTermStrategy,
     getMyPortfolioAllocation: mocks.getMyPortfolioAllocation,
@@ -83,6 +85,7 @@ describe("McpPortfolioReadToolsController", () => {
       progressPercent: null,
       remainingAmount: null,
     });
+    mocks.getMyEmergencyReserveYield.mockResolvedValue({ status: "scenario" });
     mocks.getMyObjectives.mockResolvedValue({ objectives: [] });
     mocks.getMyLongTermStrategy.mockResolvedValue({ allocationActive: false });
     mocks.getMyPortfolioAllocation.mockResolvedValue({ positionCount: 0 });
@@ -105,7 +108,10 @@ describe("McpPortfolioReadToolsController", () => {
     const portfolio = await tools.get("get_my_portfolio")?.();
     const manualPositions = await tools.get("list_my_manual_positions")?.();
     const reserve = await tools.get("get_my_emergency_reserve")?.();
-    const objectives = await tools.get("get_my_objectives")?.();
+    const objectivesQuery = { tracking: "missing", sortBy: "progress_desc" };
+    const objectives = await tools.get("get_my_objectives")?.(
+      objectivesQuery as never,
+    );
     const strategy = await tools.get("get_my_long_term_strategy")?.();
     const allocation = await tools.get("get_my_portfolio_allocation")?.();
     const monthlyReview = await tools.get(
@@ -131,7 +137,12 @@ describe("McpPortfolioReadToolsController", () => {
     } as never);
     const financeSummary = await tools.get("get_my_financial_summary")?.({
       month: "2026-11",
+      compareMonth: "2026-10",
     } as never);
+    const yieldInput = { month: "2026-11", cdiPercentage: 102 };
+    const reserveYield = await tools.get("get_my_emergency_reserve_yield")?.(
+      yieldInput as never,
+    );
     const financeEntries = await tools.get("list_my_financial_entries")?.({
       month: "2026-11",
       page: 2,
@@ -146,6 +157,7 @@ describe("McpPortfolioReadToolsController", () => {
       "get_my_portfolio",
       "list_my_manual_positions",
       "get_my_emergency_reserve",
+      "get_my_emergency_reserve_yield",
       "get_my_objectives",
       "get_my_long_term_strategy",
       "get_my_portfolio_allocation",
@@ -157,7 +169,27 @@ describe("McpPortfolioReadToolsController", () => {
     expect(mocks.getMyFinancialSummary).toHaveBeenCalledWith(
       "owner-1",
       "2026-11",
+      "2026-10",
     );
+    expect(mocks.getMyEmergencyReserveYield).toHaveBeenCalledWith(
+      "owner-1",
+      yieldInput,
+      "req-1",
+    );
+    expect(reserveYield).toMatchObject({
+      content: [{ text: JSON.stringify({ status: "scenario" }) }],
+    });
+    expect(
+      schemas
+        .get("get_my_emergency_reserve_yield")
+        ?.inputSchema.safeParse({ month: "2026-13", cdiPercentage: -1 })
+        .success,
+    ).toBe(false);
+    expect(
+      schemas
+        .get("get_my_financial_summary")
+        ?.inputSchema.safeParse({ compareMonth: "2026-13" }).success,
+    ).toBe(false);
     expect(mocks.listMyFinancialEntries).toHaveBeenCalledWith("owner-1", {
       month: "2026-11",
       page: 2,
@@ -196,7 +228,11 @@ describe("McpPortfolioReadToolsController", () => {
       "owner-1",
       "req-1",
     );
-    expect(mocks.getMyObjectives).toHaveBeenCalledWith("owner-1", "req-1");
+    expect(mocks.getMyObjectives).toHaveBeenCalledWith(
+      "owner-1",
+      "req-1",
+      objectivesQuery,
+    );
     expect(mocks.getMyLongTermStrategy).toHaveBeenCalledWith(
       "owner-1",
       "req-1",
@@ -424,6 +460,7 @@ describe("McpPortfolioReadToolsController", () => {
 
     const failingTools = [
       ["get_my_financial_summary", mocks.getMyFinancialSummary],
+      ["get_my_emergency_reserve_yield", mocks.getMyEmergencyReserveYield],
       ["list_my_financial_entries", mocks.listMyFinancialEntries],
       ["get_my_objectives", mocks.getMyObjectives],
       ["get_my_long_term_strategy", mocks.getMyLongTermStrategy],

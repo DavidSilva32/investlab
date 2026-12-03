@@ -19,6 +19,10 @@ import {
   isPortfolioChatManualPositionRequestAmbiguous,
   parsePortfolioChatManualPositionRequest,
   rankPortfolioChatIntentSuggestions,
+  normalizePortfolioChatText,
+  parsePortfolioChatCdiPercentage,
+  resolvePortfolioChatSuggestionReply,
+  resolvePortfolioChatDomainFromSuggestion,
   type PortfolioChatManualPositionRequest,
   type PortfolioChatIntent,
   type PortfolioChatMatch,
@@ -92,10 +96,30 @@ type AssetChoice = {
 type PortfolioChatQueryResponse = {
   message: string;
   items?: PortfolioChatListedPosition[];
+  clarification?: "cdi_percentage";
 };
 type PortfolioChatQueryMatch = PortfolioChatMatch & {
-  intent: "asset-value" | "asset-class-value" | "asset-list";
+  intent:
+    | "asset-value"
+    | "asset-class-value"
+    | "asset-list"
+    | "reserve-yield"
+    | "finance-compare"
+    | "objective-review";
 };
+function isRemotePortfolioChatMatch(
+  match: PortfolioChatMatch,
+): match is PortfolioChatQueryMatch {
+  return (
+    match.intent === "asset-value" ||
+    match.intent === "asset-class-value" ||
+    match.intent === "asset-list" ||
+    match.intent === "reserve-yield" ||
+    match.intent === "finance-compare" ||
+    match.intent === "objective-review"
+  );
+}
+
 type ChatMessage = {
   id: number;
   role: "user" | "assistant";
@@ -158,6 +182,21 @@ const prompts = [
     id: "portfolio-total",
     label: "Quanto tenho de patrimônio conhecido?",
     Icon: Wallet,
+  },
+  {
+    id: "reserve-yield",
+    label: "Quanto rende minha reserva de emergência?",
+    Icon: Wallet,
+  },
+  {
+    id: "finance-compare",
+    label: "Comparar meus gastos deste mês com o anterior",
+    Icon: ChartNoAxesCombined,
+  },
+  {
+    id: "objective-review",
+    label: "Quais metas estão sem saldo informado?",
+    Icon: Target,
   },
 ] as const;
 const allPromptSuggestions: PortfolioChatIntent[] = [
@@ -363,9 +402,12 @@ function AssistantConversation({
     useState<ObjectiveSummary | null>(null);
   const [planningHref, setPlanningHref] = useState<string | null>(null);
   const [pendingMessage, setPendingMessage] = useState<string | null>(null);
+  const [suggestionSource, setSuggestionSource] = useState("");
   const [promptSuggestions, setPromptSuggestions] = useState<
     PortfolioChatIntent[]
   >([]);
+  const [pendingCdiMatch, setPendingCdiMatch] =
+    useState<PortfolioChatQueryMatch | null>(null);
   const [assetChoices, setAssetChoices] = useState<AssetChoice[]>([]);
   const [assetList, setAssetList] = useState<PortfolioChatListedPosition[]>([]);
   const [assetChoiceLimit, setAssetChoiceLimit] = useState(8);
@@ -409,6 +451,7 @@ function AssistantConversation({
   const queryPortfolio = useCallback(
     async (match: PortfolioChatQueryMatch) => {
       setIsPortfolioQueryPending(true);
+      setPendingCdiMatch(null);
       setIntent(null);
       setAssetChoices([]);
       setAssetList([]);
@@ -420,6 +463,12 @@ function AssistantConversation({
             intent: match.intent,
             ...(match.assetQuery ? { query: match.assetQuery } : {}),
             ...(match.assetClassId ? { assetClassId: match.assetClassId } : {}),
+            ...(match.cdiPercentage !== undefined
+              ? { cdiPercentage: match.cdiPercentage }
+              : {}),
+            ...(match.month ? { month: match.month } : {}),
+            ...(match.compareMonth ? { compareMonth: match.compareMonth } : {}),
+            ...(match.review ? { review: match.review } : {}),
           }),
         });
         const data = (await response.json()) as PortfolioChatQueryResponse;
@@ -433,6 +482,13 @@ function AssistantConversation({
           return;
         }
         addMessage("assistant", data.message);
+        if (
+          match.intent === "reserve-yield" &&
+          match.cdiPercentage === undefined &&
+          data.clarification === "cdi_percentage"
+        ) {
+          setPendingCdiMatch(match);
+        }
         if (match.intent === "asset-list") {
           setAssetList(data.items ?? []);
         } else if ((data.items?.length ?? 0) > 1) {
@@ -457,9 +513,20 @@ function AssistantConversation({
     [addMessage],
   );
 
-  function chooseIntent(nextIntent: PortfolioChatIntent, label: string) {
+  function chooseIntent(
+    nextIntent: PortfolioChatIntent,
+    label: string,
+    originalReply?: string,
+  ) {
     setPromptSuggestions([]);
-    addMessage("user", label);
+    addMessage("user", originalReply ?? label);
+    const domain =
+      resolvePortfolioChatDomainFromSuggestion(suggestionSource, nextIntent) ??
+      recognizePortfolioChatMessage(label, objectives);
+    if (domain && isRemotePortfolioChatMatch(domain)) {
+      void queryPortfolio(domain);
+      return;
+    }
     setIntent(nextIntent);
     setSelectedObjective(null);
     setPlanningHref(null);
@@ -512,11 +579,7 @@ function AssistantConversation({
     setAssetChoices([]);
     setAssetList([]);
     const match = recognizePortfolioChatMessage(message, objectives)!;
-    if (
-      match.intent === "asset-class-value" ||
-      match.intent === "asset-value" ||
-      match.intent === "asset-list"
-    ) {
+    if (isRemotePortfolioChatMatch(match)) {
       resolveTextMessage(message, objectives, objectivesQuery.data ?? {});
       return;
     }
@@ -539,6 +602,7 @@ function AssistantConversation({
       if (!match) {
         setIntent(null);
         const suggestions = rankPortfolioChatIntentSuggestions(message);
+        setSuggestionSource(message);
         setPromptSuggestions(
           suggestions.length > 0 ? suggestions : allPromptSuggestions,
         );
@@ -556,12 +620,8 @@ function AssistantConversation({
       const objective = availableObjectives.find(
         ({ id }) => id === match.objectiveId,
       );
-      if (
-        match.intent === "asset-class-value" ||
-        match.intent === "asset-value" ||
-        match.intent === "asset-list"
-      ) {
-        void queryPortfolio(match as PortfolioChatQueryMatch);
+      if (isRemotePortfolioChatMatch(match)) {
+        void queryPortfolio(match);
         return;
       }
       if (match.intent === "portfolio-total") {
@@ -660,8 +720,55 @@ function AssistantConversation({
 
   function submitMessageText(rawMessage: string) {
     const message = rawMessage.trim();
-    if (!message || pendingMessage) return false;
+    if (!message || pendingMessage || isPortfolioQueryPending) return false;
 
+    const clarified = resolvePortfolioChatSuggestionReply(
+      message,
+      promptSuggestions,
+    );
+    const candidate = prompts.find(({ id }) => id === clarified);
+    if (clarified === "planning") {
+      chooseIntent("planning", "Quero simular um plano", message);
+      setDraft("");
+      return true;
+    }
+    if (candidate) {
+      chooseIntent(candidate.id, candidate.label, message);
+      setDraft("");
+      return true;
+    }
+    if (
+      promptSuggestions.length > 1 &&
+      /^(?:sim|isso|isso mesmo|pode ser|exato)$/.test(
+        normalizePortfolioChatText(message),
+      )
+    ) {
+      addMessage("user", message);
+      setDraft("");
+      addMessage(
+        "assistant",
+        "Qual dessas opções? Você pode escolher uma opção ou dizer o número.",
+      );
+      return true;
+    }
+    if (
+      pendingCdiMatch &&
+      /^(?:(?:e|a|rende|rendimento|paga|pode simular com)\s+)?\d{1,4}(?:[.,]\d{1,4})?\s*%\s*(?:(?:do\s+)?cdi)?[.!?]?$/iu.test(
+        message,
+      )
+    ) {
+      const percentage = parsePortfolioChatCdiPercentage(
+        message.replace(/[.!?]$/, ""),
+      );
+      if (percentage !== undefined) {
+        addMessage("user", message);
+        setDraft("");
+        void queryPortfolio({ ...pendingCdiMatch, cdiPercentage: percentage });
+        return true;
+      }
+    }
+
+    setPendingCdiMatch(null);
     addMessage("user", message);
     setDraft("");
     setPromptSuggestions([]);
@@ -690,11 +797,7 @@ function AssistantConversation({
       return true;
     }
 
-    if (
-      initialMatch.intent === "asset-class-value" ||
-      initialMatch.intent === "asset-value" ||
-      initialMatch.intent === "asset-list"
-    ) {
+    if (isRemotePortfolioChatMatch(initialMatch)) {
       resolveTextMessage(message);
       return true;
     }
@@ -733,6 +836,8 @@ function AssistantConversation({
     setSelectedObjective(null);
     setPlanningHref(null);
     setPendingMessage(null);
+    setPendingCdiMatch(null);
+    setSuggestionSource("");
     setPromptSuggestions([]);
     setAssetChoices([]);
     setAssetList([]);
@@ -1138,9 +1243,29 @@ function QuickPrompts({
 }) {
   return (
     <div className="ml-9 space-y-2" role="group" aria-label="Perguntas rápidas">
-      {prompts
-        .filter(({ id }) => suggestions.includes(id))
-        .map(({ id, label, Icon }) => (
+      {suggestions.map((suggestion) => {
+        if (suggestion === "planning") {
+          return (
+            <Button
+              asChild
+              key={suggestion}
+              variant="outline"
+              className="h-auto min-h-10 w-full justify-start gap-2 whitespace-normal py-2 text-left"
+            >
+              <Link href="/planejamento">
+                <ChartNoAxesCombined
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-primary"
+                />
+                Quero simular um plano
+              </Link>
+            </Button>
+          );
+        }
+        const prompt = prompts.find(({ id }) => id === suggestion);
+        if (!prompt) return null;
+        const { id, label, Icon } = prompt;
+        return (
           <Button
             key={id}
             type="button"
@@ -1151,22 +1276,8 @@ function QuickPrompts({
             <Icon aria-hidden="true" className="size-4 shrink-0 text-primary" />
             {label}
           </Button>
-        ))}
-      {suggestions.includes("planning") && (
-        <Button
-          asChild
-          variant="outline"
-          className="h-auto min-h-10 w-full justify-start gap-2 whitespace-normal py-2 text-left"
-        >
-          <Link href="/planejamento">
-            <ChartNoAxesCombined
-              aria-hidden="true"
-              className="size-4 shrink-0 text-primary"
-            />
-            Quero simular um plano
-          </Link>
-        </Button>
-      )}
+        );
+      })}
     </div>
   );
 }
