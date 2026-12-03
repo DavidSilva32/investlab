@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   DashboardNextAction,
-  getDashboardNextAction,
+  getDashboardNextActions,
 } from "@/app/(private)/_components/dashboard-next-action";
 import type { EmergencyReserveCalculation } from "@/lib/emergency-reserve";
 
@@ -23,25 +23,18 @@ const configuredReserve: EmergencyReserveCalculation = {
 describe("DashboardNextAction", () => {
   afterEach(cleanup);
 
-  it("offers import when there are no positions", () => {
-    expect(
-      getDashboardNextAction({ positionCount: 0, missingValueCount: 0 })?.href,
-    ).toBe("/?openImport=1");
-  });
-
   it("offers position review when values are missing", () => {
-    expect(
-      getDashboardNextAction({ positionCount: 2, missingValueCount: 1 })?.href,
-    ).toBe("/carteira?view=positions");
+    expect(getDashboardNextActions({ missingValueCount: 1 })[0]?.href).toBe(
+      "/carteira?view=positions",
+    );
   });
 
   it("offers reserve setup when monthly expenses are not configured", () => {
     expect(
-      getDashboardNextAction({
-        positionCount: 2,
+      getDashboardNextActions({
         missingValueCount: 0,
         reserve: { ...configuredReserve, monthlyExpenses: null },
-      })?.href,
+      })[0]?.href,
     ).toBe(
       "/carteira?panel=objectives&objective=reserve&screen=reserve-settings",
     );
@@ -49,21 +42,19 @@ describe("DashboardNextAction", () => {
 
   it("offers reserve setup when settings are marked unconfigured", () => {
     expect(
-      getDashboardNextAction({
-        positionCount: 2,
+      getDashboardNextActions({
         missingValueCount: 0,
         reserve: {
           ...configuredReserve,
           status: "not_configured",
         },
-      })?.kind,
+      })[0]?.kind,
     ).toBe("reserve-setup");
   });
 
   it("offers reserve review only for a known below-target difference", () => {
     expect(
-      getDashboardNextAction({
-        positionCount: 2,
+      getDashboardNextActions({
         missingValueCount: 0,
         reserve: {
           ...configuredReserve,
@@ -71,29 +62,48 @@ describe("DashboardNextAction", () => {
           difference: null,
         },
       }),
-    ).toBeNull();
+    ).toEqual([]);
 
     expect(
-      getDashboardNextAction({
-        positionCount: 2,
+      getDashboardNextActions({
         missingValueCount: 0,
         reserve: {
           ...configuredReserve,
           status: "below_target",
           difference: 100,
         },
-      })?.href,
+      })[0]?.href,
     ).toBe("/carteira?panel=objectives&objective=reserve");
   });
 
+  it("shows the three financial priorities without guessing missing inputs", () => {
+    const actions = getDashboardNextActions({
+      missingValueCount: 1,
+      financeCompleteness: "no_data",
+      reserve: {
+        ...configuredReserve,
+        status: "below_target",
+        difference: 100,
+      },
+    });
+
+    expect(actions.map(({ kind }) => kind)).toEqual([
+      "record-month",
+      "missing-values",
+      "reserve-below-target",
+    ]);
+    expect(
+      renderToStaticMarkup(<DashboardNextAction actions={actions} />),
+    ).toContain('href="/financas"');
+  });
+
   it("has no redundant action when the portfolio and reserve are complete", () => {
-    const action = getDashboardNextAction({
-      positionCount: 2,
+    const action = getDashboardNextActions({
       missingValueCount: 0,
       reserve: configuredReserve,
     });
-    expect(action).toBeNull();
-    expect(renderToStaticMarkup(<DashboardNextAction action={action} />)).toBe(
+    expect(action).toEqual([]);
+    expect(renderToStaticMarkup(<DashboardNextAction actions={action} />)).toBe(
       "",
     );
   });

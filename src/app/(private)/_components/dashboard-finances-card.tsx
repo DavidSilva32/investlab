@@ -26,15 +26,14 @@ function formatAmount(value: string | null) {
   return value === null ? "Sem registro" : formatCurrency(Number(value));
 }
 
-export function DashboardFinancesCard() {
-  const supportView = useAdminSupportView();
+export function useDashboardFinanceOverview() {
   const dateParts = new Intl.DateTimeFormat("en", {
     timeZone: "America/Sao_Paulo",
     year: "numeric",
     month: "2-digit",
   }).formatToParts();
   const month = `${dateParts.find((part) => part.type === "year")?.value}-${dateParts.find((part) => part.type === "month")?.value}`;
-  const query = useQuery({
+  return useQuery({
     queryKey: queryKeys.finances.overview(month),
     queryFn: () =>
       apiRequest<FinanceSummary>(
@@ -43,6 +42,14 @@ export function DashboardFinancesCard() {
         "Não foi possível carregar o resumo financeiro.",
       ),
   });
+}
+
+export function DashboardFinancesCard({
+  query,
+}: {
+  query: ReturnType<typeof useDashboardFinanceOverview>;
+}) {
+  const supportView = useAdminSupportView();
   const data = query.data;
   return (
     <Card className="overflow-hidden border-primary/20 bg-gradient-to-br from-primary/5 via-card to-card">

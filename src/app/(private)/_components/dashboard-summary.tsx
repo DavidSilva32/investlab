@@ -8,7 +8,7 @@ import type { DashboardObjective } from "@/app/(private)/_components/dashboard-d
 import { DashboardObservations } from "@/app/(private)/_components/dashboard-observations";
 import {
   DashboardNextAction,
-  getDashboardNextAction,
+  getDashboardNextActions,
 } from "@/app/(private)/_components/dashboard-next-action";
 import { DashboardQuickActions } from "@/app/(private)/_components/dashboard-quick-actions";
 import { DashboardReviewPositions } from "@/app/(private)/_components/dashboard-review-positions";
@@ -22,6 +22,7 @@ export function DashboardSummary({
   insights,
   emergencyReserve,
   reserveObservation,
+  financeCompleteness,
   objectives,
   destinationsLoading,
   destinationsUnavailable,
@@ -46,6 +47,7 @@ export function DashboardSummary({
     observedAmountCents: string;
     observedOn: string;
   } | null;
+  financeCompleteness?: "no_data" | "recorded_only";
   objectives?: DashboardObjective[];
   destinationsLoading?: boolean;
   destinationsUnavailable?: boolean;
@@ -71,18 +73,13 @@ export function DashboardSummary({
 }) {
   const firstAccess = positions.length === 0;
   const readOnly = supportReadOnly || supportChecking || supportCheckError;
-  const nextAction = getDashboardNextAction({
-    positionCount: positions.length,
-    missingValueCount: insights.unvaluedPositions,
-    reserve: reserveObservation ? emergencyReserve : undefined,
-  });
-  const priorityAction =
-    !firstAccess &&
-    !readOnly &&
-    (nextAction?.kind === "missing-values" ||
-      nextAction?.kind === "reserve-setup")
-      ? nextAction
-      : null;
+  const priorities = readOnly
+    ? []
+    : getDashboardNextActions({
+        missingValueCount: insights.unvaluedPositions,
+        reserve: reserveObservation ? emergencyReserve : undefined,
+        financeCompleteness,
+      });
 
   const quickActions = (
     <DashboardQuickActions
@@ -117,6 +114,7 @@ export function DashboardSummary({
   if (firstAccess)
     return (
       <div className="space-y-4">
+        <DashboardNextAction actions={priorities} />
         {quickActions}
         {(showDestinations || showEmergencyReserve) && (
           <div className="grid items-stretch gap-4 xl:grid-cols-2">
@@ -148,7 +146,7 @@ export function DashboardSummary({
 
   return (
     <div className="space-y-4">
-      {priorityAction && <DashboardNextAction action={priorityAction} />}
+      <DashboardNextAction actions={priorities} />
       <DashboardWealthSummary positions={positions} insights={insights} />
       {quickActions}
 
@@ -172,7 +170,7 @@ export function DashboardSummary({
         </section>
       </div>
 
-      {priorityAction?.kind !== "missing-values" && (
+      {!priorities.some((action) => action.kind === "missing-values") && (
         <DashboardReviewPositions count={insights.unvaluedPositions} />
       )}
       <DashboardObservations

@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   routerReplace: vi.fn(),
   supportView: false as boolean | null | "error",
+  financeCompleteness: undefined as undefined | "no_data",
 }));
 
 vi.mock("@/components/app-page-skeleton", () => ({
@@ -18,6 +19,10 @@ vi.mock("@/components/app-page-skeleton", () => ({
 }));
 
 vi.mock("@/app/(private)/_components/dashboard-finances-card", () => ({
+  useDashboardFinanceOverview: () => ({
+    isSuccess: mocks.financeCompleteness === "no_data",
+    data: { summary: { completeness: mocks.financeCompleteness } },
+  }),
   DashboardFinancesCard: () => <p>Resumo financeiro do dashboard</p>,
 }));
 
@@ -28,6 +33,7 @@ vi.mock("@/app/(private)/_components/dashboard-summary", () => ({
     destinationsLoading,
     importOpen,
     reserveObservation,
+    financeCompleteness,
     objectivesNavigation,
     onOpenReserve,
     onOpenImport,
@@ -46,6 +52,7 @@ vi.mock("@/app/(private)/_components/dashboard-summary", () => ({
       currentValue?: number | null;
       balanceTracking?: { observedOn: string } | null;
     }>;
+    financeCompleteness?: "no_data";
     destinationsUnavailable?: boolean;
     destinationsLoading?: boolean;
     importOpen?: boolean;
@@ -70,6 +77,7 @@ vi.mock("@/app/(private)/_components/dashboard-summary", () => ({
   }) => (
     <>
       <p>Resumo do dashboard</p>
+      <p>Estado do mês: {financeCompleteness ?? "não confirmado"}</p>
       {supportReadOnly && <p>Dashboard em modo somente leitura</p>}
       {supportChecking && <p>Contexto de suporte pendente</p>}
       {!supportReadOnly && !supportChecking && !supportCheckError && (
@@ -185,6 +193,7 @@ describe("DashboardClient", () => {
     vi.unstubAllGlobals();
     mocks.routerReplace.mockReset();
     mocks.supportView = false;
+    mocks.financeCompleteness = undefined;
     window.history.replaceState(null, "", "/");
   });
 
@@ -200,6 +209,16 @@ describe("DashboardClient", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/portfolio/objectives");
     expect(fetchMock).toHaveBeenCalledWith("/api/learning/progress");
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("passes the confirmed empty financial month to dashboard priorities", async () => {
+    mocks.financeCompleteness = "no_data";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => dashboardResponse(url)),
+    );
+    renderDashboard();
+    expect(await screen.findByText("Estado do mês: no_data")).toBeTruthy();
   });
 
   it("passes the reserve observation to the summary and opens its B3 importer", async () => {
