@@ -799,10 +799,8 @@ describe("PortfolioChatAssistant", () => {
                 name: "Reserva de emergência",
                 kind: "RESERVE",
                 targetAmount: 1000,
-                knownValue: 500,
+                currentValue: 500,
                 remainingAmount: 500,
-                missingPositionCount: 0,
-                unvaluedPositionCount: 0,
               },
             ],
           });
@@ -828,7 +826,7 @@ describe("PortfolioChatAssistant", () => {
 
     expect(
       await screen.findByText(
-        /O valor conhecido em Reserva de emergência é R\$ 500,00/,
+        /Saldo informado para Reserva de emergência: R\$ 500,00/,
       ),
     ).toBeTruthy();
     expect(objectivesCalls).toBe(3);
@@ -1092,10 +1090,8 @@ describe("PortfolioChatAssistant", () => {
               kind: "RESERVE",
               purpose: null,
               targetAmount: null,
-              knownValue: 500,
+              currentValue: 500,
               remainingAmount: null,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
             {
               id: "personal-id",
@@ -1103,10 +1099,8 @@ describe("PortfolioChatAssistant", () => {
               kind: "CUSTOM",
               purpose: "PERSONAL_GOAL",
               targetAmount: 1000,
-              knownValue: 100,
+              currentValue: 100,
               remainingAmount: 900,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
             {
               id: "long-term-id",
@@ -1114,10 +1108,8 @@ describe("PortfolioChatAssistant", () => {
               kind: "CUSTOM",
               purpose: "LONG_TERM_INVESTMENT",
               targetAmount: null,
-              knownValue: 100,
+              currentValue: 100,
               remainingAmount: null,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
             {
               id: "legacy-id",
@@ -1125,10 +1117,8 @@ describe("PortfolioChatAssistant", () => {
               kind: "CUSTOM",
               purpose: null,
               targetAmount: null,
-              knownValue: 20,
+              currentValue: 20,
               remainingAmount: null,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
             {
               id: "unsupported-purpose-id",
@@ -1136,10 +1126,8 @@ describe("PortfolioChatAssistant", () => {
               kind: "CUSTOM",
               purpose: "FUTURE_PURPOSE",
               targetAmount: null,
-              knownValue: 30,
+              currentValue: 30,
               remainingAmount: null,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
           ],
         }),
@@ -1852,21 +1840,17 @@ describe("PortfolioChatAssistant", () => {
               id: "travel",
               name: "Viagem",
               targetAmount: 16_000,
-              knownValue: 12_000,
+              currentValue: 12_000,
               remainingAmount: 4_000,
               monthlyPlannedAmount: 1_250,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
             {
               id: "house",
               name: "Casa nova",
               targetAmount: 500_000,
-              knownValue: 80_000,
+              currentValue: 80_000,
               remainingAmount: 420_000,
               monthlyPlannedAmount: null,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
           ],
         }),
@@ -1928,10 +1912,8 @@ describe("PortfolioChatAssistant", () => {
               id: "long-term",
               name: "Longo prazo",
               targetAmount: 100_000,
-              knownValue: 25_500,
+              currentValue: 25_500,
               remainingAmount: 74_500,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
           ],
         }),
@@ -1978,7 +1960,7 @@ describe("PortfolioChatAssistant", () => {
 
     expect(
       await screen.findByText(
-        /O valor conhecido em Longo prazo é R\$ 25\.500,00/,
+        /Saldo informado para Longo prazo: R\$ 25\.500,00/,
       ),
     ).toBeTruthy();
     expect(
@@ -2059,10 +2041,8 @@ describe("PortfolioChatAssistant", () => {
               id: "travel",
               name: "Viagem",
               targetAmount: 16_000,
-              knownValue: 12_000,
+              currentValue: 12_000,
               remainingAmount: 4_000,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
           ],
         }),
@@ -2098,7 +2078,7 @@ describe("PortfolioChatAssistant", () => {
     expect(
       screen.queryByRole("link", { name: "Quero simular um plano" }),
     ).toBeNull();
-    expect(screen.queryByText(/O valor conhecido em Viagem é/)).toBeNull();
+    expect(screen.queryByText(/Saldo informado para Viagem:/)).toBeNull();
     expect(screen.queryByText(/faltam R\$/)).toBeNull();
 
     await user.click(
@@ -2157,10 +2137,8 @@ describe("PortfolioChatAssistant", () => {
               id: "travel",
               name: "Viagem",
               targetAmount: 16_000,
-              knownValue: 12_000,
+              currentValue: 12_000,
               remainingAmount: 4_000,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
           ],
         }),
@@ -2181,7 +2159,7 @@ describe("PortfolioChatAssistant", () => {
     await user.keyboard("{Enter}");
 
     expect(
-      await screen.findByText(/O valor conhecido em Viagem é R\$ 12\.000,00/),
+      await screen.findByText(/Saldo informado para Viagem: R\$ 12\.000,00/),
     ).toBeTruthy();
     expect(
       screen.queryByRole("group", {
@@ -2233,10 +2211,8 @@ describe("PortfolioChatAssistant", () => {
               purpose: "PERSONAL_GOAL",
               name: "Viagem",
               targetAmount: 16_000,
-              knownValue: 12_000,
+              currentValue: 12_000,
               remainingAmount: 4_000,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
           ],
         }),
@@ -2312,10 +2288,8 @@ describe("PortfolioChatAssistant", () => {
               purpose: "PERSONAL_GOAL",
               name: "Viagem",
               targetAmount: 16_000,
-              knownValue: 12_000,
+              currentValue: 12_000,
               remainingAmount: 4_000,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
           ],
         }),
@@ -2347,7 +2321,7 @@ describe("PortfolioChatAssistant", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("answers typed gap questions and explains incomplete values without inventing a balance", async () => {
+  it("answers typed gap questions from the saved value and asks for a missing balance", async () => {
     const user = userEvent.setup();
     vi.stubGlobal(
       "fetch",
@@ -2358,19 +2332,15 @@ describe("PortfolioChatAssistant", () => {
               id: "travel",
               name: "Viagem",
               targetAmount: 16_000,
-              knownValue: 12_000,
+              currentValue: 12_000,
               remainingAmount: 4_000,
-              missingPositionCount: 1,
-              unvaluedPositionCount: 0,
             },
             {
               id: "house",
               name: "Casa nova",
               targetAmount: 500_000,
-              knownValue: null,
+              currentValue: null,
               remainingAmount: null,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 1,
             },
           ],
         }),
@@ -2390,9 +2360,7 @@ describe("PortfolioChatAssistant", () => {
     expect(
       await screen.findByText(/faltam R\$ 4\.000,00 para a meta/),
     ).toBeTruthy();
-    expect(
-      screen.getByText(/1 posição\(ões\) sem valor confirmado/),
-    ).toBeTruthy();
+    expect(screen.queryByText(/posição.*sem valor confirmado/)).toBeNull();
 
     await user.type(input, "Quanto falta?");
     await user.keyboard("{Enter}");
@@ -2402,9 +2370,7 @@ describe("PortfolioChatAssistant", () => {
         /Ainda não consigo calcular quanto falta para Casa nova/,
       ),
     ).toBeTruthy();
-    expect(
-      screen.getByText(/porque há posições sem valor confirmado\.$/),
-    ).toBeTruthy();
+    expect(screen.getByText(/Informe o saldo na Carteira\.$/)).toBeTruthy();
   });
 
   it("asks the user to choose when the objective is not explicit and keeps quick options after unknown text", async () => {
@@ -2418,19 +2384,15 @@ describe("PortfolioChatAssistant", () => {
               id: "travel",
               name: "Viagem",
               targetAmount: 16_000,
-              knownValue: 12_000,
+              currentValue: 12_000,
               remainingAmount: 4_000,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
             {
               id: "house",
               name: "Casa nova",
               targetAmount: 500_000,
-              knownValue: 80_000,
+              currentValue: 80_000,
               remainingAmount: 420_000,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
           ],
         }),
@@ -2494,10 +2456,8 @@ describe("PortfolioChatAssistant", () => {
               purpose: "PERSONAL_GOAL",
               name: "Viagem",
               targetAmount: 16_000,
-              knownValue: 12_000,
+              currentValue: 12_000,
               remainingAmount: 4_000,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
           ],
         }),
@@ -2569,10 +2529,8 @@ describe("PortfolioChatAssistant", () => {
               kind: "RESERVE",
               name: "Reserva de emergência",
               targetAmount: 30_000,
-              knownValue: 12_000,
+              currentValue: 12_000,
               remainingAmount: 18_000,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
             {
               id: "travel",
@@ -2580,10 +2538,8 @@ describe("PortfolioChatAssistant", () => {
               purpose: "PERSONAL_GOAL",
               name: "Viagem",
               targetAmount: 16_000,
-              knownValue: 9_000,
+              currentValue: 9_000,
               remainingAmount: 7_000,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
             {
               id: "long-term",
@@ -2591,10 +2547,8 @@ describe("PortfolioChatAssistant", () => {
               purpose: "LONG_TERM_INVESTMENT",
               name: "Longo prazo",
               targetAmount: 50_000,
-              knownValue: 8_000,
+              currentValue: 8_000,
               remainingAmount: 42_000,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
           ],
         }),
@@ -2612,21 +2566,21 @@ describe("PortfolioChatAssistant", () => {
     await user.type(input, "Quanto de viagem?");
     await user.keyboard("{Enter}");
     expect(
-      await screen.findByText(/O valor conhecido em Viagem é R\$ 9\.000,00/),
+      await screen.findByText(/Saldo informado para Viagem: R\$ 9\.000,00/),
     ).toBeTruthy();
 
     await user.type(input, "Quanto de reserva?");
     await user.keyboard("{Enter}");
     expect(
       await screen.findByText(
-        /O valor conhecido em Reserva de emergência é R\$ 12\.000,00/,
+        /Saldo informado para Reserva de emergência: R\$ 12\.000,00/,
       ),
     ).toBeTruthy();
     await user.type(input, "Quanto de longo prazo?");
     await user.keyboard("{Enter}");
     expect(
       await screen.findByText(
-        /O valor conhecido em Longo prazo é R\$ 8\.000,00/,
+        /Saldo informado para Longo prazo: R\$ 8\.000,00/,
       ),
     ).toBeTruthy();
   });
@@ -2643,20 +2597,16 @@ describe("PortfolioChatAssistant", () => {
               kind: "RESERVE",
               name: "Reserva de emergência",
               targetAmount: 30_000,
-              knownValue: 12_000,
+              currentValue: 12_000,
               remainingAmount: 18_000,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
             {
               id: "travel",
               kind: "PERSONAL_GOAL",
               name: "Viagem",
               targetAmount: 16_000,
-              knownValue: 12_000,
+              currentValue: 12_000,
               remainingAmount: 4_000,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
           ],
         }),
@@ -2703,7 +2653,7 @@ describe("PortfolioChatAssistant", () => {
     await user.keyboard("{Enter}");
     expect(
       await screen.findByText(
-        /O valor conhecido em Reserva de emergência é R\$ 12\.000,00/,
+        /Saldo informado para Reserva de emergência: R\$ 12\.000,00/,
       ),
     ).toBeTruthy();
 
@@ -2739,20 +2689,16 @@ describe("PortfolioChatAssistant", () => {
               kind: "RESERVE",
               name: "Reserva",
               targetAmount: 30_000,
-              knownValue: 12_000,
+              currentValue: 12_000,
               remainingAmount: 18_000,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
             {
               id: "other-reserve",
               kind: "RESERVE",
               name: "Fundo de emergência",
               targetAmount: 40_000,
-              knownValue: 12_000,
+              currentValue: 12_000,
               remainingAmount: 28_000,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
           ],
         }),
@@ -2817,10 +2763,8 @@ describe("PortfolioChatAssistant", () => {
               id: "travel",
               name: "Viagem",
               targetAmount: 16_000,
-              knownValue: 12_000,
+              currentValue: 12_000,
               remainingAmount: 4_000,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
           ],
         }),
@@ -2842,10 +2786,8 @@ describe("PortfolioChatAssistant", () => {
               id: "travel",
               name: "Viagem",
               targetAmount: 16_000,
-              knownValue: 12_000,
+              currentValue: 12_000,
               remainingAmount: 4_000,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
           ],
         }),
@@ -2883,10 +2825,8 @@ describe("PortfolioChatAssistant", () => {
               id: "travel",
               name: "Viagem",
               targetAmount: 16_000,
-              knownValue: 12_000,
+              currentValue: 12_000,
               remainingAmount: null,
-              missingPositionCount: 1,
-              unvaluedPositionCount: 0,
             },
           ],
         }),
@@ -2908,9 +2848,7 @@ describe("PortfolioChatAssistant", () => {
         screen.getByText(/não consigo calcular quanto falta para Viagem/),
       ).toBeTruthy();
     });
-    expect(
-      screen.getByText(/valor conhecido hoje é R\$ 12\.000,00/),
-    ).toBeTruthy();
+    expect(screen.getByText(/Saldo informado: R\$ 12\.000,00/)).toBeTruthy();
   });
 
   it("offers a route to configure objectives when there are none", async () => {
@@ -2948,28 +2886,26 @@ describe("PortfolioChatAssistant", () => {
               id: "missing-value",
               name: "Sem saldo",
               targetAmount: null,
-              knownValue: null,
+              currentValue: null,
               remainingAmount: null,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
             {
               id: "incomplete-value",
               name: "Parcial",
               targetAmount: null,
-              knownValue: 500,
+              balanceTracking: {
+                observedAmountCents: "50000",
+                observedOn: "2026-12-01",
+              },
+              currentValue: 500,
               remainingAmount: null,
-              missingPositionCount: 1,
-              unvaluedPositionCount: 0,
             },
             {
               id: "reached",
               name: "Reserva",
               targetAmount: 1_000,
-              knownValue: 1_000,
+              currentValue: 1_000,
               remainingAmount: 0,
-              missingPositionCount: 0,
-              unvaluedPositionCount: 0,
             },
           ],
         }),
@@ -2986,9 +2922,7 @@ describe("PortfolioChatAssistant", () => {
     );
     await user.click(await screen.findByRole("button", { name: "Sem saldo" }));
     expect(
-      await screen.findByText(
-        /Não encontrei um saldo conhecido para Sem saldo/,
-      ),
+      await screen.findByText(/Não há saldo informado para Sem saldo/),
     ).toBeTruthy();
 
     await user.click(
@@ -3000,11 +2934,11 @@ describe("PortfolioChatAssistant", () => {
     );
     await user.click(await screen.findByRole("button", { name: "Parcial" }));
     expect(
-      await screen.findByText(/O valor conhecido em Parcial é R\$ 500,00/),
+      await screen.findByText(
+        /Saldo informado para Parcial: R\$ 500,00 em 01\/12\/2026/,
+      ),
     ).toBeTruthy();
-    expect(
-      screen.getByText(/1 posição\(ões\) sem valor confirmado/),
-    ).toBeTruthy();
+    expect(screen.queryByText(/posição.*sem valor confirmado/)).toBeNull();
 
     await user.click(
       screen.getByRole("button", { name: "Fazer outra pergunta" }),

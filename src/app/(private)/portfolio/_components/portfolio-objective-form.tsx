@@ -153,8 +153,8 @@ export function PortfolioObjectiveForm({
             </SelectContent>
           </Select>
           <p className="text-xs text-muted-foreground">
-            Essa classificação organiza o destino. As posições e os valores
-            atribuídos não serão alterados.
+            Só classifica o objetivo. Não altera a carteira nem o saldo
+            informado.
           </p>
           {objective && !purpose && (
             <p role="note" className="text-xs text-muted-foreground">
