@@ -79,6 +79,43 @@ function normalizeAccountLabel(value: string) {
     .toLocaleLowerCase("pt-BR");
 }
 
+function possibleInternalTransfer(description: string) {
+  return /\b(?:transferencia|pix|ted)\b.*\b(?:entre (?:as )?(?:minhas )?contas|mesma titularidade|contas? proprias?)\b/.test(
+    normalizeAccountLabel(description),
+  );
+}
+
+function needsPreviewReview(row: PreviewResponse["rows"][number]) {
+  return (
+    row.errors.length > 0 ||
+    !row.categoryId ||
+    row.categorySource === "suggested" ||
+    row.possibleDuplicate ||
+    Boolean(row.manualDuplicateCandidates?.length) ||
+    Boolean(row.reversalReview) ||
+    possibleInternalTransfer(row.description)
+  );
+}
+
+function PreviewReviewHints({ row }: { row: ReviewRow }) {
+  return (
+    <>
+      {row.categorySource && (
+        <p className="mt-1 text-xs text-muted-foreground">
+          {row.categorySource === "saved"
+            ? "Categoria lembrada"
+            : "Categoria sugerida"}
+        </p>
+      )}
+      {possibleInternalTransfer(row.description) && (
+        <p className="mt-1 text-xs font-medium text-status-warning">
+          Possível transferência entre contas. Confira antes de importar.
+        </p>
+      )}
+    </>
+  );
+}
+
 export function isStatementImportRowIgnored(input: {
   alreadyImported?: boolean;
   hasUnresolvedManualDuplicate: boolean;
@@ -171,6 +208,7 @@ export function FinancialStatementImportDialog({
   const [accountChoice, setAccountChoice] = useState("unknown");
   const [linkLegacyDuplicates, setLinkLegacyDuplicates] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [showAllRows, setShowAllRows] = useState(false);
 
   const includedRows = useMemo(
     () => reviewRows.filter((row) => row.included),
@@ -278,7 +316,22 @@ export function FinancialStatementImportDialog({
     includedRows.length - ignoredRows.length - pendingReviewRows.length,
   );
   const ignoredCount = ignoredRows.length;
-  const rowsForReview = reviewRows.filter((row) => !row.alreadyImported);
+  const editableRows = reviewRows.filter((row) => !row.alreadyImported);
+  const alreadyImportedRows = reviewRows.filter((row) => row.alreadyImported);
+  // Capture the initial review scope so a field doesn't disappear while editing.
+  const initialReviewIds = new Set(
+    preview?.rows.filter(needsPreviewReview).map((row) => row.sourceRow),
+  );
+  const exceptionRows = editableRows.filter((row) =>
+    initialReviewIds.has(row.sourceRow),
+  );
+  const canFocusReview =
+    exceptionRows.length > 0 && exceptionRows.length < reviewRows.length;
+  const showingAllRows = !canFocusReview || showAllRows;
+  const rowsForReview = showingAllRows ? editableRows : exceptionRows;
+  const savedCategoryCount = editableRows.filter(
+    (row) => row.categorySource === "saved",
+  ).length;
   const duplicateWillBeIgnored = (row: ReviewRow) =>
     isStatementImportRowIgnored({
       alreadyImported: row.alreadyImported,
@@ -298,6 +351,7 @@ export function FinancialStatementImportDialog({
     setAccountChoice("unknown");
     setLinkLegacyDuplicates(false);
     setLoading(false);
+    setShowAllRows(false);
   };
 
   useEffect(() => {
@@ -482,13 +536,13 @@ export function FinancialStatementImportDialog({
           <DialogTitle>Importar extrato</DialogTitle>
         </DialogHeader>
         <div className="min-w-0 space-y-4">
-          <label className="flex min-w-0 cursor-pointer flex-wrap items-center gap-3 rounded-lg border border-dashed p-3 text-sm hover:bg-muted/40 sm:flex-nowrap sm:p-4">
+          <label className="relative flex min-w-0 cursor-pointer flex-wrap items-center gap-3 rounded-lg border border-dashed p-3 text-sm focus-within:ring-2 focus-within:ring-ring hover:bg-muted/40 sm:flex-nowrap sm:p-4">
             <FileSpreadsheet className="size-5 shrink-0 text-primary" />
             <span className="min-w-0 flex-1 break-words">
               {file?.name ??
                 "Escolha um arquivo CSV, XLS ou XLSX (até 5 MB e 500 linhas)."}
             </span>
-            <Input
+            <input
               type="file"
               accept=".csv,.xls,.xlsx"
               aria-label="Selecionar extrato CSV, XLS ou XLSX"
@@ -614,6 +668,45 @@ export function FinancialStatementImportDialog({
                   <p>{legacyDuplicateRows.length} repetições serão ignoradas</p>
                 )}
               </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/20 p-3">
+                <div className="text-xs text-muted-foreground">
+                  <p className="text-sm font-medium text-foreground">
+                    {showingAllRows
+                      ? `Todas as linhas (${reviewRows.length})`
+                      : `Foco na revisão (${exceptionRows.length} de ${reviewRows.length} linhas)`}
+                  </p>
+                  <p>O filtro de revisão não muda o que será importado.</p>
+                  {savedCategoryCount > 0 && (
+                    <p>Categorias lembradas aplicadas: {savedCategoryCount}.</p>
+                  )}
+                </div>
+                {canFocusReview && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowAllRows((all) => !all)}
+                  >
+                    {showingAllRows
+                      ? "Voltar à revisão"
+                      : "Ver todas as linhas"}
+                  </Button>
+                )}
+              </div>
+              {showingAllRows && alreadyImportedRows.length > 0 && (
+                <details className="rounded-md border p-3 text-sm">
+                  <summary className="cursor-pointer">
+                    Linhas já importadas ({alreadyImportedRows.length})
+                  </summary>
+                  <ul className="mt-2 max-h-32 list-disc space-y-1 overflow-y-auto pl-5 text-xs text-muted-foreground">
+                    {alreadyImportedRows.map((row) => (
+                      <li key={row.sourceRow} className="break-words">
+                        Linha {row.sourceRow}: {row.description}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
               <div className="hidden max-h-[42vh] overflow-y-auto overflow-x-hidden rounded-md border lg:block">
                 <table className="w-full table-fixed text-sm">
                   <thead className="sticky top-0 bg-muted">
@@ -776,6 +869,7 @@ export function FinancialStatementImportDialog({
                               disabled={!row.kind}
                               placeholder="Selecione"
                             />
+                            <PreviewReviewHints row={row} />
                           </td>
                           <td className="break-words p-2 text-xs">
                             {row.possibleDuplicate &&
@@ -1047,6 +1141,7 @@ export function FinancialStatementImportDialog({
                             disabled={!row.kind}
                             placeholder="Selecione"
                           />
+                          <PreviewReviewHints row={row} />
                         </label>
                       </div>
                       {row.manualDuplicateCandidates.length > 0 && (

@@ -218,6 +218,98 @@ describe("FinancialStatementImportDialog", () => {
     ).toBeNull();
   });
 
+  it("starts with exceptions and keeps review filters separate from importing", async () => {
+    const base = {
+      kind: "EXPENSE",
+      actualDate: "2026-11-14",
+      amount: 10,
+      errors: [],
+      possibleDuplicate: false,
+      categoryId: categories[0].id,
+      categorySource: "saved",
+    };
+    const rows = [
+      { ...base, sourceRow: 2, description: "Compra conhecida" },
+      { ...base, sourceRow: 3, description: "Pix entre minhas contas" },
+      {
+        ...base,
+        sourceRow: 4,
+        description: "Estorno de tarifa",
+        kind: "INCOME",
+        categoryId: categories[1].id,
+        reversalReview: true,
+      },
+      {
+        ...base,
+        sourceRow: 5,
+        description: "Possível repetição",
+        possibleDuplicate: true,
+      },
+      {
+        ...base,
+        sourceRow: 6,
+        description: "Entrada registrada",
+        alreadyImported: true,
+      },
+      {
+        ...base,
+        sourceRow: 7,
+        description: "Compra a revisar",
+        categorySource: "suggested",
+      },
+      {
+        ...base,
+        sourceRow: 8,
+        description: "Coincidência manual",
+        manualDuplicateCandidates: [
+          { id: "manual-entry", description: "Outro registro" },
+        ],
+      },
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(Response.json({ hash: "h".repeat(64), rows })),
+    );
+    render(
+      <FinancialStatementImportDialog
+        open
+        onOpenChange={() => {}}
+        categories={categories}
+        onImported={() => {}}
+      />,
+    );
+    fireEvent.change(
+      screen.getByLabelText("Selecionar extrato CSV, XLS ou XLSX"),
+      {
+        target: {
+          files: [new File(["fictício"], "extrato.csv", { type: "text/csv" })],
+        },
+      },
+    );
+    const all = await screen.findByRole("button", {
+      name: "Ver todas as linhas",
+    });
+    expect(screen.getByText("Foco na revisão (5 de 7 linhas)")).toBeTruthy();
+    expect(screen.queryByDisplayValue("Compra conhecida")).toBeNull();
+    expect(
+      screen.getAllByText(/Possível transferência entre contas/),
+    ).toHaveLength(2);
+    expect(screen.getAllByText(/Possível estorno/)).toHaveLength(2);
+    expect(screen.getAllByText("Categoria sugerida")).toHaveLength(2);
+    expect(screen.getAllByText("Categoria lembrada").length).toBeGreaterThan(0);
+
+    await userEvent.click(all);
+    expect(screen.getByText("Todas as linhas (7)")).toBeTruthy();
+    expect(screen.getAllByDisplayValue("Compra conhecida")).toHaveLength(2);
+    expect(screen.getByText("Linhas já importadas (1)")).toBeTruthy();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Voltar à revisão" }),
+    );
+    expect(screen.queryByDisplayValue("Compra conhecida")).toBeNull();
+    expect(api.request).not.toHaveBeenCalled();
+  });
+
   it("replaces ready counts with the account-name prerequisite when a new account is blank", async () => {
     vi.stubGlobal(
       "fetch",
@@ -1989,6 +2081,9 @@ describe("FinancialStatementImportDialog", () => {
           files: [new File(["synthetic"], "extrato.csv", { type: "text/csv" })],
         },
       },
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Ver todas as linhas" }),
     );
     await screen.findAllByRole("combobox", { name: "Categoria da linha 2" });
     expect(screen.getByRole("dialog").textContent).toContain(
