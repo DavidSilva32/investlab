@@ -23,6 +23,7 @@ vi.mock("@/lib/api-client", () => ({
 vi.mock("@/components/app-shell", () => ({ useAdminSupportView: () => false }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ replace: vi.fn() }),
 }));
 vi.mock("@/app/(private)/financas/_components/financial-entry-dialog", () => ({
   FinancialEntryDialog: ({

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, ClipboardList } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
+import { newFinancialEntryHref } from "@/lib/financial-entry-navigation";
 import type { EmergencyReserveCalculation } from "@/lib/emergency-reserve";
 
 export type DashboardNextActionData = {
@@ -32,8 +33,8 @@ export function getDashboardNextActions({
       kind: "record-month",
       title: "Registre o movimento deste mês",
       detail: "Ainda não há entradas ou saídas registradas para este período.",
-      label: "Abrir minhas finanças",
-      href: "/financas",
+      label: "Registrar lançamento",
+      href: newFinancialEntryHref,
     });
   }
   if (missingValueCount > 0) {

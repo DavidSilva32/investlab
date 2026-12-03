@@ -11,7 +11,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ request: vi.fn() }));
-const state = vi.hoisted(() => ({ supportView: false, searchParams: "" }));
+const state = vi.hoisted(() => ({
+  supportView: false,
+  searchParams: "",
+  replace: vi.fn(),
+}));
 vi.mock("@/lib/api-client", () => ({
   ApiError: class ApiError extends Error {
     constructor(message: string) {
@@ -26,6 +30,7 @@ vi.mock("@/components/app-shell", () => ({
 }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(state.searchParams),
+  useRouter: () => ({ replace: state.replace }),
 }));
 
 import { FinancialOverview } from "@/app/(private)/financas/_components/financial-overview";
@@ -110,6 +115,57 @@ afterEach(() => {
 });
 
 describe("FinancialOverview", () => {
+  it("opens the existing new entry form from Dashboard without a mutation and consumes the intent on cancel", async () => {
+    state.searchParams = "novo=lancamento&origem=dashboard";
+    const user = userEvent.setup();
+    renderFinance();
+    expect(
+      await screen.findByRole("dialog", { name: "Novo lançamento" }),
+    ).toBeTruthy();
+    expect(
+      api.request.mock.calls.some(([, options]) => options?.method === "POST"),
+    ).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(
+      screen.queryByRole("dialog", { name: "Novo lançamento" }),
+    ).toBeNull();
+    expect(state.replace).toHaveBeenCalledOnce();
+    expect(state.replace).toHaveBeenCalledWith("/financas?origem=dashboard", {
+      scroll: false,
+    });
+    await user.click(screen.getByRole("button", { name: "Lançamento" }));
+    expect(
+      await screen.findByRole("dialog", { name: "Novo lançamento" }),
+    ).toBeTruthy();
+  });
+
+  it("strips the standalone intent when closing the form with Escape", async () => {
+    state.searchParams = "novo=lancamento";
+    const user = userEvent.setup();
+    renderFinance();
+    await screen.findByRole("dialog", { name: "Novo lançamento" });
+    await user.keyboard("{Escape}");
+    expect(state.replace).toHaveBeenCalledWith("/financas", { scroll: false });
+    expect(
+      screen.queryByRole("dialog", { name: "Novo lançamento" }),
+    ).toBeNull();
+  });
+
+  it("keeps direct entry intent closed for read-only support and does not fetch draft options", async () => {
+    state.supportView = true;
+    state.searchParams = "novo=lancamento";
+    renderFinance();
+    await screen.findByText("Lançamentos e vencimentos");
+    expect(
+      screen.queryByRole("dialog", { name: "Novo lançamento" }),
+    ).toBeNull();
+    expect(
+      api.request.mock.calls.some(([url]) =>
+        String(url).startsWith("/api/financial-recurrences"),
+      ),
+    ).toBe(false);
+  });
+
   it("loads the portfolio review for the selected finance month", async () => {
     renderFinance();
 

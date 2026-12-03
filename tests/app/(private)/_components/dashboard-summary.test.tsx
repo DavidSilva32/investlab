@@ -108,9 +108,9 @@ describe("DashboardSummary", () => {
     expect(region.textContent).not.toContain("Importar carteira");
     expect(
       screen
-        .getByRole("link", { name: "Abrir minhas finanças" })
+        .getByRole("link", { name: "Registrar lançamento" })
         .getAttribute("href"),
-    ).toBe("/financas");
+    ).toBe("/financas?novo=lancamento");
   });
 
   it("avoids suggesting tasks when records and the reserve are already up to date", () => {
