@@ -8,13 +8,21 @@ import {
 import type { StockCriterionResult } from "@/lib/stock-criteria-evaluation";
 import type { AnalysisIndicator } from "./stock-analysis-types";
 
-const dateLabel = (date: string) =>
-  new Intl.DateTimeFormat("pt-BR", {
+const dateLabel = (date: string | null) => {
+  if (!date) return null;
+  const timestamp = new Date(`${date}T00:00:00Z`);
+  if (
+    !Number.isFinite(timestamp.getTime()) ||
+    timestamp.toISOString().slice(0, 10) !== date
+  )
+    return null;
+  return new Intl.DateTimeFormat("pt-BR", {
     day: "2-digit",
     month: "short",
     year: "numeric",
     timeZone: "UTC",
-  }).format(new Date(`${date}T00:00:00Z`));
+  }).format(timestamp);
+};
 const dateTimeLabel = (value: string) => {
   const timestamp = new Date(value);
   return Number.isFinite(timestamp.getTime())
@@ -80,7 +88,7 @@ const help: Record<
 };
 
 function statusFor(
-  indicator: AnalysisIndicator,
+  hasValue: boolean,
   criterion: StockCriterionResult | undefined,
   stale: boolean,
   notApplicableReason: string | null | undefined,
@@ -90,6 +98,12 @@ function statusFor(
       label: "Não aplicável",
       className: "text-muted-foreground",
       Icon: MinusCircle,
+    };
+  if (!hasValue)
+    return {
+      label: "Sem dados",
+      className: "text-muted-foreground",
+      Icon: CircleHelp,
     };
   if (stale)
     return {
@@ -118,17 +132,11 @@ function statusFor(
       className: "text-muted-foreground",
       Icon: CircleHelp,
     };
-  return indicator.value === null
-    ? {
-        label: "Sem dados",
-        className: "text-muted-foreground",
-        Icon: CircleHelp,
-      }
-    : {
-        label: "Informativo",
-        className: "text-muted-foreground",
-        Icon: CircleHelp,
-      };
+  return {
+    label: "Informativo",
+    className: "text-muted-foreground",
+    Icon: CircleHelp,
+  };
 }
 
 function criterionExplanation(
@@ -139,7 +147,9 @@ function criterionExplanation(
 ) {
   if (notApplicableReason) return notApplicableReason;
   if (stale)
-    return "O valor mais recente permanece visível, mas não é usado para avaliar limites enquanto os dados estiverem desatualizados.";
+    return indicator.value === null
+      ? "A fonte está desatualizada e não há um valor disponível para este indicador."
+      : "O valor mais recente permanece visível, mas não é usado para avaliar limites enquanto os dados estiverem desatualizados.";
   if (!result)
     return "Indicador exibido para consulta, sem limite de avaliação configurado.";
   if (result.threshold !== null)
@@ -178,10 +188,10 @@ export function FundamentalIndicatorCard({
   notApplicableReason?: string | null;
 }) {
   const usesRatio = indicator.key === "pe" || indicator.key === "pb";
-  const value =
-    indicator.value === null
-      ? "Indisponível"
-      : `${metricNumber.format(indicator.value)}${usesRatio ? "x" : "%"}`;
+  const hasValue = indicator.value !== null && Number.isFinite(indicator.value);
+  const value = !hasValue
+    ? "Indisponível"
+    : `${metricNumber.format(indicator.value!)}${usesRatio ? "x" : "%"}`;
   const periodLabel =
     indicator.periodBasis === "trailing_twelve_months"
       ? "Últimos 12 meses até"
@@ -194,11 +204,17 @@ export function FundamentalIndicatorCard({
             : indicator.sourceDocument === "ITR"
               ? "Acumulado no ano até"
               : "Ano encerrado em";
-  const fundamentalsReference = indicator.referenceDate
+  const referenceDate = dateLabel(indicator.referenceDate);
+  const fundamentalsReference = referenceDate
     ? indicator.manualSource
-      ? `${indicator.manualSource} · ${dateLabel(indicator.referenceDate)}`
-      : `${periodLabel} ${dateLabel(indicator.referenceDate)}`
-    : unavailableMessages[indicator.key];
+      ? `${indicator.manualSource} · ${referenceDate}`
+      : `${periodLabel} ${referenceDate}`
+    : hasValue
+      ? "Data-base dos demonstrativos não informada"
+      : unavailableMessages[indicator.key];
+  const unavailableReason = !hasValue
+    ? indicator.unavailableReason?.trim()
+    : null;
   const marketReference = usesRatio
     ? indicator.marketDataDate
       ? dateTimeLabel(indicator.marketDataDate)
@@ -210,27 +226,28 @@ export function FundamentalIndicatorCard({
     .filter(Boolean)
     .join(" · ");
   const explanation = help[indicator.key];
-  const status = statusFor(indicator, criterion, stale, notApplicableReason);
+  const status = statusFor(hasValue, criterion, stale, notApplicableReason);
   const StatusIcon = status.Icon;
   const details = criterionExplanation(
     criterion,
-    indicator,
+    hasValue ? indicator : { ...indicator, value: null },
     stale,
     notApplicableReason,
   );
+  const threshold = hasValue && !stale ? (criterion?.threshold ?? null) : null;
   const cardTone =
-    !stale && criterion?.status === "meets"
+    hasValue && !stale && criterion?.status === "meets"
       ? "border-status-success/25 bg-status-success/5"
-      : !stale && criterion?.status === "fails"
+      : hasValue && !stale && criterion?.status === "fails"
         ? "border-status-warning/30 bg-status-warning/5"
-        : stale
+        : hasValue && stale
           ? "border-status-warning/20 bg-status-warning/5"
           : "border-border bg-card";
 
   return (
     <article
       role="listitem"
-      aria-label={`${names[indicator.key]}: ${value}${criterion?.threshold ? `, referência ${metricNumber.format(criterion.threshold)}${usesRatio ? "x" : "%"}` : ""}, ${status.label}`}
+      aria-label={`${names[indicator.key]}: ${value}${threshold !== null ? `, referência ${metricNumber.format(threshold)}${usesRatio ? "x" : "%"}` : ""}, ${status.label}`}
       className={`rounded-lg border p-3 shadow-sm transition-colors motion-safe:hover:border-primary/30 ${cardTone}`}
     >
       <div className="flex min-w-0 items-center justify-between gap-2">
@@ -265,6 +282,11 @@ export function FundamentalIndicatorCard({
                 {explanation.caution}
               </p>
               <p className="border-t pt-2 text-muted-foreground">{details}</p>
+              {unavailableReason && (
+                <p className="text-xs text-muted-foreground">
+                  {unavailableReason}
+                </p>
+              )}
               <p className="text-xs text-muted-foreground">{reference}</p>
               <p className="text-xs text-muted-foreground">
                 {indicator.manualSource
@@ -285,13 +307,11 @@ export function FundamentalIndicatorCard({
         {value}
       </p>
       <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-        {criterion?.threshold !== null &&
-        criterion?.threshold !== undefined &&
-        !stale
+        {threshold !== null
           ? indicator.key === "roe"
-            ? `Mín. ${metricNumber.format(criterion.threshold)}%`
-            : `Máx. ${metricNumber.format(criterion.threshold)}x`
-          : indicator.value === null
+            ? `Mín. ${metricNumber.format(threshold)}%`
+            : `Máx. ${metricNumber.format(threshold)}x`
+          : !hasValue
             ? unavailableMessages[indicator.key]
             : reference}
       </p>

@@ -57,6 +57,60 @@ describe("FundamentalIndicatorCard", () => {
     ).toBeTruthy();
   });
 
+  it("preserves a genuine zero and does not display a fictitious normalized reference date", () => {
+    render(
+      <FundamentalIndicatorCard
+        indicator={{
+          key: "netMargin",
+          value: 0,
+          unavailableReason: null,
+          referenceDate: "2026-02-31",
+          sourceDocument: "DFP",
+        }}
+      />,
+    );
+    expect(screen.getByText("0,0%")).toBeTruthy();
+    expect(
+      screen.getByText("Data-base dos demonstrativos não informada"),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Ano encerrado em/)).toBeNull();
+  });
+
+  it("treats an unavailable stale figure as missing and exposes the source reason without implying a current value", async () => {
+    render(
+      <FundamentalIndicatorCard
+        stale
+        indicator={{
+          key: "pe",
+          value: Number.POSITIVE_INFINITY,
+          unavailableReason: "Lucro do período não foi publicado.",
+          referenceDate: "não informada",
+          sourceDocument: null,
+        }}
+        criterion={{
+          status: "meets",
+          reason: "within_threshold",
+          value: 8,
+          threshold: 15,
+        }}
+      />,
+    );
+    expect(
+      screen.getByRole("listitem", { name: "P/L: Indisponível, Sem dados" }),
+    ).toBeTruthy();
+    expect(screen.queryByText("Dentro do limite")).toBeNull();
+    expect(screen.queryByText(/∞/)).toBeNull();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Ajuda sobre P/L" }));
+    expect(
+      await screen.findByText("Lucro do período não foi publicado."),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/A fonte está desatualizada e não há um valor/),
+    ).toBeTruthy();
+  });
+
   it("shows separate LTM and market dates using São Paulo quote time", () => {
     render(
       <FundamentalIndicatorCard

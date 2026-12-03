@@ -87,7 +87,7 @@ function isValidIsoDate(value: string | null): value is string {
   );
 }
 
-function hasValidTimestamp(value: string | null) {
+function hasValidTimestamp(value: string | null): value is string {
   return Boolean(value && Number.isFinite(Date.parse(value)));
 }
 
@@ -109,7 +109,7 @@ function dateLabel(value: string | null) {
 
 function cellDateLabel(cell: MetricCell) {
   const referenceDate = dateLabel(cell.referenceDate);
-  const marketDate = cell.marketDataDate
+  const marketDate = hasValidTimestamp(cell.marketDataDate)
     ? new Intl.DateTimeFormat("pt-BR", {
         dateStyle: "short",
         timeStyle: "short",
@@ -118,7 +118,9 @@ function cellDateLabel(cell: MetricCell) {
     : null;
   const basis = cell.periodBasis ? basisLabels[cell.periodBasis] : null;
   const periodWindow =
-    cell.periodBasis === "trailing_twelve_months" && cell.periodStart
+    cell.periodBasis === "trailing_twelve_months" &&
+    isValidIsoDate(cell.periodStart) &&
+    referenceDate
       ? `LTM de ${dateLabel(cell.periodStart)} a ${referenceDate}`
       : null;
   return [
@@ -127,7 +129,11 @@ function cellDateLabel(cell: MetricCell) {
     basis,
     periodWindow,
     referenceDate ? `até ${referenceDate}` : null,
-    marketDate ? `cotação ${marketDate}` : null,
+    marketDate
+      ? `cotação ${marketDate}`
+      : cell.marketDataDate
+        ? "data da cotação não informada"
+        : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -140,12 +146,46 @@ const multiple = new Intl.NumberFormat("pt-BR", {
   maximumFractionDigits: 2,
 });
 
-function renderCell(cell: MetricCell, kind: "percent" | "multiple") {
-  if (cell.value === null)
+function hasMetricValue(
+  cell: MetricCell,
+): cell is MetricCell & { value: number } {
+  return cell.value !== null && Number.isFinite(cell.value);
+}
+
+function getComparisonReason(
+  cells: MetricCell[],
+  kind: "percent" | "multiple",
+) {
+  const reportedReason = cells.find(
+    (cell) =>
+      cell.comparisonStatus === "not_comparable" && cell.comparisonReason,
+  )?.comparisonReason;
+  if (reportedReason) return reportedReason;
+  const lacksBasis = cells.some(
+    (cell) =>
+      cell.comparisonStatus !== "comparable" ||
+      !hasMetricValue(cell) ||
+      !isValidIsoDate(cell.referenceDate) ||
+      (kind === "multiple" && !hasValidTimestamp(cell.marketDataDate)),
+  );
+  return lacksBasis
+    ? "A base de comparação não foi confirmada para todos os emissores."
+    : null;
+}
+
+function renderCell(
+  cell: MetricCell,
+  kind: "percent" | "multiple",
+  individual: boolean,
+) {
+  if (!hasMetricValue(cell))
     return (
       <div className="space-y-1 text-sm text-muted-foreground">
         <p>Indisponível</p>
-        <p>{cell.unavailableReason}</p>
+        <p>
+          {cell.unavailableReason ??
+            "Não há valor confiável para este indicador."}
+        </p>
         {cellDateLabel(cell) && (
           <p className="text-xs">{cellDateLabel(cell)}</p>
         )}
@@ -158,6 +198,11 @@ function renderCell(cell: MetricCell, kind: "percent" | "multiple") {
           ? `${percent.format(cell.value)}%`
           : `${multiple.format(cell.value)}x`}
       </p>
+      {individual && (
+        <p className="text-xs font-medium text-muted-foreground">
+          Valor individual
+        </p>
+      )}
       {cellDateLabel(cell) && (
         <p className="text-xs text-muted-foreground">{cellDateLabel(cell)}</p>
       )}
@@ -784,7 +829,10 @@ export function CompanyComparison({
                       {metricRows
                         .filter((row) => row.group === group)
                         .map((row) => {
-                          const firstCell = row.get(rows[0]!);
+                          const comparisonReason = getComparisonReason(
+                            rows.map(row.get),
+                            row.kind,
+                          );
                           return (
                             <Fragment key={row.label}>
                               <tr className="border-t">
@@ -799,7 +847,11 @@ export function CompanyComparison({
                                     key={company.cnpj}
                                     className="p-3 align-top"
                                   >
-                                    {renderCell(row.get(company), row.kind)}
+                                    {renderCell(
+                                      row.get(company),
+                                      row.kind,
+                                      comparisonReason !== null,
+                                    )}
                                     {(row.key === "roe" ||
                                       row.key === "pe" ||
                                       row.key === "pb") && (
@@ -812,24 +864,22 @@ export function CompanyComparison({
                                   </td>
                                 ))}
                               </tr>
-                              {firstCell?.comparisonStatus ===
-                                "not_comparable" &&
-                                firstCell.comparisonReason && (
-                                  <tr>
-                                    <td
-                                      colSpan={rows.length + 1}
-                                      className="border-t bg-muted/20 px-3 py-2"
+                              {comparisonReason && (
+                                <tr>
+                                  <td
+                                    colSpan={rows.length + 1}
+                                    className="border-t bg-muted/20 px-3 py-2"
+                                  >
+                                    <p
+                                      role="note"
+                                      className="text-xs text-muted-foreground"
                                     >
-                                      <p
-                                        role="note"
-                                        className="text-xs text-muted-foreground"
-                                      >
-                                        Sem comparação direta entre empresas:{" "}
-                                        {firstCell.comparisonReason}
-                                      </p>
-                                    </td>
-                                  </tr>
-                                )}
+                                      Sem comparação direta entre empresas:{" "}
+                                      {comparisonReason}
+                                    </p>
+                                  </td>
+                                </tr>
+                              )}
                             </Fragment>
                           );
                         })}
