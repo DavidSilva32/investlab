@@ -41,7 +41,7 @@ describe("public home route", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: "Entenda o que você tem. Cuide do que importa.",
+        name: "Organize seu dinheiro. Invista com mais clareza.",
       }),
     ).toBeTruthy();
   });
