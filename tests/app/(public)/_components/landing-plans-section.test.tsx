@@ -18,7 +18,7 @@ vi.mock("next/link", () => ({
 afterEach(cleanup);
 
 describe("LandingPlansSection", () => {
-  it("shows the free beta terms and a non-purchasable provisional Pro price", () => {
+  it("shows the available beta and does not advertise a provisional price", () => {
     render(<LandingPlansSection />);
 
     expect(screen.getByText("Beta gratuito")).toBeTruthy();
@@ -30,17 +30,10 @@ describe("LandingPlansSection", () => {
         .getByRole("link", { name: /Criar conta beta gratuita/ })
         .getAttribute("href"),
     ).toBe("/cadastro");
-    expect(screen.getByText("R$ 19,90")).toBeTruthy();
+    expect(screen.queryByText("R$ 19,90")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Pro" })).toBeNull();
     expect(
-      screen.getByText(/hipótese inicial, ainda sujeita a validação/i),
+      screen.getByText("A assinatura paga ainda não está disponível."),
     ).toBeTruthy();
-    expect(
-      screen.getByText(/não há pagamento nem cobrança ativa/i),
-    ).toBeTruthy();
-    expect(
-      screen
-        .getByRole("button", { name: "Indisponível no momento" })
-        .hasAttribute("disabled"),
-    ).toBe(true);
   });
 });

@@ -71,8 +71,10 @@ describe("LandingPage", () => {
     expect(
       screen.getByRole("heading", { name: "Comece pelo período beta." }),
     ).toBeTruthy();
-    expect(screen.getByText(/R\$ 19,90/)).toBeTruthy();
-    expect(screen.getByText(/ainda não pode ser contratado/i)).toBeTruthy();
+    expect(screen.queryByText(/R\$ 19,90/)).toBeNull();
+    expect(
+      screen.getByText("A assinatura paga ainda não está disponível."),
+    ).toBeTruthy();
   });
 
   it("presents the approved content areas and educational topics", () => {
