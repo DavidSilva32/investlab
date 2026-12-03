@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, ChartNoAxesCombined } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { FinancialDemoTour } from "./_components/financial-demo-tour";
 import { PortfolioDemo } from "./_components/portfolio-demo";
 
 export default function DemoPage() {
@@ -28,14 +29,21 @@ export default function DemoPage() {
             produto se conectam para ajudar você a acompanhar seu patrimônio.
           </p>
         </div>
-        <Button asChild className="min-h-11 shrink-0">
+        <Button asChild variant="outline" className="min-h-11 shrink-0">
           <Link href="/entrar">
             Acessar a plataforma <ArrowRight aria-hidden="true" />
           </Link>
         </Button>
       </div>
 
-      <PortfolioDemo />
+      <FinancialDemoTour />
+      <section
+        id="explorar-demonstracao"
+        aria-label="Explore os dados de exemplo"
+        className="scroll-mt-4"
+      >
+        <PortfolioDemo />
+      </section>
     </main>
   );
 }

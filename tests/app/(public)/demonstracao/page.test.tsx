@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/link", () => ({
@@ -42,6 +43,33 @@ afterEach(() => {
 });
 
 describe("fictional portfolio demonstration page", () => {
+  it("guides a visitor from the monthly result to a fictional assistant answer", async () => {
+    const user = userEvent.setup();
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    render(<DemoPage />);
+
+    expect(screen.getByText("R$ 800")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Ver a reserva" }));
+    expect(screen.getByText("75% da meta · faltam R$ 2.500")).toBeTruthy();
+    await user.click(
+      screen.getByRole("button", { name: "Experimentar o assistente" }),
+    );
+    expect(screen.queryByText(/40% dos R\$ 46\.000/)).toBeNull();
+    await user.click(
+      screen.getByRole("button", {
+        name: "Onde está a maior parte da minha carteira?",
+      }),
+    );
+    expect(screen.getByText(/40% dos R\$ 46\.000/)).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "Explorar a carteira de exemplo" })
+        .getAttribute("href"),
+    ).toBe("#explorar-demonstracao");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("introduces the interactive product preview and offers account access", () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);

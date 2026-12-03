@@ -91,3 +91,26 @@ test("the landing only advertises the available beta and links to its registrati
   await expect(page).toHaveURL(/\/cadastro$/);
   await expect(page.getByText("Acesso beta gratuito")).toBeVisible();
 });
+
+test("a mobile visitor can finish the fictional tour without signing in", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 812 });
+  await page.goto("/demonstracao");
+  await page.getByRole("button", { name: "Rejeitar", exact: true }).click();
+  await expect(page.getByText("R$ 800", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Ver a reserva" }).click();
+  await expect(page.getByText(/faltam R\$ 2.500/)).toBeVisible();
+  await page.getByRole("button", { name: "Experimentar o assistente" }).click();
+  await page
+    .getByRole("button", { name: "Onde está a maior parte da minha carteira?" })
+    .click();
+  await expect(page.getByText(/40% dos R\$ 46\.000/)).toBeVisible();
+  await page
+    .getByRole("link", { name: "Explorar a carteira de exemplo" })
+    .click();
+  await expect(page).toHaveURL(/\/demonstracao#explorar-demonstracao$/);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+});
