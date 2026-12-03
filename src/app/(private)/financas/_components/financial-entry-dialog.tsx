@@ -118,6 +118,11 @@ function getEntryMode(entry: Entry | null): EntryMode {
   return "actual";
 }
 
+export type SavedFinancialEntry = Pick<
+  Entry,
+  "id" | "actualDate" | "expectedDate"
+>;
+
 export function FinancialEntryDialog({
   open,
   onOpenChange,
@@ -132,7 +137,7 @@ export function FinancialEntryDialog({
   onOpenChange: (open: boolean) => void;
   categories: Category[];
   entry: Entry | null;
-  onSaved: () => void;
+  onSaved: (entry: SavedFinancialEntry) => boolean | void;
   recurrences?: Recurrence[];
   recurrencesLoading?: boolean;
   recurrencesError?: boolean;
@@ -350,21 +355,22 @@ export function FinancialEntryDialog({
             }
           : {}),
       };
-      await apiRequest(
+      const saved = await apiRequest<SavedFinancialEntry>(
         "/api/financial-entries",
         { method: entry ? "PATCH" : "POST", body: JSON.stringify(payload) },
         "Não foi possível salvar o lançamento.",
       );
-      toast.success(
-        createRecurrence
-          ? entry
-            ? "Lançamento atualizado e vinculado à recorrência."
-            : "Lançamento cadastrado e vinculado à recorrência."
-          : entry
-            ? "Lançamento atualizado."
-            : "Lançamento cadastrado.",
-      );
-      onSaved();
+      if (!onSaved(saved)) {
+        toast.success(
+          createRecurrence
+            ? entry
+              ? "Lançamento atualizado e vinculado à recorrência."
+              : "Lançamento cadastrado e vinculado à recorrência."
+            : entry
+              ? "Lançamento atualizado."
+              : "Lançamento cadastrado.",
+        );
+      }
       handleOpenChange(false);
     } catch (error) {
       toast.error(

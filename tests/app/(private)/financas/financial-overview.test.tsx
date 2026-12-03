@@ -110,6 +110,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.useRealTimers();
   state.supportView = false;
   state.searchParams = "";
 });
@@ -154,6 +155,163 @@ describe("FinancialOverview", () => {
       await screen.findByRole("dialog", { name: "Novo lançamento" }),
     ).toBeTruthy();
   });
+
+  it.each(["panel", "finances"])(
+    "locates a previous-year expense saved from %s only when requested",
+    async (source) => {
+      vi.setSystemTime(new Date("2026-01-01T14:00:00Z"));
+      if (source === "panel") state.searchParams = "novo=lancamento";
+      const user = userEvent.setup();
+      const saved = {
+        id: "retroactive-expense",
+        kind: "EXPENSE",
+        description: "Compra de teste",
+        categoryName: "Moradia",
+        categoryId,
+        expectedDate: null,
+        expectedAmount: null,
+        actualDate: "2025-12-31",
+        actualAmount: "39.90",
+      };
+      api.request.mockImplementation((url: string, options?: RequestInit) => {
+        if (url === "/api/financial-entries" && options?.method === "POST") {
+          return Promise.resolve(saved);
+        }
+        if (url === "/api/finance-overview?month=2025-12") {
+          return Promise.resolve({
+            ...overview,
+            entries: [
+              saved,
+              { ...saved, id: "other", description: "Outro lançamento" },
+            ],
+          });
+        }
+        if (url.startsWith("/api/finance-overview")) {
+          return Promise.resolve(overview);
+        }
+        if (url.startsWith("/api/portfolio/monthly-review")) {
+          return Promise.resolve(noPortfolioHistory);
+        }
+        return Promise.resolve({ recurrences: [], recurrenceOccurrences: [] });
+      });
+      renderFinance();
+      if (source === "finances") {
+        await user.click(
+          await screen.findByRole("button", { name: "Lançamento" }),
+        );
+      }
+      await screen.findByRole("dialog", { name: "Novo lançamento" });
+      await user.type(screen.getByLabelText("Descrição"), saved.description);
+      await user.click(screen.getByRole("combobox", { name: "Categoria" }));
+      await user.click(await screen.findByRole("option", { name: "Moradia" }));
+      await user.type(
+        screen.getByLabelText("Valor (R$)", { selector: "#actual-amount" }),
+        "3990",
+      );
+      await user.type(screen.getByLabelText("Quando?"), "31/12/2025");
+      await user.click(
+        screen.getByRole("button", { name: "Salvar lançamento" }),
+      );
+
+      expect(
+        await screen.findByText("Lançamento salvo em dezembro de 2025."),
+      ).toBeTruthy();
+      expect(screen.getByText("janeiro de 2026")).toBeTruthy();
+      expect(
+        api.request.mock.calls.some(
+          ([url]) => url === "/api/finance-overview?month=2025-12",
+        ),
+      ).toBe(false);
+      await user.click(screen.getByRole("button", { name: "Ver lançamento" }));
+      expect(
+        await screen.findByRole("button", {
+          name: "Ações para Compra de teste",
+        }),
+      ).toBeTruthy();
+      expect(screen.getByText("dezembro de 2025")).toBeTruthy();
+      expect(document.activeElement).toBe(
+        screen.getByRole("heading", { name: "Lançamentos e vencimentos" }),
+      );
+      expect(
+        screen.queryByRole("button", { name: "Ações para Outro lançamento" }),
+      ).toBeNull();
+      await user.click(
+        screen.getByRole("button", { name: "Ver todos os lançamentos" }),
+      );
+      expect(
+        screen.getByRole("button", { name: "Ações para Outro lançamento" }),
+      ).toBeTruthy();
+      const writes = api.request.mock.calls.filter(
+        ([url, request]) =>
+          url === "/api/financial-entries" && request?.method === "POST",
+      );
+      expect(writes).toHaveLength(1);
+      expect(JSON.parse(writes[0][1].body)).toMatchObject({
+        actualDate: "2025-12-31",
+      });
+    },
+    15_000,
+  );
+
+  it("does not confirm a failed edit or silently navigate, then locates the saved edit", async () => {
+    vi.setSystemTime(new Date("2026-01-01T14:00:00Z"));
+    const user = userEvent.setup();
+    const initial = {
+      id: "edit-expense",
+      kind: "EXPENSE",
+      description: "Despesa de teste",
+      categoryName: "Moradia",
+      categoryId,
+      expectedDate: "2026-01-01",
+      expectedAmount: "39.90",
+      actualDate: "2026-01-01",
+      actualAmount: "39.90",
+    };
+    let reject = true;
+    api.request.mockImplementation((url: string, options?: RequestInit) => {
+      if (url === "/api/financial-entries" && options?.method === "PATCH") {
+        if (reject) return Promise.reject(new Error("Falha de teste"));
+        return Promise.resolve({ ...initial, actualDate: "2025-12-31" });
+      }
+      if (url.startsWith("/api/finance-overview")) {
+        return Promise.resolve({ ...overview, entries: [initial] });
+      }
+      if (url.startsWith("/api/portfolio/monthly-review")) {
+        return Promise.resolve(noPortfolioHistory);
+      }
+      return Promise.resolve({ recurrences: [], recurrenceOccurrences: [] });
+    });
+    renderFinance();
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Ações para Despesa de teste",
+      }),
+    );
+    await user.click(await screen.findByRole("menuitem", { name: /Editar/ }));
+    const date = screen.getByLabelText("Quando?");
+    await user.clear(date);
+    await user.type(date, "31/12/2025");
+    const save = screen.getByRole("button", { name: "Salvar lançamento" });
+    await user.click(save);
+    await waitFor(() =>
+      expect((save as HTMLButtonElement).disabled).toBe(false),
+    );
+    expect(
+      screen.getByRole("dialog", { name: "Editar lançamento" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Ver lançamento" })).toBeNull();
+    reject = false;
+    await user.click(save);
+    expect(
+      await screen.findByText("Lançamento salvo em dezembro de 2025."),
+    ).toBeTruthy();
+    expect(screen.getByText("janeiro de 2026")).toBeTruthy();
+    await user.click(
+      screen.getByRole("button", { name: "Dispensar confirmação" }),
+    );
+    expect(screen.queryByRole("button", { name: "Ver lançamento" })).toBeNull();
+    expect(screen.getByText("janeiro de 2026")).toBeTruthy();
+  }, 15_000);
 
   it("strips the standalone intent when closing the form with Escape", async () => {
     state.searchParams = "novo=lancamento";

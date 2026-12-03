@@ -1,6 +1,9 @@
 "use client";
 
-import { FinancialEntryDialog as EntryDialog } from "@/app/(private)/financas/_components/financial-entry-dialog";
+import {
+  FinancialEntryDialog as EntryDialog,
+  type SavedFinancialEntry,
+} from "@/app/(private)/financas/_components/financial-entry-dialog";
 import { FinancialEntriesTable } from "@/app/(private)/financas/_components/financial-entries-table";
 import { FinancialMonthlyClose } from "@/app/(private)/financas/_components/financial-monthly-close";
 import { FinancialHistory } from "@/app/(private)/financas/_components/financial-history";
@@ -10,7 +13,7 @@ import { FinancialStatementImportDialog } from "@/app/(private)/financas/_compon
 import { FinancialEntryReviews } from "@/app/(private)/financas/_components/financial-entry-reviews";
 import { FinancialMonthlyPortfolioReview } from "@/app/(private)/financas/_components/financial-monthly-portfolio-review";
 import { FinancialRecurrencesSheet as RecurrencesSheet } from "@/app/(private)/financas/_components/financial-recurrences-sheet";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -19,6 +22,7 @@ import {
   CalendarClock,
   FileSpreadsheet,
   Plus,
+  X,
 } from "lucide-react";
 import {
   newFinancialEntryParam,
@@ -28,7 +32,7 @@ import { apiRequest } from "@/lib/api-client";
 import { queryKeys } from "@/lib/query-keys";
 import { formatCurrency } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { useAdminSupportView } from "@/components/app-shell";
 
 type Kind = "INCOME" | "EXPENSE";
@@ -153,7 +157,7 @@ const monthNow = () => {
     timeZone: "America/Sao_Paulo",
     year: "numeric",
     month: "2-digit",
-  }).formatToParts();
+  }).formatToParts(new Date());
   return `${parts.find((part) => part.type === "year")?.value}-${parts.find((part) => part.type === "month")?.value}`;
 };
 const money = (value: string | null) =>
@@ -180,6 +184,17 @@ export function FinancialOverview() {
   const supportView = useAdminSupportView();
   const canEdit = supportView === false;
   const [month, setMonth] = useState(monthNow);
+  const [savedLocation, setSavedLocation] = useState<{
+    id: string;
+    month: string;
+  } | null>(null);
+  const [focusedEntryId, setFocusedEntryId] = useState<string | null>(null);
+  const entriesHeading = useRef<HTMLHeadingElement>(null);
+
+  function changeMonth(offset: number) {
+    setFocusedEntryId(null);
+    setMonth((value) => monthShift(value, offset));
+  }
   const [entryOpen, setEntryOpen] = useState(false);
   const [entryIntentDismissed, setEntryIntentDismissed] = useState(false);
   const entryIntent =
@@ -232,6 +247,40 @@ export function FinancialOverview() {
       ),
   });
   const data = overview.data;
+  const savedEntryInMonth = focusedEntryId
+    ? data?.entries.find((entry) => entry.id === focusedEntryId)
+    : undefined;
+  const overviewLoaded = overview.isSuccess;
+  useEffect(() => {
+    if (focusedEntryId && overviewLoaded) entriesHeading.current?.focus();
+  }, [focusedEntryId, overviewLoaded]);
+
+  function handleEntrySaved(saved: SavedFinancialEntry) {
+    void invalidateFinances(client);
+    setFocusedEntryId(null);
+    // Use a changed date when editing. Otherwise prefer the recorded date.
+    const changedDate = editingEntry
+      ? (saved?.actualDate !== editingEntry.actualDate && saved?.actualDate) ||
+        (saved?.expectedDate !== editingEntry.expectedDate &&
+          saved?.expectedDate)
+      : null;
+    const date = changedDate || saved?.actualDate || saved?.expectedDate;
+    const savedMonth = date?.slice(0, 7);
+    if (!saved?.id || !savedMonth || savedMonth === month) {
+      setSavedLocation(null);
+      return false;
+    }
+    setSavedLocation({ id: saved.id, month: savedMonth });
+    return true;
+  }
+
+  function showSavedEntry() {
+    if (!savedLocation) return;
+    setMonth(savedLocation.month);
+    setFocusedEntryId(savedLocation.id);
+    setSavedLocation(null);
+  }
+
   return (
     <div className="space-y-6">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -252,7 +301,7 @@ export function FinancialOverview() {
               variant="ghost"
               size="icon"
               aria-label="Mês anterior"
-              onClick={() => setMonth((value) => monthShift(value, -1))}
+              onClick={() => changeMonth(-1)}
             >
               <ArrowLeft className="size-4" />
             </Button>
@@ -263,7 +312,7 @@ export function FinancialOverview() {
               variant="ghost"
               size="icon"
               aria-label="Próximo mês"
-              onClick={() => setMonth((value) => monthShift(value, 1))}
+              onClick={() => changeMonth(1)}
             >
               <ArrowRight className="size-4" />
             </Button>
@@ -298,6 +347,31 @@ export function FinancialOverview() {
           </Button>
         </div>
       </header>
+      {savedLocation && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3">
+          <p role="status" className="text-sm font-medium">
+            Lançamento salvo em {monthLabel(savedLocation.month)}.
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              className="min-h-11"
+              onClick={showSavedEntry}
+            >
+              Ver lançamento
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-11"
+              aria-label="Dispensar confirmação"
+              onClick={() => setSavedLocation(null)}
+            >
+              <X aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+      )}
       {overview.isPending ? (
         <div className="grid gap-3 sm:grid-cols-3">
           {[1, 2, 3].map((x) => (
@@ -380,14 +454,44 @@ export function FinancialOverview() {
           )}
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-lg">
+              <h3
+                ref={entriesHeading}
+                tabIndex={-1}
+                className="text-lg font-semibold"
+              >
                 Lançamentos e vencimentos
-              </CardTitle>
+              </h3>
+              {focusedEntryId && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <p role="status" className="text-sm text-muted-foreground">
+                    {savedEntryInMonth
+                      ? "Mostrando o lançamento salvo."
+                      : "O lançamento não está mais disponível neste mês."}
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="min-h-11"
+                    onClick={() => {
+                      entriesHeading.current?.focus();
+                      setFocusedEntryId(null);
+                    }}
+                  >
+                    Ver todos os lançamentos
+                  </Button>
+                </div>
+              )}
             </CardHeader>
             <CardContent className="min-w-0 overflow-x-auto pt-0">
               <FinancialEntriesTable
-                key={month}
-                entries={data?.entries ?? []}
+                key={focusedEntryId ? `${month}:${focusedEntryId}` : month}
+                entries={
+                  focusedEntryId
+                    ? savedEntryInMonth
+                      ? [savedEntryInMonth]
+                      : []
+                    : (data?.entries ?? [])
+                }
                 readOnly={!canEdit}
                 onSaved={() => void invalidateFinances(client)}
                 onEdit={(entry) => {
@@ -410,9 +514,7 @@ export function FinancialOverview() {
         recurrences={recurrences.data?.recurrences ?? []}
         recurrencesLoading={entryDialogOpen && recurrences.isPending}
         recurrencesError={entryDialogOpen && recurrences.isError}
-        onSaved={() => {
-          void invalidateFinances(client);
-        }}
+        onSaved={handleEntrySaved}
       />
       <RecurrencesSheet
         open={recurrencesOpen}
