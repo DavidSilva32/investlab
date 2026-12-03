@@ -355,10 +355,7 @@ describe("PortfolioObjectives", () => {
     expect(
       await screen.findByRole("heading", { name: "Reserva" }),
     ).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Opções avançadas" }));
-    await user.click(
-      screen.getByRole("button", { name: "Editar despesas e meta" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Editar meta" }));
     expect(
       await screen.findByText("Editor de configuração da Reserva"),
     ).toBeTruthy();

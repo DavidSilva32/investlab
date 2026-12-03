@@ -65,7 +65,7 @@ describe("PortfolioObjectiveDetail", () => {
     expect(onEdit).toHaveBeenCalledOnce();
   });
 
-  it("keeps manual position and target settings under advanced options", async () => {
+  it("exposes Definir meta without advanced options for an unconfigured reserve", async () => {
     const user = userEvent.setup();
     const onConfigureReserve = vi.fn();
     render(
@@ -88,12 +88,15 @@ describe("PortfolioObjectiveDetail", () => {
       screen.queryByRole("button", { name: "Gerenciar posições" }),
     ).toBeNull();
     expect(
-      screen.queryByRole("button", { name: "Editar despesas e meta" }),
+      screen.queryByRole("button", { name: "Opções avançadas" }),
     ).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Opções avançadas" }));
-    await user.click(
-      screen.getByRole("button", { name: "Editar despesas e meta" }),
+    const configure = screen.getByRole("button", { name: "Definir meta" });
+    expect(screen.getByText("Não configurada").parentElement).toBe(
+      configure.parentElement,
     );
+    await user.tab();
+    expect(document.activeElement).toBe(configure);
+    await user.keyboard("{Enter}");
     expect(onConfigureReserve).toHaveBeenCalledOnce();
     expect(screen.getByText("Não configurada")).toBeTruthy();
     expect(
@@ -124,6 +127,13 @@ describe("PortfolioObjectiveDetail", () => {
     );
 
     expect(screen.getByText("Saldo atual da Reserva")).toBeTruthy();
+    const editMeta = screen.getByRole("button", { name: "Editar meta" });
+    expect(screen.getByText(/R\$\s*55\.800,00/u).parentElement).toBe(
+      editMeta.parentElement,
+    );
+    expect(screen.getByText("Atualizar saldo da Reserva")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Definir meta" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Salvar saldo" })).toBeTruthy();
     expect(screen.getByText(/R\$\s*56\.042,48/u)).toBeTruthy();
     expect(screen.getByText("Informado em 14/11/2026")).toBeTruthy();
     expect(screen.getByText("Meta atingida")).toBeTruthy();
