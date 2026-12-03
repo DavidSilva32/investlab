@@ -77,8 +77,25 @@ afterEach(() => {
   toast.error.mockReset();
 });
 
+async function revealPlanning(user: ReturnType<typeof userEvent.setup>) {
+  const button = screen.getByRole("button", {
+    name: /^(Planejar para depois|Planejamento)$/,
+  });
+  if (button.getAttribute("aria-expanded") === "false")
+    await user.click(button);
+}
+
+async function revealRecurrence(user: ReturnType<typeof userEvent.setup>) {
+  const button = screen.getByRole("button", {
+    name: /^(Esta conta|Este recebimento) se repete\?/,
+  });
+  if (button.getAttribute("aria-expanded") === "false")
+    await user.click(button);
+}
+
 describe("FinancialEntryDialog", () => {
-  it("starts with a simple realized-only form and offers planning modes", () => {
+  it("starts with a compact form and reveals optional controls without saving", async () => {
+    const user = userEvent.setup();
     renderDialog(
       <FinancialEntryDialog
         open
@@ -92,23 +109,227 @@ describe("FinancialEntryDialog", () => {
     expect(
       screen.getByRole("dialog", { name: "Novo lançamento" }),
     ).toBeTruthy();
-    expect(screen.getAllByRole("combobox")).toHaveLength(3);
+    expect(screen.getAllByRole("combobox")).toHaveLength(1);
+    expect(
+      screen
+        .getByRole("button", { name: "Gastei" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(
+      screen
+        .getByRole("button", { name: "Recebi" })
+        .getAttribute("aria-pressed"),
+    ).toBe("false");
     expect(screen.getAllByLabelText("Valor (R$)")).toHaveLength(1);
     expect(screen.queryByLabelText("Data prevista")).toBeNull();
-    expect(screen.getByLabelText("Data realizada")).toBeTruthy();
+    expect(screen.getByLabelText("Quando?")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(
+      screen.queryByRole("combobox", { name: "Situação do lançamento" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("checkbox", {
+        name: "Criar recorrência para este lançamento",
+      }),
+    ).toBeNull();
+    await revealPlanning(user);
     expect(
       screen.getByRole("combobox", { name: "Situação do lançamento" }),
     ).toBeTruthy();
+    await revealRecurrence(user);
     expect(
-      screen.getByText(
-        "Este lançamento será a primeira ocorrência. A próxima será calculada pela periodicidade.",
-      ),
+      screen.getByRole("checkbox", {
+        name: "Criar recorrência para este lançamento",
+      }),
     ).toBeTruthy();
+    expect(api.request).not.toHaveBeenCalled();
+  });
+
+  it("clears draft data when reopening the new-entry form after cancelling", async () => {
+    const user = userEvent.setup();
+    renderDialog(<StatefulEntryDialog />);
+
+    await user.click(screen.getByRole("button", { name: "Recebi" }));
+    fireEvent.change(screen.getByLabelText("Descrição"), {
+      target: { value: "Renda anterior" },
+    });
+    fireEvent.change(screen.getByLabelText("Valor (R$)"), {
+      target: { value: "3990" },
+    });
+    await user.type(screen.getByLabelText("Quando?"), "02122026");
+    await user.click(screen.getByRole("combobox", { name: "Categoria" }));
+    await user.click(screen.getByRole("option", { name: "Salário" }));
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    await user.click(screen.getByRole("button", { name: "Abrir lançamento" }));
+
     expect(
       screen
-        .getByRole("button", { name: "Salvar lançamento" })
-        .hasAttribute("disabled"),
-    ).toBe(true);
+        .getByRole("button", { name: "Gastei" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(screen.getByLabelText("Descrição")).toHaveProperty("value", "");
+    expect(screen.getByLabelText("Valor (R$)")).toHaveProperty("value", "");
+    expect(screen.getByLabelText("Quando?")).toHaveProperty("value", "");
+    expect(
+      screen.getByRole("combobox", { name: "Categoria" }).textContent,
+    ).not.toContain("Salário");
+    expect(api.request).not.toHaveBeenCalled();
+  });
+
+  it("shows inline errors and focuses the first missing field only after an explicit save attempt", async () => {
+    const user = userEvent.setup();
+    renderDialog(
+      <FinancialEntryDialog
+        open
+        onOpenChange={() => {}}
+        categories={categories}
+        entry={null}
+        onSaved={() => {}}
+      />,
+    );
+    const expense = screen.getByRole("button", { name: "Gastei" });
+    await user.click(expense);
+    expect(expense.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Salvar lançamento" }));
+    const description = screen.getByLabelText("Descrição");
+    await waitFor(() => expect(document.activeElement).toBe(description));
+    expect(description.getAttribute("aria-describedby")).toBe(
+      "entry-description-error",
+    );
+    expect(screen.getByText("Informe quando aconteceu.")).toBeTruthy();
+    const categoryInput = screen.getByRole("combobox", { name: "Categoria" });
+    expect(categoryInput.getAttribute("aria-describedby")).toBe(
+      "entry-category-error",
+    );
+    expect(categoryInput.getAttribute("aria-invalid")).toBe("true");
+    expect(api.request).not.toHaveBeenCalled();
+
+    await user.type(description, "Compra na Shopee");
+    await user.type(screen.getByLabelText("Valor (R$)"), "3990");
+    await user.type(screen.getByLabelText("Quando?"), "31/02/2026");
+    await user.click(screen.getByRole("button", { name: "Salvar lançamento" }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByLabelText("Quando?")),
+    );
+    expect(
+      screen.getByText("Digite uma data válida no formato dd/mm/aaaa."),
+    ).toBeTruthy();
+    await user.clear(screen.getByLabelText("Quando?"));
+    await user.type(screen.getByLabelText("Quando?"), "02/12/2026");
+    await user.click(screen.getByRole("button", { name: "Salvar lançamento" }));
+    await waitFor(() => expect(document.activeElement).toBe(categoryInput));
+    expect(api.request).not.toHaveBeenCalled();
+  });
+
+  it("requires a planned pair when a new recurrence has neither dates nor values", async () => {
+    const user = userEvent.setup();
+    renderDialog(
+      <FinancialEntryDialog
+        open
+        onOpenChange={() => {}}
+        categories={categories}
+        entry={null}
+        onSaved={() => {}}
+      />,
+    );
+    await revealPlanning(user);
+    await user.click(
+      screen.getByRole("combobox", { name: "Situação do lançamento" }),
+    );
+    await user.click(
+      screen.getByRole("option", { name: "Só planejar para depois" }),
+    );
+    await revealRecurrence(user);
+    await user.click(
+      screen.getByRole("checkbox", {
+        name: "Criar recorrência para este lançamento",
+      }),
+    );
+    await user.type(screen.getByLabelText("Descrição"), "Planejamento");
+    await user.click(screen.getByRole("combobox", { name: "Categoria" }));
+    await user.click(screen.getByRole("option", { name: "Moradia" }));
+    await user.click(screen.getByRole("button", { name: "Salvar lançamento" }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByLabelText("Valor (R$)", { selector: "#expected-amount" }),
+      ),
+    );
+    expect(screen.getByText("Informe a data prevista.")).toBeTruthy();
+    expect(screen.queryByText("Informe quando aconteceu.")).toBeNull();
+    expect(api.request).not.toHaveBeenCalled();
+  });
+
+  it("rejects an invalid optional planned date even with a valid realized pair", async () => {
+    const user = userEvent.setup();
+    renderDialog(
+      <FinancialEntryDialog
+        open
+        onOpenChange={() => {}}
+        categories={categories}
+        entry={null}
+        onSaved={() => {}}
+      />,
+    );
+    await user.type(screen.getByLabelText("Descrição"), "Compra teste");
+    await user.click(screen.getByRole("combobox", { name: "Categoria" }));
+    await user.click(screen.getByRole("option", { name: "Moradia" }));
+    await user.type(screen.getByLabelText("Valor (R$)"), "3990");
+    await user.type(screen.getByLabelText("Quando?"), "02/12/2026");
+    await revealRecurrence(user);
+    await user.click(
+      screen.getByRole("checkbox", {
+        name: "Criar recorrência para este lançamento",
+      }),
+    );
+    const plannedDate = screen.getByLabelText("Data prevista");
+    await user.type(plannedDate, "31/02/2026");
+    await user.click(screen.getByRole("button", { name: "Salvar lançamento" }));
+    await waitFor(() => expect(document.activeElement).toBe(plannedDate));
+    expect(
+      screen.getByText("Digite uma data válida no formato dd/mm/aaaa."),
+    ).toBeTruthy();
+    expect(api.request).not.toHaveBeenCalled();
+  });
+
+  it("does not submit again while a valid save is already pending", async () => {
+    const user = userEvent.setup();
+    let finish: (() => void) | undefined;
+    api.request.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    renderDialog(
+      <FinancialEntryDialog
+        open
+        onOpenChange={() => {}}
+        categories={categories}
+        entry={{
+          id: "entry-pending",
+          kind: "EXPENSE",
+          description: "Shopee",
+          categoryId: categories[0].id,
+          categoryName: "Moradia",
+          expectedAmount: null,
+          expectedDate: null,
+          actualAmount: "39.90",
+          actualDate: "2026-12-02",
+        }}
+        onSaved={() => {}}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Salvar lançamento" }));
+    const busy = screen.getByRole("button", { name: "Salvando…" });
+    expect(busy.hasAttribute("disabled")).toBe(true);
+    fireEvent.submit(busy.closest("form")!);
+    expect(api.request).toHaveBeenCalledOnce();
+    finish?.();
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("Lançamento atualizado."),
+    );
   });
 
   it("restores the combined planned and realized mode when editing a completed entry", () => {
@@ -135,9 +356,9 @@ describe("FinancialEntryDialog", () => {
     expect(
       screen.getByRole("combobox", { name: "Situação do lançamento" })
         .textContent,
-    ).toContain("Registrar previsto e realizado");
+    ).toContain("Comparar o que planejei com o que paguei");
     expect(screen.getByLabelText("Data prevista")).toBeTruthy();
-    expect(screen.getByLabelText("Data realizada")).toBeTruthy();
+    expect(screen.getByLabelText("Quando?")).toBeTruthy();
   });
 
   it("filters categories by movement and saves an actual-only income", async () => {
@@ -155,10 +376,7 @@ describe("FinancialEntryDialog", () => {
       />,
     );
 
-    await user.click(
-      screen.getByRole("combobox", { name: "Tipo de lançamento" }),
-    );
-    await user.click(await screen.findByRole("option", { name: "Entrada" }));
+    await user.click(screen.getByRole("button", { name: "Recebi" }));
     await user.click(screen.getByRole("combobox", { name: "Categoria" }));
     expect(await screen.findByRole("option", { name: "Salário" })).toBeTruthy();
     expect(screen.queryByRole("option", { name: "Moradia" })).toBeNull();
@@ -169,7 +387,7 @@ describe("FinancialEntryDialog", () => {
       screen.getByLabelText("Valor (R$)", { selector: "#actual-amount" }),
       "500000",
     );
-    await user.type(screen.getByLabelText("Data realizada"), "05/10/2026");
+    await user.type(screen.getByLabelText("Quando?"), "05/10/2026");
     await user.click(screen.getByRole("button", { name: "Salvar lançamento" }));
 
     await waitFor(() => expect(api.request).toHaveBeenCalledOnce());
@@ -222,11 +440,12 @@ describe("FinancialEntryDialog", () => {
       />,
     );
 
+    await revealPlanning(user);
     await user.click(
       screen.getByRole("combobox", { name: "Situação do lançamento" }),
     );
     await user.click(
-      await screen.findByRole("option", { name: "Quero planejar" }),
+      await screen.findByRole("option", { name: "Só planejar para depois" }),
     );
     await user.type(screen.getByLabelText("Descrição"), "Aluguel");
     await user.click(screen.getByRole("combobox", { name: "Categoria" }));
@@ -268,11 +487,12 @@ describe("FinancialEntryDialog", () => {
       />,
     );
 
+    await revealPlanning(user);
     await user.click(
       screen.getByRole("combobox", { name: "Situação do lançamento" }),
     );
     await user.click(
-      await screen.findByRole("option", { name: "Quero planejar" }),
+      await screen.findByRole("option", { name: "Só planejar para depois" }),
     );
     await user.type(screen.getByLabelText("Descrição"), "Conta de luz");
     await user.click(screen.getByRole("combobox", { name: "Categoria" }));
@@ -330,6 +550,7 @@ describe("FinancialEntryDialog", () => {
       />,
     );
 
+    await revealRecurrence(user);
     await user.click(
       screen.getByRole("checkbox", {
         name: "Criar recorrência para este lançamento",
@@ -364,13 +585,15 @@ describe("FinancialEntryDialog", () => {
       screen.getByLabelText("Valor (R$)", { selector: "#actual-amount" }),
       "0",
     );
-    await user.type(screen.getByLabelText("Data realizada"), "10/10/2026");
+    await user.type(screen.getByLabelText("Quando?"), "10/10/2026");
 
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Salvar lançamento" }));
     expect(
       screen.getByText("Informe um valor previsto maior que R$ 0,00."),
     ).toBeTruthy();
     expect(
-      screen.getByText("Informe um valor realizado maior que R$ 0,00."),
+      screen.getByText("Informe um valor maior que R$ 0,00."),
     ).toBeTruthy();
   });
 
@@ -398,9 +621,15 @@ describe("FinancialEntryDialog", () => {
       />,
     );
 
-    expect(
-      screen.getByText("Informe a data prevista para este valor."),
-    ).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Salvar lançamento" }));
+    expect(screen.getByText("Informe a data prevista.")).toBeTruthy();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByLabelText("Data prevista"),
+      ),
+    );
+    expect(api.request).not.toHaveBeenCalled();
     expect(
       (
         screen.getByLabelText("Valor (R$)", {
@@ -412,7 +641,7 @@ describe("FinancialEntryDialog", () => {
       screen
         .getByRole("button", { name: "Salvar lançamento" })
         .hasAttribute("disabled"),
-    ).toBe(true);
+    ).toBe(false);
     await user.type(screen.getByLabelText("Data prevista"), "10/10/2026");
     await user.click(screen.getByRole("button", { name: "Salvar lançamento" }));
     const [, options] = api.request.mock.calls[0];
@@ -438,23 +667,26 @@ describe("FinancialEntryDialog", () => {
       />,
     );
 
+    await revealPlanning(user);
     await user.click(
       screen.getByRole("combobox", { name: "Situação do lançamento" }),
     );
     await user.click(
       await screen.findByRole("option", {
-        name: "Registrar previsto e realizado",
+        name: "Comparar o que planejei com o que paguei",
       }),
     );
     await user.type(screen.getByLabelText("Data prevista"), "10/10/2026");
+    await user.click(screen.getByRole("button", { name: "Salvar lançamento" }));
     expect(
-      screen.getByText("Informe o valor previsto para esta data."),
+      screen.getByText("Informe um valor previsto maior que R$ 0,00."),
     ).toBeTruthy();
     await user.clear(screen.getByLabelText("Data prevista"));
-    await user.type(screen.getByLabelText("Data realizada"), "11/10/2026");
+    await user.type(screen.getByLabelText("Quando?"), "11/10/2026");
     expect(
-      screen.getByText("Informe o valor realizado para esta data."),
+      screen.getByText("Informe um valor maior que R$ 0,00."),
     ).toBeTruthy();
+    await revealPlanning(user);
     await user.click(
       screen.getByRole("combobox", { name: "Situação do lançamento" }),
     );
@@ -499,11 +731,12 @@ describe("FinancialEntryDialog", () => {
       screen.getByLabelText("Descrição"),
       "Fatura do cartão Inter",
     );
+    await revealPlanning(user);
     await user.click(
       screen.getByRole("combobox", { name: "Situação do lançamento" }),
     );
     await user.click(
-      await screen.findByRole("option", { name: "Quero planejar" }),
+      await screen.findByRole("option", { name: "Só planejar para depois" }),
     );
     await user.type(
       screen.getByLabelText("Valor (R$)", { selector: "#expected-amount" }),
@@ -536,6 +769,7 @@ describe("FinancialEntryDialog", () => {
         name: "Marcar recorrência como despesa essencial",
       }),
     ).toBeNull();
+    await revealRecurrence(user);
     const createRecurrence = screen.getByRole("checkbox", {
       name: "Criar recorrência para este lançamento",
     });
@@ -572,19 +806,13 @@ describe("FinancialEntryDialog", () => {
         .getAttribute("aria-checked"),
     ).toBe("false");
 
-    await user.click(
-      screen.getByRole("combobox", { name: "Tipo de lançamento" }),
-    );
-    await user.click(await screen.findByRole("option", { name: "Entrada" }));
+    await user.click(screen.getByRole("button", { name: "Recebi" }));
     expect(
       screen.queryByRole("checkbox", {
         name: "Marcar recorrência como despesa essencial",
       }),
     ).toBeNull();
-    await user.click(
-      screen.getByRole("combobox", { name: "Tipo de lançamento" }),
-    );
-    await user.click(await screen.findByRole("option", { name: "Saída" }));
+    await user.click(screen.getByRole("button", { name: "Gastei" }));
     expect(
       screen
         .getByRole("checkbox", {
@@ -619,11 +847,12 @@ describe("FinancialEntryDialog", () => {
         ]}
       />,
     );
+    await revealPlanning(user);
     await user.click(
       screen.getByRole("combobox", { name: "Situação do lançamento" }),
     );
     await user.click(
-      await screen.findByRole("option", { name: "Quero planejar" }),
+      await screen.findByRole("option", { name: "Só planejar para depois" }),
     );
     await user.type(screen.getByLabelText("Descrição"), "Aluguel");
     await user.click(screen.getByRole("combobox", { name: "Categoria" }));
@@ -633,6 +862,7 @@ describe("FinancialEntryDialog", () => {
       "55000",
     );
     await user.type(screen.getByLabelText("Data prevista"), "01/10/2026");
+    await revealRecurrence(user);
     await user.click(
       screen.getByRole("checkbox", {
         name: "Criar recorrência para este lançamento",
@@ -675,12 +905,13 @@ describe("FinancialEntryDialog", () => {
         onSaved={() => {}}
       />,
     );
+    await revealPlanning(user);
     await user.click(
       screen.getByRole("combobox", { name: "Situação do lançamento" }),
     );
     await user.click(
       await screen.findByRole("option", {
-        name: "Registrar previsto e realizado",
+        name: "Comparar o que planejei com o que paguei",
       }),
     );
     await user.type(screen.getByLabelText("Descrição"), "Aluguel");
@@ -695,7 +926,8 @@ describe("FinancialEntryDialog", () => {
       screen.getByLabelText("Valor (R$)", { selector: "#actual-amount" }),
       "54000",
     );
-    await user.type(screen.getByLabelText("Data realizada"), "20/10/2026");
+    await user.type(screen.getByLabelText("Quando?"), "20/10/2026");
+    await revealRecurrence(user);
     await user.click(
       screen.getByRole("checkbox", {
         name: "Criar recorrência para este lançamento",
@@ -725,11 +957,12 @@ describe("FinancialEntryDialog", () => {
         onSaved={() => {}}
       />,
     );
+    await revealPlanning(user);
     await user.click(
       screen.getByRole("combobox", { name: "Situação do lançamento" }),
     );
     await user.click(
-      await screen.findByRole("option", { name: "Quero planejar" }),
+      await screen.findByRole("option", { name: "Só planejar para depois" }),
     );
     await user.type(screen.getByLabelText("Descrição"), "Conta de luz");
     await user.click(screen.getByRole("combobox", { name: "Categoria" }));
@@ -739,6 +972,7 @@ describe("FinancialEntryDialog", () => {
       "20000",
     );
     await user.type(screen.getByLabelText("Data prevista"), "01/10/2026");
+    await revealRecurrence(user);
     await user.click(
       screen.getByRole("checkbox", {
         name: "Criar recorrência para este lançamento",
@@ -777,6 +1011,7 @@ describe("FinancialEntryDialog", () => {
       />,
     );
 
+    await revealRecurrence(user);
     await user.click(
       screen.getByRole("checkbox", {
         name: "Criar recorrência para este lançamento",
@@ -833,17 +1068,17 @@ describe("FinancialEntryDialog", () => {
       />,
     );
 
-    const recurrenceCheckbox = screen.getByRole("checkbox", {
-      name: "Criar recorrência para este lançamento",
-    });
-    expect(recurrenceCheckbox.getAttribute("aria-checked")).toBe("true");
-    expect((recurrenceCheckbox as HTMLButtonElement).disabled).toBe(true);
     expect(
-      (
-        screen.getByRole("combobox", {
-          name: "Tipo de lançamento",
-        }) as HTMLButtonElement
-      ).disabled,
+      screen.getByText("Este lançamento já está vinculado a uma recorrência."),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("checkbox", {
+        name: "Criar recorrência para este lançamento",
+      }),
+    ).toBeNull();
+    expect(
+      (screen.getByRole("button", { name: "Gastei" }) as HTMLButtonElement)
+        .disabled,
     ).toBe(true);
     expect(
       (screen.getByRole("combobox", { name: "Categoria" }) as HTMLButtonElement)
@@ -878,7 +1113,8 @@ describe("FinancialEntryDialog", () => {
       screen.getByLabelText("Valor (R$)", { selector: "#actual-amount" }),
       "40000",
     );
-    await user.type(screen.getByLabelText("Data realizada"), "05/10/2026");
+    await user.type(screen.getByLabelText("Quando?"), "05/10/2026");
+    await revealRecurrence(user);
     await user.click(
       screen.getByRole("checkbox", {
         name: "Criar recorrência para este lançamento",
@@ -905,12 +1141,16 @@ describe("FinancialEntryDialog", () => {
   it("resets recurrence selection and suggested date when closing and reopening a launch", async () => {
     const user = userEvent.setup();
     renderDialog(<StatefulEntryDialog />);
+    await revealRecurrence(user);
     const recurrenceCheckbox = screen.getByRole("checkbox", {
       name: "Criar recorrência para este lançamento",
     });
 
     await user.click(recurrenceCheckbox);
     expect(recurrenceCheckbox.getAttribute("aria-checked")).toBe("true");
+    expect(
+      screen.getByRole("button", { name: /Esta conta se repete.*Ativada/ }),
+    ).toBeTruthy();
     expect(screen.queryByText(/Próximo vencimento:/)).toBeNull();
     const essentialCheckbox = screen.getByRole("checkbox", {
       name: "Marcar recorrência como despesa essencial",
@@ -920,6 +1160,12 @@ describe("FinancialEntryDialog", () => {
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
     await user.click(screen.getByRole("button", { name: "Abrir lançamento" }));
 
+    expect(
+      screen.queryByRole("checkbox", {
+        name: "Criar recorrência para este lançamento",
+      }),
+    ).toBeNull();
+    await revealRecurrence(user);
     const reopenedCheckbox = screen.getByRole("checkbox", {
       name: "Criar recorrência para este lançamento",
     });
@@ -944,11 +1190,12 @@ describe("FinancialEntryDialog", () => {
     const user = userEvent.setup();
     renderDialog(<StatefulEntryDialog />);
 
+    await revealPlanning(user);
     await user.click(
       screen.getByRole("combobox", { name: "Situação do lançamento" }),
     );
     await user.click(
-      await screen.findByRole("option", { name: "Quero planejar" }),
+      await screen.findByRole("option", { name: "Só planejar para depois" }),
     );
     expect(
       screen.getByLabelText("Valor (R$)", { selector: "#expected-amount" }),
@@ -957,6 +1204,10 @@ describe("FinancialEntryDialog", () => {
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
     await user.click(screen.getByRole("button", { name: "Abrir lançamento" }));
 
+    expect(
+      screen.queryByRole("combobox", { name: "Situação do lançamento" }),
+    ).toBeNull();
+    await revealPlanning(user);
     expect(
       screen.getByRole("combobox", { name: "Situação do lançamento" })
         .textContent,
@@ -982,6 +1233,7 @@ describe("FinancialEntryDialog", () => {
       />,
     );
 
+    await revealRecurrence(user);
     await user.click(
       screen.getByRole("checkbox", {
         name: "Criar recorrência para este lançamento",

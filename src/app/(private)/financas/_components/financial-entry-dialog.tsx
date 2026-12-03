@@ -1,11 +1,16 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { CalendarClock, CircleHelp } from "lucide-react";
+import { CalendarClock, ChevronDown, CircleHelp } from "lucide-react";
 import { toast } from "sonner";
 import { apiRequest } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { DatePickerField } from "@/components/ui/date-picker-field";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -145,6 +150,14 @@ export function FinancialEntryDialog({
   const [actualDate, setActualDate] = useState(entry?.actualDate ?? "");
   const [busy, setBusy] = useState(false);
   const [createRecurrence, setCreateRecurrence] = useState(false);
+  const [planningOpen, setPlanningOpen] = useState(
+    () => getEntryMode(entry) !== "actual",
+  );
+  const [recurrenceOpen, setRecurrenceOpen] = useState(false);
+  const [attemptedSave, setAttemptedSave] = useState(false);
+  const [triedDate, setTriedDate] = useState<
+    "actual-date" | "expected-date" | null
+  >(null);
   const [entryMode, setEntryMode] = useState<EntryMode>(() =>
     getEntryMode(entry),
   );
@@ -163,28 +176,40 @@ export function FinancialEntryDialog({
     recurringEntry || createRecurrence || entryMode !== "actual";
   const showActualFields =
     recurringEntry || createRecurrence || entryMode !== "planned";
-  const expectedPairValid =
-    !showExpectedFields || Boolean(expectedAmount) === Boolean(expectedDate);
-  const actualPairValid =
-    !showActualFields || Boolean(actualAmount) === Boolean(actualDate);
-  const hasAmount =
-    createRecurrence || recurringEntry
-      ? Boolean(expectedAmount || actualAmount)
-      : entryMode === "actual"
-        ? Boolean(actualAmount)
-        : entryMode === "planned"
-          ? Boolean(expectedAmount)
-          : Boolean(expectedAmount && actualAmount);
+  const optionalPairs = recurringEntry || createRecurrence;
+  const hasAnyPair = Boolean(
+    expectedAmount || expectedDate || actualAmount || actualDate,
+  );
+  const selectInitialPair = optionalPairs && !hasAnyPair;
+  const expectedRequired =
+    showExpectedFields &&
+    ((!optionalPairs && entryMode !== "actual") ||
+      Boolean(expectedAmount || expectedDate) ||
+      (selectInitialPair && entryMode === "planned"));
+  const actualRequired =
+    showActualFields &&
+    ((!optionalPairs && entryMode !== "planned") ||
+      Boolean(actualAmount || actualDate) ||
+      (selectInitialPair && entryMode !== "planned"));
   const parsedExpectedAmount = parseBrazilianAmount(expectedAmount);
   const parsedActualAmount = parseBrazilianAmount(actualAmount);
-  const expectedAmountValid =
-    !showExpectedFields ||
-    !expectedAmount ||
-    (Number.isFinite(parsedExpectedAmount) && parsedExpectedAmount > 0);
-  const actualAmountValid =
-    !showActualFields ||
-    !actualAmount ||
-    (Number.isFinite(parsedActualAmount) && parsedActualAmount > 0);
+  const descriptionError = description.trim() ? null : "Informe uma descrição.";
+  const categoryError = categoryId ? null : "Escolha uma categoria.";
+  const expectedAmountError =
+    expectedRequired &&
+    !(Number.isFinite(parsedExpectedAmount) && parsedExpectedAmount > 0)
+      ? "Informe um valor previsto maior que R$ 0,00."
+      : null;
+  const actualAmountError =
+    actualRequired &&
+    !(Number.isFinite(parsedActualAmount) && parsedActualAmount > 0)
+      ? "Informe um valor maior que R$ 0,00."
+      : null;
+  const expectedDateError =
+    expectedRequired && !expectedDate ? "Informe a data prevista." : null;
+  const actualDateError =
+    actualRequired && !actualDate ? "Informe quando aconteceu." : null;
+  const showAdvancedPairs = showActualFields && showExpectedFields;
   const available = categories.filter(
     (category) => category.kind === kind && category.active,
   );
@@ -253,12 +278,54 @@ export function FinancialEntryDialog({
     setCreateRecurrence(false);
     setEssential(false);
     setFrequency("MONTHLY");
-    if (!nextOpen && !entry) setEntryMode("actual");
+    setPlanningOpen(getEntryMode(entry) !== "actual");
+    setRecurrenceOpen(false);
+    setAttemptedSave(false);
+    setTriedDate(null);
+    if (!nextOpen && !entry) {
+      setEntryMode("actual");
+      setKind("EXPENSE");
+      setDescription("");
+      setCategoryId("");
+      setExpectedAmount("");
+      setExpectedDate("");
+      setActualAmount("");
+      setActualDate("");
+    }
     onOpenChange(nextOpen);
   }
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
+
+    const form = event.currentTarget;
+    const inputHasInvalidDate = (fieldId: "actual-date" | "expected-date") =>
+      form.querySelector<HTMLInputElement>(`#${fieldId}`)?.validity
+        .customError === true;
+    const invalidActualDate = inputHasInvalidDate("actual-date");
+    const invalidExpectedDate = inputHasInvalidDate("expected-date");
+    const firstError =
+      (descriptionError && "entry-description") ||
+      (actualAmountError && "actual-amount") ||
+      ((actualDateError || invalidActualDate) && "actual-date") ||
+      (expectedAmountError && "expected-amount") ||
+      ((expectedDateError || invalidExpectedDate) && "expected-date") ||
+      (categoryError && "entry-category");
+    if (firstError) {
+      setAttemptedSave(true);
+      setTriedDate(
+        invalidActualDate
+          ? "actual-date"
+          : invalidExpectedDate
+            ? "expected-date"
+            : null,
+      );
+      requestAnimationFrame(() =>
+        form.querySelector<HTMLElement>(`#${firstError}`)?.focus(),
+      );
+      return;
+    }
     setBusy(true);
     try {
       const payload = {
@@ -317,31 +384,43 @@ export function FinancialEntryDialog({
             {entry ? "Editar lançamento" : "Novo lançamento"}
           </DialogTitle>
           <DialogDescription>
-            Registre o que já aconteceu ou escolha planejar para depois.
+            Anote um gasto ou recebimento. Você pode planejar ou repetir depois.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={(event) => void save(event)} className="space-y-4">
+        <form
+          noValidate
+          onSubmit={(event) => void save(event)}
+          className="space-y-4"
+        >
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label>Movimento</Label>
-              <Select
-                value={kind}
-                disabled={Boolean(entry?.recurrenceId)}
-                onValueChange={(value: Kind) => {
-                  setKind(value);
-                  setCategoryId("");
-                  if (value === "INCOME") setEssential(false);
-                }}
-              >
-                <SelectTrigger aria-label="Tipo de lançamento">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="INCOME">Entrada</SelectItem>
-                  <SelectItem value="EXPENSE">Saída</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+            <fieldset className="min-w-0 space-y-2">
+              <legend className="text-sm font-medium">Movimento</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    ["EXPENSE", "Gastei"],
+                    ["INCOME", "Recebi"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <Button
+                    key={value}
+                    type="button"
+                    variant={kind === value ? "default" : "outline"}
+                    aria-pressed={kind === value}
+                    disabled={recurringEntry}
+                    className="min-h-11"
+                    onClick={() => {
+                      if (value === kind) return;
+                      setKind(value);
+                      setCategoryId("");
+                      if (value === "INCOME") setEssential(false);
+                    }}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+            </fieldset>
             <div className="space-y-2">
               <Label htmlFor="entry-description">Descrição</Label>
               <Input
@@ -350,168 +429,54 @@ export function FinancialEntryDialog({
                 maxLength={120}
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
-              />
-            </div>
-          </div>
-          <div className="space-y-2">
-            <Label>Categoria</Label>
-            <FinancialCategoryPicker
-              label="Categoria"
-              categories={available}
-              value={categoryId}
-              onValueChange={setCategoryId}
-              disabled={Boolean(entry?.recurrenceId)}
-              required
-            />
-          </div>
-          {!recurringEntry && !createRecurrence && (
-            <div className="space-y-2">
-              <Label htmlFor="financial-entry-mode">Situação</Label>
-              <Select
-                value={entryMode}
-                onValueChange={(value) => changeEntryMode(value as EntryMode)}
-              >
-                <SelectTrigger
-                  id="financial-entry-mode"
-                  aria-label="Situação do lançamento"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="actual">Já aconteceu</SelectItem>
-                  <SelectItem value="planned">Quero planejar</SelectItem>
-                  <SelectItem value="both">
-                    Registrar previsto e realizado
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-          <section className="space-y-3 rounded-xl border p-4">
-            <label className="flex cursor-pointer items-start gap-3">
-              <Checkbox
-                checked={createRecurrence || Boolean(entry?.recurrenceId)}
-                disabled={Boolean(entry?.recurrenceId)}
-                onCheckedChange={(checked) =>
-                  toggleRecurrence(checked === true)
+                placeholder={
+                  kind === "EXPENSE" ? "Ex.: Compra na Shopee" : "Ex.: Salário"
                 }
-                aria-label="Criar recorrência para este lançamento"
+                aria-invalid={attemptedSave && Boolean(descriptionError)}
+                aria-describedby={
+                  attemptedSave && descriptionError
+                    ? "entry-description-error"
+                    : undefined
+                }
               />
-              <span className="space-y-0.5">
-                <span className="flex items-center gap-2 text-sm font-medium">
-                  <CalendarClock
-                    aria-hidden="true"
-                    className="size-4 text-muted-foreground"
-                  />
-                  Criar recorrência
-                </span>
-                <span className="block text-xs text-muted-foreground">
-                  {entry?.recurrenceId
-                    ? "Este lançamento já está vinculado a uma recorrência."
-                    : entry
-                      ? "O lançamento atual será preservado. A próxima ocorrência será calculada pela periodicidade."
-                      : "Este lançamento será a primeira ocorrência. A próxima será calculada pela periodicidade."}
-                </span>
-              </span>
-            </label>
-            {createRecurrence && (
-              <div className="space-y-3 pl-7">
-                {kind === "EXPENSE" && (
-                  <div className="flex items-center justify-between gap-2 rounded-lg border p-3">
-                    <label className="flex cursor-pointer items-center gap-2 text-sm">
-                      <Checkbox
-                        checked={essential}
-                        onCheckedChange={(checked) =>
-                          setEssential(checked === true)
-                        }
-                        aria-label="Marcar recorrência como despesa essencial"
-                      />
-                      Despesa essencial
-                    </label>
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-7 shrink-0"
-                          aria-label="Ajuda sobre despesa essencial"
-                        >
-                          <CircleHelp
-                            aria-hidden="true"
-                            className="size-4 text-muted-foreground"
-                          />
-                        </Button>
-                      </PopoverTrigger>
-                      <PopoverContent align="end" className="max-w-64 text-sm">
-                        Marque gastos necessários para manter suas necessidades
-                        básicas. Eles compõem a base mensal da sua reserva de
-                        emergência.
-                      </PopoverContent>
-                    </Popover>
-                  </div>
-                )}
-                <div className="space-y-2">
-                  <Label>Periodicidade</Label>
-                  <Select
-                    value={frequency}
-                    onValueChange={(value) => setFrequency(value as Frequency)}
-                  >
-                    <SelectTrigger aria-label="Periodicidade da recorrência">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {frequencies.map(([value, label]) => (
-                        <SelectItem key={value} value={value}>
-                          {label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                {nextOccurrence && (
-                  <p className="text-xs text-muted-foreground">
-                    Próximo vencimento:{" "}
-                    {new Intl.DateTimeFormat("pt-BR", {
-                      timeZone: "UTC",
-                    }).format(new Date(`${nextOccurrence}T00:00:00Z`))}
-                  </p>
-                )}
-                {recurrencesLoading && (
-                  <p role="status" className="text-xs text-muted-foreground">
-                    Verificando recorrências existentes…
-                  </p>
-                )}
-                {recurrencesError && !recurrencesLoading && (
-                  <p
-                    role="status"
-                    className="text-xs text-amber-700 dark:text-amber-300"
-                  >
-                    Não foi possível verificar possíveis duplicidades.
-                  </p>
-                )}
-                {duplicateRecurrence && !recurrencesLoading && (
-                  <p
-                    role="status"
-                    className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm"
-                  >
-                    Já existe uma recorrência ativa parecida:{" "}
-                    {duplicateRecurrence.description}. Confira antes de
-                    continuar.
-                  </p>
-                )}
-              </div>
-            )}
-          </section>
-          <div className="grid gap-4 sm:grid-cols-2">
+              {attemptedSave && descriptionError && (
+                <p
+                  id="entry-description-error"
+                  role="alert"
+                  className="text-xs text-destructive"
+                >
+                  {descriptionError}
+                </p>
+              )}
+            </div>
+          </div>
+          <div
+            className={
+              showAdvancedPairs ? "grid gap-4 sm:grid-cols-2" : undefined
+            }
+          >
             {showExpectedFields && (
-              <div className="space-y-3 rounded-xl border p-4">
-                <p className="text-sm font-medium">Previsto</p>
+              <div
+                className={
+                  showAdvancedPairs
+                    ? "space-y-3 rounded-xl border p-4"
+                    : "grid min-w-0 gap-3 sm:grid-cols-2"
+                }
+              >
+                {showAdvancedPairs && (
+                  <p className="text-sm font-medium">Planejado</p>
+                )}
                 <div className="space-y-2">
                   <Label htmlFor="expected-amount">Valor (R$)</Label>
                   <Input
                     id="expected-amount"
                     ref={expectedAmountInputRef}
+                    aria-invalid={attemptedSave && Boolean(expectedAmountError)}
+                    aria-describedby={
+                      attemptedSave && expectedAmountError
+                        ? "expected-amount-error"
+                        : undefined
+                    }
                     type="text"
                     inputMode="numeric"
                     autoComplete="off"
@@ -528,23 +493,56 @@ export function FinancialEntryDialog({
                       )
                     }
                   />
+                  {attemptedSave && expectedAmountError && (
+                    <p
+                      id="expected-amount-error"
+                      role="alert"
+                      className="text-xs text-destructive"
+                    >
+                      {expectedAmountError}
+                    </p>
+                  )}
                 </div>
                 <DatePickerField
                   id="expected-date"
                   label="Data prevista"
                   value={expectedDate}
-                  onChange={setExpectedDate}
+                  onChange={(date) => {
+                    setExpectedDate(date);
+                    setTriedDate(null);
+                  }}
+                  errorMessage={
+                    triedDate === "expected-date"
+                      ? "Digite uma data válida no formato dd/mm/aaaa."
+                      : attemptedSave
+                        ? expectedDateError
+                        : null
+                  }
                 />
               </div>
             )}
             {showActualFields && (
-              <div className="space-y-3 rounded-xl border p-4">
-                <p className="text-sm font-medium">Realizado</p>
+              <div
+                className={
+                  showAdvancedPairs
+                    ? "space-y-3 rounded-xl border p-4"
+                    : "grid min-w-0 gap-3 sm:grid-cols-2"
+                }
+              >
+                {showAdvancedPairs && (
+                  <p className="text-sm font-medium">Já aconteceu</p>
+                )}
                 <div className="space-y-2">
                   <Label htmlFor="actual-amount">Valor (R$)</Label>
                   <Input
                     id="actual-amount"
                     ref={actualAmountInputRef}
+                    aria-invalid={attemptedSave && Boolean(actualAmountError)}
+                    aria-describedby={
+                      attemptedSave && actualAmountError
+                        ? "actual-amount-error"
+                        : undefined
+                    }
                     type="text"
                     inputMode="numeric"
                     autoComplete="off"
@@ -561,56 +559,242 @@ export function FinancialEntryDialog({
                       )
                     }
                   />
+                  {attemptedSave && actualAmountError && (
+                    <p
+                      id="actual-amount-error"
+                      role="alert"
+                      className="text-xs text-destructive"
+                    >
+                      {actualAmountError}
+                    </p>
+                  )}
                 </div>
                 <DatePickerField
                   id="actual-date"
-                  label="Data realizada"
+                  label="Quando?"
                   value={actualDate}
-                  onChange={setActualDate}
+                  onChange={(date) => {
+                    setActualDate(date);
+                    setTriedDate(null);
+                  }}
+                  errorMessage={
+                    triedDate === "actual-date"
+                      ? "Digite uma data válida no formato dd/mm/aaaa."
+                      : attemptedSave
+                        ? actualDateError
+                        : null
+                  }
                 />
               </div>
             )}
           </div>
-          {!hasAmount && (
-            <p role="alert" className="text-sm text-destructive">
-              {entryMode === "actual" && !createRecurrence
-                ? "Informe o valor e a data realizados."
-                : entryMode === "planned" && !createRecurrence
-                  ? "Informe o valor e a data previstos."
-                  : entryMode === "both" && !createRecurrence
-                    ? "Informe o valor e a data previstos e realizados."
-                    : "Informe ao menos um valor e a data correspondente."}
-            </p>
+          <div className="space-y-2">
+            <Label>Categoria</Label>
+            <FinancialCategoryPicker
+              id="entry-category"
+              label="Categoria"
+              errorMessage={attemptedSave ? categoryError : null}
+              categories={available}
+              value={categoryId}
+              onValueChange={setCategoryId}
+              disabled={Boolean(entry?.recurrenceId)}
+              required
+            />
+          </div>
+          {!recurringEntry && !createRecurrence && (
+            <Collapsible open={planningOpen} onOpenChange={setPlanningOpen}>
+              <CollapsibleTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="group min-h-11 w-full justify-between px-1 text-left font-medium"
+                >
+                  {entryMode === "actual"
+                    ? "Planejar para depois"
+                    : "Planejamento"}
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="size-4 group-data-[state=open]:rotate-180"
+                  />
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="space-y-2 pb-2">
+                <Label htmlFor="financial-entry-mode">Situação</Label>
+                <Select
+                  value={entryMode}
+                  onValueChange={(value) => changeEntryMode(value as EntryMode)}
+                >
+                  <SelectTrigger
+                    id="financial-entry-mode"
+                    aria-label="Situação do lançamento"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="actual">Já aconteceu</SelectItem>
+                    <SelectItem value="planned">
+                      Só planejar para depois
+                    </SelectItem>
+                    <SelectItem value="both">
+                      Comparar o que planejei com o que{" "}
+                      {kind === "EXPENSE" ? "paguei" : "recebi"}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </CollapsibleContent>
+            </Collapsible>
           )}
-          {showExpectedFields && expectedAmount && !expectedDate && (
-            <p role="alert" className="text-sm text-destructive">
-              Informe a data prevista para este valor.
+          {recurringEntry ? (
+            <p className="text-sm text-muted-foreground">
+              Este lançamento já está vinculado a uma recorrência.
             </p>
-          )}
-          {showExpectedFields && !expectedAmount && expectedDate && (
-            <p role="alert" className="text-sm text-destructive">
-              Informe o valor previsto para esta data.
-            </p>
-          )}
-          {showActualFields && actualAmount && !actualDate && (
-            <p role="alert" className="text-sm text-destructive">
-              Informe a data realizada para este valor.
-            </p>
-          )}
-          {showActualFields && !actualAmount && actualDate && (
-            <p role="alert" className="text-sm text-destructive">
-              Informe o valor realizado para esta data.
-            </p>
-          )}
-          {showExpectedFields && !expectedAmountValid && (
-            <p role="alert" className="text-sm text-destructive">
-              Informe um valor previsto maior que R$ 0,00.
-            </p>
-          )}
-          {showActualFields && !actualAmountValid && (
-            <p role="alert" className="text-sm text-destructive">
-              Informe um valor realizado maior que R$ 0,00.
-            </p>
+          ) : (
+            <Collapsible open={recurrenceOpen} onOpenChange={setRecurrenceOpen}>
+              <CollapsibleTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="group min-h-11 w-full justify-between px-1 text-left font-medium"
+                >
+                  <span>
+                    {kind === "EXPENSE"
+                      ? "Esta conta se repete?"
+                      : "Este recebimento se repete?"}
+                    {createRecurrence && (
+                      <span className="text-xs text-muted-foreground">
+                        {" "}
+                        · Ativada
+                      </span>
+                    )}
+                  </span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="size-4 group-data-[state=open]:rotate-180"
+                  />
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="space-y-3 rounded-xl border p-4">
+                <label className="flex cursor-pointer items-start gap-3">
+                  <Checkbox
+                    checked={createRecurrence}
+                    onCheckedChange={(checked) =>
+                      toggleRecurrence(checked === true)
+                    }
+                    aria-label="Criar recorrência para este lançamento"
+                  />
+                  <span className="space-y-0.5">
+                    <span className="flex items-center gap-2 text-sm font-medium">
+                      <CalendarClock
+                        aria-hidden="true"
+                        className="size-4 text-muted-foreground"
+                      />
+                      Criar recorrência
+                    </span>
+                    <span className="block text-xs text-muted-foreground">
+                      {entry
+                        ? "O lançamento atual será preservado. A próxima ocorrência será calculada pela periodicidade."
+                        : "Este lançamento será a primeira ocorrência. A próxima será calculada pela periodicidade."}
+                    </span>
+                  </span>
+                </label>
+                {createRecurrence && (
+                  <div className="space-y-3 pl-7">
+                    {kind === "EXPENSE" && (
+                      <div className="flex items-center justify-between gap-2 rounded-lg border p-3">
+                        <label className="flex cursor-pointer items-center gap-2 text-sm">
+                          <Checkbox
+                            checked={essential}
+                            onCheckedChange={(checked) =>
+                              setEssential(checked === true)
+                            }
+                            aria-label="Marcar recorrência como despesa essencial"
+                          />
+                          Despesa essencial
+                        </label>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-7 shrink-0"
+                              aria-label="Ajuda sobre despesa essencial"
+                            >
+                              <CircleHelp
+                                aria-hidden="true"
+                                className="size-4 text-muted-foreground"
+                              />
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent
+                            align="end"
+                            className="max-w-64 text-sm"
+                          >
+                            Marque gastos necessários para manter suas
+                            necessidades básicas. Eles compõem a base mensal da
+                            sua reserva de emergência.
+                          </PopoverContent>
+                        </Popover>
+                      </div>
+                    )}
+                    <div className="space-y-2">
+                      <Label>Periodicidade</Label>
+                      <Select
+                        value={frequency}
+                        onValueChange={(value) =>
+                          setFrequency(value as Frequency)
+                        }
+                      >
+                        <SelectTrigger aria-label="Periodicidade da recorrência">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {frequencies.map(([value, label]) => (
+                            <SelectItem key={value} value={value}>
+                              {label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {nextOccurrence && (
+                      <p className="text-xs text-muted-foreground">
+                        Próximo vencimento:{" "}
+                        {new Intl.DateTimeFormat("pt-BR", {
+                          timeZone: "UTC",
+                        }).format(new Date(`${nextOccurrence}T00:00:00Z`))}
+                      </p>
+                    )}
+                    {recurrencesLoading && (
+                      <p
+                        role="status"
+                        className="text-xs text-muted-foreground"
+                      >
+                        Verificando recorrências existentes…
+                      </p>
+                    )}
+                    {recurrencesError && !recurrencesLoading && (
+                      <p
+                        role="status"
+                        className="text-xs text-amber-700 dark:text-amber-300"
+                      >
+                        Não foi possível verificar possíveis duplicidades.
+                      </p>
+                    )}
+                    {duplicateRecurrence && !recurrencesLoading && (
+                      <p
+                        role="status"
+                        className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm"
+                      >
+                        Já existe uma recorrência ativa parecida:{" "}
+                        {duplicateRecurrence.description}. Confira antes de
+                        continuar.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </CollapsibleContent>
+            </Collapsible>
           )}
           <DialogFooter className="flex-col-reverse sm:flex-row sm:justify-end">
             <div className="flex flex-col-reverse gap-2 sm:flex-row">
@@ -622,16 +806,7 @@ export function FinancialEntryDialog({
                 Cancelar
               </Button>
               <Button
-                disabled={
-                  busy ||
-                  !hasAmount ||
-                  !expectedPairValid ||
-                  !actualPairValid ||
-                  !expectedAmountValid ||
-                  !actualAmountValid ||
-                  !categoryId ||
-                  (createRecurrence && (!nextOccurrence || recurrencesLoading))
-                }
+                disabled={busy || (createRecurrence && recurrencesLoading)}
               >
                 {busy ? "Salvando…" : "Salvar lançamento"}
               </Button>

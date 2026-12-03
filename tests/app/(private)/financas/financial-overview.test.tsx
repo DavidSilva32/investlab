@@ -114,6 +114,22 @@ afterEach(() => {
   state.searchParams = "";
 });
 
+async function revealPlanning(user: ReturnType<typeof userEvent.setup>) {
+  const button = screen.getByRole("button", {
+    name: /^(Planejar para depois|Planejamento)$/,
+  });
+  if (button.getAttribute("aria-expanded") === "false")
+    await user.click(button);
+}
+
+async function revealRecurrence(user: ReturnType<typeof userEvent.setup>) {
+  const button = screen.getByRole("button", {
+    name: /^(Esta conta|Este recebimento) se repete\?$/,
+  });
+  if (button.getAttribute("aria-expanded") === "false")
+    await user.click(button);
+}
+
 describe("FinancialOverview", () => {
   it("opens the existing new entry form from Dashboard without a mutation and consumes the intent on cancel", async () => {
     state.searchParams = "novo=lancamento&origem=dashboard";
@@ -458,17 +474,20 @@ describe("FinancialOverview", () => {
       await screen.findByRole("dialog", { name: "Novo lançamento" }),
     ).toBeTruthy();
     expect(screen.getByText("Categoria")).toBeTruthy();
-    expect(screen.getByLabelText("Situação do lançamento")).toBeTruthy();
+    expect(screen.queryByLabelText("Situação do lançamento")).toBeNull();
     expect(screen.queryByLabelText("Data prevista")).toBeNull();
-    expect(screen.getByLabelText("Data realizada")).toBeTruthy();
+    expect(screen.getByLabelText("Quando?")).toBeTruthy();
+    await revealPlanning(user);
     await user.click(
       screen.getByRole("combobox", { name: "Situação do lançamento" }),
     );
     await user.click(
-      screen.getByRole("option", { name: "Registrar previsto e realizado" }),
+      screen.getByRole("option", {
+        name: "Comparar o que planejei com o que paguei",
+      }),
     );
     expect(screen.getByLabelText("Data prevista")).toBeTruthy();
-    expect(screen.getByLabelText("Data realizada")).toBeTruthy();
+    expect(screen.getByLabelText("Quando?")).toBeTruthy();
   });
 
   it("saves an entry and invalidates the monthly overview", async () => {
@@ -512,7 +531,7 @@ describe("FinancialOverview", () => {
     }) as HTMLInputElement;
     await user.type(actualAmount, "20000");
     expect(actualAmount.value).toBe("R$ 200,00");
-    await user.type(screen.getByLabelText("Data realizada"), "10/10/2026");
+    await user.type(screen.getByLabelText("Quando?"), "10/10/2026");
     await user.click(screen.getByRole("button", { name: "Salvar lançamento" }));
 
     await waitFor(() => expect(overviewReads).toBeGreaterThanOrEqual(2));
@@ -766,15 +785,19 @@ describe("FinancialOverview", () => {
     await user.type(screen.getByLabelText("Descrição"), "Aluguel");
     await user.click(screen.getByRole("combobox", { name: "Categoria" }));
     await user.click(await screen.findByRole("option", { name: "Moradia" }));
+    await revealPlanning(user);
     await user.click(
       screen.getByRole("combobox", { name: "Situação do lançamento" }),
     );
-    await user.click(screen.getByRole("option", { name: "Quero planejar" }));
+    await user.click(
+      screen.getByRole("option", { name: "Só planejar para depois" }),
+    );
     await user.type(
       screen.getByLabelText("Valor (R$)", { selector: "#expected-amount" }),
       "500000",
     );
     await user.type(screen.getByLabelText("Data prevista"), "10/10/2026");
+    await revealRecurrence(user);
     await user.click(
       screen.getByRole("checkbox", {
         name: "Criar recorrência para este lançamento",
