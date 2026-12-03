@@ -1424,6 +1424,47 @@ describe("PortfolioImport", () => {
     expect(screen.getByText(/1 vínculo\(s\) confirmado\(s\)/)).toBeTruthy();
   });
 
+  it("loads existing reconciliation without importing a file or writing decisions", async () => {
+    const fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        candidates: [],
+        confirmed: [reconciliationPair],
+        ambiguous: [],
+        separated: [],
+        unmatched: [],
+        duplicateCandidates: [],
+        movementDuplicateCandidates: [],
+        history: { complete: true, reasons: [] },
+      }),
+    });
+    vi.stubGlobal("fetch", fetch);
+    render(<PortfolioImport />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Revisar conciliação existente" }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Carregando conciliação..." }),
+    ).toHaveProperty("disabled", true);
+    expect(await screen.findByText("Confirmadas (1)")).toBeTruthy();
+    expect(fetch.mock.calls).toEqual([["/api/imports"]]);
+  });
+
+  it("offers a retry after a read-only summary lookup fails", async () => {
+    const fetch = vi.fn().mockRejectedValue(new Error("offline"));
+    vi.stubGlobal("fetch", fetch);
+    render(<PortfolioImport />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Revisar conciliação existente" }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Conciliação indisponível" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Revisar conciliação existente" }),
+    ).toHaveProperty("disabled", false);
+  });
+
   it("keeps the import successful when the reconciliation summary cannot be loaded", async () => {
     vi.stubGlobal(
       "fetch",

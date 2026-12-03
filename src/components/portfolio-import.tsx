@@ -274,10 +274,27 @@ export function PortfolioImport({
   >([]);
   const [reconciliationSummary, setReconciliationSummary] =
     useState<B3ReconciliationSummary | null>(null);
-  const [
-    reconciliationSummaryUnavailable,
-    setReconciliationSummaryUnavailable,
-  ] = useState(false);
+  const [reconciliationLoading, setReconciliationLoading] = useState(false);
+  const [reconciliationError, setReconciliationError] = useState<
+    "imported" | "manual" | null
+  >(null);
+
+  async function loadReconciliation(origin: "imported" | "manual") {
+    setReconciliationLoading(true);
+    setReconciliationError(null);
+    try {
+      const response = await fetch("/api/imports");
+      if (!response.ok) throw new Error("summary unavailable");
+      setReconciliationSummary(
+        (await response.json()) as B3ReconciliationSummary,
+      );
+    } catch {
+      setReconciliationSummary(null);
+      setReconciliationError(origin);
+    } finally {
+      setReconciliationLoading(false);
+    }
+  }
 
   async function send(
     file: File,
@@ -495,16 +512,7 @@ export function PortfolioImport({
           (result) => result.item.preview.documentType === "B3_TRADING_XLSX",
         )
       ) {
-        try {
-          const summaryResponse = await fetch("/api/imports");
-          if (!summaryResponse.ok) throw new Error("summary unavailable");
-          setReconciliationSummary(
-            (await summaryResponse.json()) as B3ReconciliationSummary,
-          );
-          setReconciliationSummaryUnavailable(false);
-        } catch {
-          setReconciliationSummaryUnavailable(true);
-        }
+        await loadReconciliation("imported");
       }
     }
     if (failures.length > 0 && successes.length === 0)
@@ -641,6 +649,18 @@ export function PortfolioImport({
           )}
         </div>
 
+        {!readOnly && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={loading || reconciliationLoading}
+            onClick={() => void loadReconciliation("manual")}
+          >
+            {reconciliationLoading
+              ? "Carregando conciliação..."
+              : "Revisar conciliação existente"}
+          </Button>
+        )}
         {loading && (
           <p role="status" aria-live="polite" className="text-sm text-primary">
             Lendo arquivos...
@@ -736,12 +756,17 @@ export function PortfolioImport({
             onSummaryChange={setReconciliationSummary}
           />
         )}
-        {reconciliationSummaryUnavailable && (
+        {reconciliationError && (
           <Alert aria-live="polite">
-            <AlertTitle>Negociações importadas</AlertTitle>
+            <AlertTitle>
+              {reconciliationError === "imported"
+                ? "Negociações importadas"
+                : "Conciliação indisponível"}
+            </AlertTitle>
             <AlertDescription>
-              O arquivo foi salvo, mas não foi possível atualizar o resumo de
-              conciliação. Os vínculos não foram confirmados automaticamente.
+              {reconciliationError === "imported"
+                ? "O arquivo foi salvo, mas não foi possível atualizar o resumo de conciliação. Os vínculos não foram confirmados automaticamente."
+                : "Não foi possível consultar a conciliação. Tente novamente."}
             </AlertDescription>
           </Alert>
         )}
