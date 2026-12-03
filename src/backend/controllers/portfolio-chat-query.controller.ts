@@ -1,40 +1,232 @@
 import { z } from "zod";
 import { ApplicationError } from "@/backend/errors/application-error";
+import { emergencyReserveYieldService } from "@/backend/services/emergency-reserve-yield.service";
+import { mcpPortfolioToolsService } from "@/backend/services/mcp-portfolio-tools.service";
 import {
   portfolioChatQueryService,
   type PortfolioChatQuery,
 } from "@/backend/services/portfolio-chat-query.service";
+import { getDataOwnerId } from "@/infrastructure/auth/data-owner-context";
 import { logger } from "@/infrastructure/logging/logger";
+import { decimalToCents, formatCurrencyCents } from "@/lib/portfolio-money";
 
-const requestSchema = z
-  .object({
-    intent: z.enum(["asset-value", "asset-class-value", "asset-list"]),
-    query: z.string().trim().min(1).max(120).optional(),
-    assetClassId: z
-      .enum([
-        "fixed_income",
-        "brazilian_equities",
-        "international_etfs",
-        "fiis",
-      ])
-      .optional(),
+const monthSchema = z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/);
+const requestSchema = z.union([
+  z
+    .object({
+      intent: z.enum(["asset-value", "asset-class-value", "asset-list"]),
+      query: z.string().trim().min(1).max(120).optional(),
+      assetClassId: z
+        .enum([
+          "fixed_income",
+          "brazilian_equities",
+          "international_etfs",
+          "fiis",
+        ])
+        .optional(),
+    })
+    .superRefine((value, context) => {
+      if (value.intent === "asset-value" && !value.query) {
+        context.addIssue({
+          code: "custom",
+          path: ["query"],
+          message: "Informe o ativo.",
+        });
+      }
+      if (value.intent !== "asset-value" && !value.assetClassId) {
+        context.addIssue({
+          code: "custom",
+          path: ["assetClassId"],
+          message: "Informe a classe.",
+        });
+      }
+    }),
+  z.object({
+    intent: z.literal("reserve-yield"),
+    cdiPercentage: z.number().finite().positive().max(1_000).optional(),
+    month: monthSchema.optional(),
+  }),
+  z.object({
+    intent: z.literal("finance-compare"),
+    month: monthSchema.optional(),
+    compareMonth: monthSchema.optional(),
+  }),
+  z.object({
+    intent: z.literal("objective-review"),
+    review: z.enum(["missing", "oldest", "progress"]),
+  }),
+]);
+
+const numberFormat = new Intl.NumberFormat("pt-BR", {
+  maximumFractionDigits: 6,
+});
+const monthFormat = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "UTC",
+  month: "long",
+  year: "numeric",
+});
+
+function formatMonth(month: string) {
+  return monthFormat.format(new Date(`${month}-01T00:00:00Z`));
+}
+
+function displayDate(date: string) {
+  return date.split("-").reverse().join("/");
+}
+
+function currentMonth() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
   })
-  .superRefine((value, context) => {
-    if (value.intent === "asset-value" && !value.query) {
-      context.addIssue({
-        code: "custom",
-        path: ["query"],
-        message: "Informe o ativo.",
-      });
+    .format(new Date())
+    .slice(0, 7);
+}
+
+function previousMonth(month: string) {
+  const date = new Date(`${month}-01T00:00:00Z`);
+  date.setUTCMonth(date.getUTCMonth() - 1);
+  return date.toISOString().slice(0, 7);
+}
+
+function money(value: string | null) {
+  const cents = decimalToCents(value);
+  return cents === null ? "sem dados" : formatCurrencyCents(cents);
+}
+
+function authenticatedOwner() {
+  const ownerId = getDataOwnerId();
+  if (!ownerId) throw new ApplicationError("Não autenticado.", 401);
+  return ownerId;
+}
+
+function reserveAnswer(
+  result: Awaited<ReturnType<typeof emergencyReserveYieldService.getYield>>,
+) {
+  if (result.status === "missing_balance") {
+    return "Ainda não tenho um saldo registrado para a sua reserva de emergência. Informe esse saldo no InvestLab para eu poder simular o rendimento.";
+  }
+  if (result.status === "missing_cdi_percentage") {
+    return "Tenho o saldo registrado da sua reserva, mas não sei qual é o percentual contratado. A quanto do CDI ela rende? Se houver aplicações com taxas diferentes, posso simular uma taxa única, mas ela não representa a reserva inteira com exatidão.";
+  }
+  if (result.status === "missing_cdi_rates") {
+    return "Não encontrei dados suficientes do CDI oficial para esse cálculo. Não vou estimar o rendimento usando uma taxa que não consegui confirmar.";
+  }
+
+  const lines: string[] = [];
+  const balanceDate = result.balanceDate
+    ? ` em ${displayDate(result.balanceDate)}`
+    : "";
+  lines.push(
+    `Simulação sobre ${formatCurrencyCents(result.balanceCents)} registrados${balanceDate}, a ${numberFormat.format(result.cdiPercentage!)}% do CDI.`,
+  );
+  if (result.dailyGrossCents !== null && result.cdiSource.latestDate) {
+    lines.push(
+      `• Por dia útil: cerca de ${formatCurrencyCents(result.dailyGrossCents)} brutos, com o CDI publicado em ${displayDate(result.cdiSource.latestDate)} pelo Banco Central.`,
+    );
+  }
+  const month = formatMonth(result.month);
+  if (result.monthObservedRateScenarioGrossCents !== null) {
+    lines.push(
+      `• Em ${month}, com as taxas já publicadas (${result.officialMonthCount} dias): ${formatCurrencyCents(result.monthObservedRateScenarioGrossCents)} brutos nesse cenário.`,
+    );
+  }
+  if (result.monthProjectionGrossCents !== null) {
+    lines.push(
+      `• Projeção para o mês inteiro: ${formatCurrencyCents(result.monthProjectionGrossCents)} brutos, mantendo a taxa mais recente nos dias úteis ainda não publicados.`,
+    );
+  } else if (
+    result.monthObservedRateScenarioGrossCents === null ||
+    result.missingOfficialDates.length > 0
+  ) {
+    lines.push(`• Não há dados suficientes para calcular o total de ${month}.`);
+  }
+  if (result.todayRateStatus === "weekend") {
+    lines.push("Hoje é fim de semana: não há rendimento de CDI neste dia.");
+  } else if (result.todayRateStatus === "estimated_market_holiday") {
+    lines.push("O calendário da estimativa não conta hoje como dia útil.");
+  } else if (result.todayRateStatus === "unpublished") {
+    lines.push("O CDI de hoje ainda não foi publicado.");
+  } else if (result.todayGrossCents !== null) {
+    lines.push(
+      `• Hoje, à taxa já publicada: ${formatCurrencyCents(result.todayGrossCents)} brutos nesse cenário.`,
+    );
+  }
+  lines.push(
+    "São valores estimados com saldo fixo, sem IR ou IOF. Não representam o valor efetivamente creditado pelo banco.",
+  );
+  return lines.join("\n");
+}
+
+async function financeAnswer(
+  ownerId: string,
+  month?: string,
+  compareMonth?: string,
+) {
+  const selected = month ?? currentMonth();
+  const reference = compareMonth ?? previousMonth(selected);
+  const result = await mcpPortfolioToolsService.getMyFinancialSummary(
+    ownerId,
+    selected,
+    reference,
+  );
+  const comparison = result.comparison;
+  if (!comparison) {
+    return "Não consegui comparar os dois meses com os dados registrados.";
+  }
+
+  return [
+    `Comparação dos lançamentos no InvestLab: ${formatMonth(result.month ?? selected)} × ${formatMonth(comparison.baselineMonth ?? reference)}.`,
+    `• Entradas: ${money(result.summary.income)} × ${money(comparison.baseline.income)}; diferença: ${money(comparison.delta.income)}.`,
+    `• Saídas: ${money(result.summary.expenses)} × ${money(comparison.baseline.expenses)}; diferença: ${money(comparison.delta.expenses)}.`,
+    `• Resultado registrado: ${money(result.summary.periodResult)} × ${money(comparison.baseline.periodResult)}; diferença: ${money(comparison.delta.periodResult)}.`,
+    "A diferença é o mês consultado menos o mês de referência. O resultado não é saldo bancário, não inclui compras de cartão nem previsões, e pode estar incompleto.",
+  ].join("\n");
+}
+
+async function objectiveAnswer(
+  ownerId: string,
+  review: "missing" | "oldest" | "progress",
+  requestId: string,
+) {
+  const { objectives } = await mcpPortfolioToolsService.getMyObjectives(
+    ownerId,
+    requestId,
+    review === "missing"
+      ? { tracking: "missing" }
+      : review === "oldest"
+        ? { tracking: "observed", sortBy: "oldest_observation" }
+        : { sortBy: "progress_desc" },
+  );
+  const filtered =
+    review === "progress"
+      ? objectives.filter((objective) => objective.progressPercent != null)
+      : objectives;
+  if (filtered.length === 0) {
+    return review === "missing"
+      ? "Não encontrei objetivos sem saldo observado."
+      : review === "oldest"
+        ? "Ainda não encontrei datas de saldo observado para comparar seus objetivos."
+        : "Ainda não tenho metas e saldos suficientes para comparar o progresso dos seus objetivos.";
+  }
+  const limit = 8;
+  const heading =
+    review === "missing"
+      ? "Objetivos sem saldo observado:"
+      : review === "oldest"
+        ? "Objetivos com os saldos observados mais antigos:"
+        : "Objetivos com maior progresso registrado:";
+  const lines = filtered.slice(0, limit).map((objective) => {
+    if (review === "missing") return `• ${objective.name}`;
+    if (review === "oldest" && objective.balanceTracking?.observedOn) {
+      return `• ${objective.name}: saldo observado em ${displayDate(objective.balanceTracking.observedOn)}`;
     }
-    if (value.intent !== "asset-value" && !value.assetClassId) {
-      context.addIssue({
-        code: "custom",
-        path: ["assetClassId"],
-        message: "Informe a classe.",
-      });
-    }
+    return `• ${objective.name}: ${numberFormat.format(objective.progressPercent!)}% da meta`;
   });
+  if (filtered.length > limit) {
+    lines.push(`E mais ${filtered.length - limit} objetivo(s).`);
+  }
+  return [heading, ...lines].join("\n");
+}
 
 export class PortfolioChatQueryController {
   async post(request: Request, requestId: string) {
@@ -47,13 +239,48 @@ export class PortfolioChatQueryController {
     const parsed = requestSchema.safeParse(body);
     if (!parsed.success)
       throw new ApplicationError("Revise a pergunta enviada.", 400);
+
+    const input = parsed.data;
+    if (
+      input.intent === "reserve-yield" ||
+      input.intent === "finance-compare" ||
+      input.intent === "objective-review"
+    ) {
+      const ownerId = authenticatedOwner();
+      let message: string;
+      let clarification: "cdi_percentage" | undefined;
+      if (input.intent === "reserve-yield") {
+        const reserve = await emergencyReserveYieldService.getYield(
+          {
+            cdiPercentage: input.cdiPercentage,
+            month: input.month,
+          },
+          requestId,
+        );
+        message = reserveAnswer(reserve);
+        if (reserve.status === "missing_cdi_percentage") {
+          clarification = "cdi_percentage";
+        }
+      } else if (input.intent === "finance-compare") {
+        message = await financeAnswer(ownerId, input.month, input.compareMonth);
+      } else {
+        message = await objectiveAnswer(ownerId, input.review, requestId);
+      }
+      logger.info("portfolio_chat_query_completed", {
+        requestId,
+        intent: input.intent,
+        resultCount: 0,
+      });
+      return Response.json({ message, clarification });
+    }
+
     const result = await portfolioChatQueryService.query(
-      parsed.data as PortfolioChatQuery,
+      input as PortfolioChatQuery,
       requestId,
     );
     logger.info("portfolio_chat_query_completed", {
       requestId,
-      intent: parsed.data.intent,
+      intent: input.intent,
       resultCount: "items" in result ? (result.items?.length ?? 0) : 0,
     });
     return Response.json(result);

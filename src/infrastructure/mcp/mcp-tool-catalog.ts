@@ -57,9 +57,18 @@ export const mcpToolGroups: McpToolGroupDocumentation[] = [
         output: "Saldo usado, fonte, data, meta e cobertura disponível.",
       },
       {
+        name: "get_my_emergency_reserve_yield",
+        description: "Simula o rendimento bruto da reserva com CDI oficial.",
+        input:
+          "month (AAAA-MM) e cdiPercentage (ex.: 100 para 100% do CDI), opcionais.",
+        output:
+          "Premissas, fonte, datas, rendimento diário e cenários mensais; não representa rendimento creditado.",
+      },
+      {
         name: "get_my_objectives",
-        description: "Consulta os objetivos financeiros da conta.",
-        input: "Sem parâmetros.",
+        description: "Consulta, filtra e ordena objetivos da própria conta.",
+        input:
+          "name, tracking, observedBefore (AAAA-MM-DD) e sortBy opcionais.",
         output: "Resumo dos objetivos, sem posições detalhadas.",
       },
       {
@@ -109,9 +118,10 @@ export const mcpToolGroups: McpToolGroupDocumentation[] = [
       {
         name: "get_my_financial_summary",
         description: "Consulta entradas, saídas e resultado realizado do mês.",
-        input: "month opcional, no formato AAAA-MM; por padrão, mês atual.",
+        input:
+          "month opcional (AAAA-MM, padrão: mês atual); compareMonth opcional (AAAA-MM).",
         output:
-          "Totais realizados, resultado do período e distribuição por categoria; não representa saldo bancário.",
+          "Totais realizados, distribuição por categoria e, quando solicitado, variação em relação ao mês de referência. Não representa saldo bancário.",
       },
       {
         name: "list_my_financial_entries",

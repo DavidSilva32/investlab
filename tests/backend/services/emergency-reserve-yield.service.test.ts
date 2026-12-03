@@ -1,0 +1,177 @@
+import { describe, expect, it, vi } from "vitest";
+import type { BcbDailyCdiRate } from "@/backend/services/bcb-reference-rates.service";
+import {
+  EmergencyReserveYieldService,
+  isProjectedCdiBusinessDay,
+} from "@/backend/services/emergency-reserve-yield.service";
+import { runWithDataOwner } from "@/infrastructure/auth/data-owner-context";
+
+function build(today: string, observations: BcbDailyCdiRate[] | null) {
+  const getSummary = vi.fn(async () => ({
+    hasObservedBalance: true,
+    balanceCents: "1000000",
+    balanceDate: "2026-12-02",
+  }));
+  const getDailyRates = vi.fn(
+    async (from: string, through: string) =>
+      observations?.filter((row) => row.date >= from && row.date <= through) ??
+      null,
+  );
+  const service = new EmergencyReserveYieldService({
+    today: () => today,
+    getSummary,
+    getDailyRates,
+  });
+  return { service, getSummary, getDailyRates };
+}
+
+const official = (date: string, dailyRatePercent = "0.050000") => ({
+  date,
+  dailyRatePercent,
+});
+
+const forOwner = <T>(read: () => T) => runWithDataOwner("test-owner", read);
+
+describe("EmergencyReserveYieldService", () => {
+  it("requires the owner context before reading private reserve data", async () => {
+    const { service, getSummary } = build("2026-12-03", []);
+    await expect(service.getYield()).rejects.toThrow("data owner");
+    expect(getSummary).not.toHaveBeenCalled();
+  });
+
+  it("never assumes a contracted percentage or calls the rates source without one", async () => {
+    const { service, getDailyRates } = build("2026-12-03", []);
+    await expect(forOwner(() => service.getYield())).resolves.toMatchObject({
+      balanceCents: "1000000",
+      status: "missing_cdi_percentage",
+      cdiPercentage: null,
+      dailyGrossCents: null,
+      monthProjectionGrossCents: null,
+      monthRealizedGrossCents: null,
+    });
+    expect(getDailyRates).not.toHaveBeenCalled();
+  });
+
+  it("compounds daily percentages and separately labels history and projection", async () => {
+    const { service } = build("2026-12-03", [
+      official("2026-12-01", "0.045"),
+      official("2026-12-02"),
+    ]);
+    const result = await forOwner(() =>
+      service.getYield({ cdiPercentage: 110 }),
+    );
+    expect(result).toMatchObject({
+      status: "available",
+      dailyGrossCents: "550",
+      todayGrossCents: null,
+      monthObservedRateScenarioGrossCents: "1045",
+      monthRealizedGrossCents: null,
+      officialMonthCount: 2,
+      officialMonthThrough: "2026-12-02",
+      cdiSource: { latestDate: "2026-12-02" },
+    });
+    expect(result.projectedMonthCount).toBe(20);
+    expect(result.monthProjectionGrossCents).toBe("12114");
+  });
+
+  it("reports zero on a weekend and does not treat it as a missing rate", async () => {
+    const { service } = build("2026-02-01", [official("2026-01-30")]);
+    await expect(
+      forOwner(() => service.getYield({ cdiPercentage: 100 })),
+    ).resolves.toMatchObject({
+      todayGrossCents: "0",
+      dailyGrossCents: "500",
+      missingOfficialDates: [],
+      officialMonthCount: 0,
+      projectedMonthCount: 18,
+    });
+  });
+
+  it("keeps an explicitly published weekday result separate from forecast", async () => {
+    const { service } = build("2026-12-02", [
+      official("2026-12-01"),
+      official("2026-12-02", "0.04"),
+    ]);
+    await expect(
+      forOwner(() => service.getYield({ cdiPercentage: 100 })),
+    ).resolves.toMatchObject({
+      todayGrossCents: "400",
+      dailyGrossCents: "400",
+      monthObservedRateScenarioGrossCents: "900",
+    });
+  });
+
+  it("never projects through gaps in already elapsed business days", async () => {
+    const { service } = build("2026-12-03", [official("2026-12-01")]);
+    await expect(
+      forOwner(() => service.getYield({ cdiPercentage: 100 })),
+    ).resolves.toMatchObject({
+      status: "partial",
+      dailyGrossCents: "500",
+      missingOfficialDates: ["2026-12-02"],
+      monthObservedRateScenarioGrossCents: null,
+      monthProjectionGrossCents: null,
+    });
+  });
+
+  it("reports unavailable official rates rather than zero return", async () => {
+    const { service } = build("2026-12-03", null);
+    await expect(
+      forOwner(() => service.getYield({ cdiPercentage: 100 })),
+    ).resolves.toMatchObject({
+      status: "missing_cdi_rates",
+      dailyGrossCents: null,
+      monthProjectionGrossCents: null,
+    });
+  });
+
+  it("excludes weekdays on fixed and movable banking holidays in projections", () => {
+    expect(isProjectedCdiBusinessDay("2026-02-16")).toBe(false);
+    expect(isProjectedCdiBusinessDay("2026-02-17")).toBe(false);
+    expect(isProjectedCdiBusinessDay("2026-04-03")).toBe(false);
+    expect(isProjectedCdiBusinessDay("2026-06-04")).toBe(false);
+    expect(isProjectedCdiBusinessDay("2026-07-09")).toBe(true);
+    expect(isProjectedCdiBusinessDay("2026-11-20")).toBe(false);
+    expect(isProjectedCdiBusinessDay("2026-12-24")).toBe(true);
+    expect(isProjectedCdiBusinessDay("2026-12-25")).toBe(false);
+    expect(isProjectedCdiBusinessDay("2026-12-26")).toBe(false);
+    expect(isProjectedCdiBusinessDay("2026-12-31")).toBe(true);
+  });
+});
+
+describe("historical reserve yield scenarios", () => {
+  it("uses the selected month's historical rates without pretending today's balance was available then", async () => {
+    const officialDates = [
+      2, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 26, 27, 28, 29,
+      30,
+    ].map((day) => official(`2026-01-${String(day).padStart(2, "0")}`));
+    const { service, getDailyRates } = build("2026-12-03", officialDates);
+    await expect(
+      forOwner(() =>
+        service.getYield({ month: "2026-01", cdiPercentage: 100 }),
+      ),
+    ).resolves.toMatchObject({
+      status: "available",
+      balanceDate: "2026-12-02",
+      cdiSource: { latestDate: null },
+      dailyGrossCents: null,
+      month: "2026-01",
+      officialMonthCount: 21,
+      officialMonthThrough: "2026-01-30",
+      monthObservedRateScenarioGrossCents: "10553",
+      monthRealizedGrossCents: null,
+      monthProjectionGrossCents: null,
+    });
+    expect(getDailyRates).toHaveBeenCalledWith("2026-01-01", "2026-01-31");
+  });
+
+  it("rejects malformed months instead of falling back to the current month", async () => {
+    const { service, getSummary } = build("2026-12-03", []);
+    await expect(
+      forOwner(() =>
+        service.getYield({ month: "2026-13", cdiPercentage: 100 }),
+      ),
+    ).rejects.toThrow("mês válido");
+    expect(getSummary).not.toHaveBeenCalled();
+  });
+});

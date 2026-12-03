@@ -8,6 +8,9 @@ export type PortfolioChatIntent =
   | "asset-value"
   | "asset-class-value"
   | "asset-list"
+  | "reserve-yield"
+  | "finance-compare"
+  | "objective-review"
   | "planning";
 
 export type PortfolioChatObjectiveName = {
@@ -22,6 +25,10 @@ export type PortfolioChatMatch = {
   objectiveId: string | null;
   objectiveAmbiguous: boolean;
   assetQuery?: string;
+  cdiPercentage?: number;
+  month?: string;
+  compareMonth?: string;
+  review?: "missing" | "oldest" | "progress";
   assetClassId?:
     "fixed_income" | "brazilian_equities" | "international_etfs" | "fiis";
 };
@@ -235,6 +242,11 @@ const reserveAliases = [
   "reserva emergencial",
   "fundo de emergencia",
   "fundo emergencia",
+  "dinheiro pra emergencia",
+  "dinheiro para emergencia",
+  "caixinha de emergencia",
+  "pe de meia pra emergencia",
+  "pe de meia para emergencia",
 ];
 
 const valueKeywords = [
@@ -389,6 +401,23 @@ const intentClues: Record<PortfolioChatIntent, string[]> = {
   "asset-value": ["ativo", "ticker", "codigo", "empresa", "papel"],
   "asset-class-value": ["classe", "fiis", "acoes", "renda fixa", "etfs"],
   "asset-list": ["quais", "empresas", "acoes", "fiis", "listar"],
+  "reserve-yield": [
+    "rendimento",
+    "rentabilidade",
+    "juros",
+    "cdi",
+    "rende",
+    "pinga",
+  ],
+  "finance-compare": [
+    "gastos",
+    "despesas",
+    "receitas",
+    "entradas",
+    "saidas",
+    "desembolso",
+  ],
+  "objective-review": ["objetivos", "metas", "desatualizadas", "progresso"],
   planning: [
     "simular",
     "simulacao",
@@ -428,7 +457,11 @@ export function rankPortfolioChatIntentSuggestions(
   message: string,
   limit = 3,
 ): PortfolioChatIntent[] {
-  const words = new Set(normalizePortfolioChatText(message).split(" "));
+  const text = normalizePortfolioChatText(message);
+  const words = new Set(text.split(" ").filter(Boolean));
+  const candidates = recognizeDomainReads(message, text);
+  if (candidates.length > 1)
+    return candidates.map(({ intent }) => intent).slice(0, limit);
   if (words.size === 0 || limit <= 0) return [];
   const asksAboutUntrackedAccountBalance =
     unsupportedBankAccountReferences.some((reference) =>
@@ -566,6 +599,10 @@ export function recognizePortfolioChatMessage(
 ): PortfolioChatMatch | null {
   const normalizedMessage = normalizePortfolioChatText(message);
   if (!normalizedMessage) return null;
+
+  const domainReads = recognizeDomainReads(message, normalizedMessage);
+  if (domainReads.length > 0)
+    return domainReads.length === 1 ? domainReads[0] : null;
 
   const explicitlyPortfolioWide = explicitPortfolioPhrases.some((phrase) =>
     containsPhrase(normalizedMessage, phrase),
@@ -784,6 +821,174 @@ export function recognizePortfolioChatMessage(
     objectiveId: objective.id,
     objectiveAmbiguous: objective.ambiguous,
   };
+}
+
+export function parsePortfolioChatCdiPercentage(
+  message: string,
+): number | undefined {
+  const match =
+    /(?:^|\s)(\d{1,4}(?:[.,]\d{1,4})?)\s*%\s*(?:(?:do\s+)?CDI\b|$)/i.exec(
+      message.trim(),
+    );
+  if (!match) return undefined;
+  const value = Number(match[1].replace(",", "."));
+  return value > 0 && value <= 1000 ? value : undefined;
+}
+
+/** Only resolve concise replies to the immediately presented list, never a new query. */
+export function resolvePortfolioChatSuggestionReply(
+  message: string,
+  suggestions: PortfolioChatIntent[],
+): PortfolioChatIntent | undefined {
+  const text = normalizePortfolioChatText(message);
+  const ordinals = [
+    /^(?:1|(?:a )?(?:primeira|primeiro)(?: opcao)?|opcao 1)$/,
+    /^(?:2|(?:a )?(?:segunda|segundo)(?: opcao)?|opcao 2)$/,
+    /^(?:3|(?:a )?(?:terceira|terceiro)(?: opcao)?|opcao 3)$/,
+  ];
+  const index = ordinals.findIndex((pattern) => pattern.test(text));
+  if (index !== -1) return suggestions[index];
+  if (
+    suggestions.length === 1 &&
+    /^(?:sim|isso|isso mesmo|e isso|exato|pode ser)$/.test(text)
+  ) {
+    return suggestions[0];
+  }
+  return undefined;
+}
+
+const brazilianMonths = [
+  "janeiro",
+  "fevereiro",
+  "marco",
+  "abril",
+  "maio",
+  "junho",
+  "julho",
+  "agosto",
+  "setembro",
+  "outubro",
+  "novembro",
+  "dezembro",
+];
+
+function explicitChatMonths(message: string, now = new Date()): string[] {
+  const current = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(now);
+  const year = Number(current.find((part) => part.type === "year")?.value);
+  const month = Number(current.find((part) => part.type === "month")?.value);
+  const relative = (offset: number) => {
+    const date = new Date(Date.UTC(year, month - 1 + offset, 1));
+    return date.toISOString().slice(0, 7);
+  };
+  const normalized = message
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\bmes retrasado\b/g, relative(-2))
+    .replace(/\b(?:mes passado|mes anterior|mes que passou)\b/g, relative(-1))
+    .replace(
+      /\b(?:este mes|esse mes|neste mes|nesse mes|deste mes|desse mes|mes atual|mes de agora)\b/g,
+      relative(0),
+    )
+    .replace(/\b(?:mes que vem|proximo mes)\b/g, relative(1));
+  const pattern = new RegExp(
+    `\\b(?:(20\\d{2})[-/](0[1-9]|1[0-2])|(${brazilianMonths.join("|")})(?:(?:\\s+de)?\\s+(20\\d{2}))?)\\b`,
+    "g",
+  );
+  return [
+    ...[...normalized.matchAll(pattern)].map((match) => {
+      if (match[1]) return `${match[1]}-${match[2]}`;
+      const index = brazilianMonths.indexOf(match[3]) + 1;
+      return `${match[4] ?? (index > month ? year - 1 : year)}-${String(index).padStart(2, "0")}`;
+    }),
+  ];
+}
+
+export function resolvePortfolioChatDomainFromSuggestion(
+  message: string,
+  intent: PortfolioChatIntent,
+) {
+  return recognizeDomainReads(
+    message,
+    normalizePortfolioChatText(message),
+  ).find((match) => match.intent === intent);
+}
+
+function recognizeDomainReads(
+  message: string,
+  text: string,
+): PortfolioChatMatch[] {
+  const results: PortfolioChatMatch[] = [];
+  const months = explicitChatMonths(message);
+  const read = { objectiveId: null, objectiveAmbiguous: false };
+  const aboutReserve = reserveAliases.some((alias) =>
+    containsPhrase(text, alias),
+  );
+  const yieldSignal =
+    /\b(rend[ea-z]*|rentabilidade|juros|cdi|lucr[oa-z]*|ping[aoe]\w*|cresce|crescimento)\b/.test(
+      text,
+    );
+  const aboutFinance =
+    /\b(gastei|gasto|gastos|despesa[s]?|receita[s]?|recebi|entrada[s]?|saida[s]?|financas|orcamento|desembolso|sobrou|sobra|sobrado)\b/.test(
+      text,
+    );
+  const relativeCompare =
+    /\b(compar[aeo]\w*|versus|vs|contra|comparacao|diferenca|aument[oa-z]*|diminui\w*|caiu|subiu|mud[oa-z]*|mais|menos)\b/.test(
+      text,
+    );
+  const comparePeriod =
+    /\b(mes|mensal|meses|passado|anterior)\b/.test(text) || months.length > 0;
+  if (
+    aboutReserve &&
+    yieldSignal &&
+    !/\b(?:quanto do cdi|qual percentual do cdi)\b/.test(text)
+  ) {
+    results.push({
+      ...read,
+      intent: "reserve-yield",
+      cdiPercentage: parsePortfolioChatCdiPercentage(message),
+      month: months[0],
+    });
+  }
+  if (aboutFinance && relativeCompare && comparePeriod) {
+    const [first, second] = months;
+    const chronological =
+      /\bde (?:\d{4} \d{2}|[a-z]+)(?: de \d{4})? (?:pra|para|a|ate)\b/.test(
+        text,
+      );
+    results.push({
+      ...read,
+      intent: "finance-compare",
+      ...(first ? { month: second && chronological ? second : first } : {}),
+      ...(second ? { compareMonth: chronological ? first : second } : {}),
+    });
+  }
+  if (/\b(metas|objetivos)\b/.test(text)) {
+    const missing =
+      /\b(sem (?:saldo|valor|registro|atualizacao)|nao (?:tem|temos|informei|atualizei)|faltam? (?:um )?(?:saldo|valor)|cadastrei mas nao)\b/.test(
+        text,
+      );
+    const oldest =
+      /\b(desatualiz\w*|antig[oa]s?|atrasad[oa]s?|faz tempo|ha tempo|nao atualiz\w*)\b/.test(
+        text,
+      );
+    const progress =
+      /\b(mais (?:perto|adiantad[oa]s?|avancad[oa]s?)|cabeca da fila|quase la|maior progresso|proxim[ao]s? de (?:atingir|completar)|ranking)\b/.test(
+        text,
+      );
+    if (missing || oldest || progress) {
+      results.push({
+        ...read,
+        intent: "objective-review",
+        review: missing ? "missing" : oldest ? "oldest" : "progress",
+      });
+    }
+  }
+  return results;
 }
 
 function extractAssetQuery(message: string): string | null {

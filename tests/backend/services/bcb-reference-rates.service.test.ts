@@ -205,3 +205,57 @@ describe("BcbReferenceRatesService.getReferenceRates", () => {
     });
   });
 });
+
+describe("BcbReferenceRatesService.getDailyCdiRates", () => {
+  afterEach(() => {
+    fetchMock.mockReset();
+  });
+
+  it("uses official daily SGS 12, orders observations, and keeps precision", async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => [
+        { data: "02/12/2026", valor: "0,053210" },
+        { data: "01/12/2026", valor: "0.053150" },
+        { data: "03/12/2026", valor: "0.055000" },
+      ],
+    });
+    await expect(
+      new BcbReferenceRatesService().getDailyCdiRates(
+        "2026-12-01",
+        "2026-12-02",
+      ),
+    ).resolves.toEqual([
+      { date: "2026-12-01", dailyRatePercent: "0.053150" },
+      { date: "2026-12-02", dailyRatePercent: "0.053210" },
+    ]);
+    const request = new URL(fetchMock.mock.calls[0]![0]);
+    expect(request.origin + request.pathname).toBe(
+      "https://api.bcb.gov.br/dados/serie/bcdata.sgs.12/dados",
+    );
+    expect(request.searchParams.get("dataInicial")).toBe("01/12/2026");
+    expect(request.searchParams.get("dataFinal")).toBe("02/12/2026");
+  });
+
+  it("rejects malformed or contradictory observations instead of filling a gap", async () => {
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [{ data: "30/02/2026", valor: "0.053" }],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [
+          { data: "01/12/2026", valor: "0.053" },
+          { data: "01/12/2026", valor: "0.052" },
+        ],
+      });
+    const service = new BcbReferenceRatesService();
+    await expect(
+      service.getDailyCdiRates("2026-12-01", "2026-12-02"),
+    ).resolves.toBeNull();
+    await expect(
+      service.getDailyCdiRates("2026-12-01", "2026-12-02"),
+    ).resolves.toBeNull();
+  });
+});

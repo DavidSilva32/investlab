@@ -176,6 +176,71 @@ afterEach(() => {
 });
 
 describe("PortfolioChatAssistant", () => {
+  it("clarifies the CDI percentage without losing the selected month", async () => {
+    const user = userEvent.setup();
+    const calls: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        if (!String(input).includes("/api/portfolio/chat/query"))
+          return jsonResponse({ objectives: [] });
+        const body = JSON.parse(String(init?.body));
+        calls.push(body);
+        return body.cdiPercentage
+          ? jsonResponse({ message: "Rendimento bruto estimado." })
+          : jsonResponse({
+              message: "A quanto do CDI ela rende?",
+              clarification: "cdi_percentage",
+            });
+      }),
+    );
+    renderAssistant();
+    await user.click(
+      screen.getByRole("button", { name: "Abrir assistente da carteira" }),
+    );
+    await askQuestion(
+      user,
+      "Quanto pingou no meu fundo de emergência em outubro de 2026?",
+    );
+    await screen.findByText("A quanto do CDI ela rende?");
+    await askQuestion(user, "A 105,5% do CDI");
+    await screen.findByText("Rendimento bruto estimado.");
+    expect(calls).toEqual([
+      { intent: "reserve-yield", month: "2026-10" },
+      { intent: "reserve-yield", month: "2026-10", cdiPercentage: 105.5 },
+    ]);
+  });
+
+  it("does not execute either query until the ambiguous reply identifies an option", async () => {
+    const user = userEvent.setup();
+    const calls: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        if (!String(input).includes("/api/portfolio/chat/query"))
+          return jsonResponse({ objectives: [] });
+        calls.push(JSON.parse(String(init?.body)));
+        return jsonResponse({ message: "Comparação de gastos." });
+      }),
+    );
+    renderAssistant();
+    await user.click(
+      screen.getByRole("button", { name: "Abrir assistente da carteira" }),
+    );
+    await askQuestion(
+      user,
+      "Quanto pinga na reserva e eu gastei mais em novembro de 2026 contra outubro de 2026?",
+    );
+    await screen.findByRole("group", { name: "Perguntas rápidas" });
+    await askQuestion(user, "isso");
+    expect(calls).toEqual([]);
+    await askQuestion(user, "a segunda");
+    await screen.findByText("Comparação de gastos.");
+    expect(calls).toEqual([
+      { intent: "finance-compare", month: "2026-11", compareMonth: "2026-10" },
+    ]);
+  });
+
   it("offers compact current portfolio and class queries as opening actions", async () => {
     const user = userEvent.setup();
     vi.stubGlobal(

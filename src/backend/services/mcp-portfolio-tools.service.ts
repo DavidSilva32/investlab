@@ -1,6 +1,8 @@
+import Decimal from "decimal.js";
 import { createHash, randomUUID } from "node:crypto";
 import { manualPortfolioPositionService } from "@/backend/services/manual-portfolio-position.service";
 import { portfolioService } from "@/backend/services/portfolio.service";
+import { emergencyReserveYieldService } from "@/backend/services/emergency-reserve-yield.service";
 import { emergencyReserveService } from "@/backend/services/emergency-reserve.service";
 import { portfolioObjectivesService } from "@/backend/services/portfolio-objectives.service";
 import { objectiveBalanceService } from "@/backend/services/objective-balance.service";
@@ -34,12 +36,54 @@ function compareNullableDate(left: string | null, right: string | null) {
 }
 
 export class McpPortfolioToolsService {
-  async getMyFinancialSummary(userId: string, month?: string) {
+  async getMyFinancialSummary(
+    userId: string,
+    month?: string,
+    compareMonth?: string,
+  ) {
     return runWithDataOwner(userId, async () => {
       const overview = await financialService.getMonthlyOverview(
         month ?? currentFinancialMonth(),
       );
+      const baseline = compareMonth
+        ? compareMonth === overview.month
+          ? overview
+          : await financialService.getMonthlyOverview(compareMonth)
+        : null;
+      const delta = (current: string | null, previous: string | null) =>
+        current === null || previous === null
+          ? null
+          : new Decimal(current).minus(previous).toFixed(2);
       return {
+        ...(baseline
+          ? {
+              comparison: {
+                baselineMonth: baseline.month,
+                baselineCompleteness: baseline.summary.completeness,
+                baseline: {
+                  income: baseline.summary.realizedIncome,
+                  expenses: baseline.summary.realizedExpenses,
+                  periodResult: baseline.summary.recordedBalance,
+                },
+                delta: {
+                  income: delta(
+                    overview.summary.realizedIncome,
+                    baseline.summary.realizedIncome,
+                  ),
+                  expenses: delta(
+                    overview.summary.realizedExpenses,
+                    baseline.summary.realizedExpenses,
+                  ),
+                  periodResult: delta(
+                    overview.summary.recordedBalance,
+                    baseline.summary.recordedBalance,
+                  ),
+                },
+                interpretation:
+                  "Variação = mês consultado menos mês de referência. Valor ausente não é zero. Mês em andamento pode ser parcial.",
+              },
+            }
+          : {}),
         month: overview.month,
         summary: {
           income: overview.summary.realizedIncome,
@@ -543,13 +587,68 @@ export class McpPortfolioToolsService {
     });
   }
 
-  async getMyObjectives(userId: string, requestId?: string) {
+  async getMyEmergencyReserveYield(
+    userId: string,
+    input: { month?: string; cdiPercentage?: number },
+    requestId?: string,
+  ) {
+    return runWithDataOwner(userId, () =>
+      emergencyReserveYieldService.getYield(input, requestId),
+    );
+  }
+
+  async getMyObjectives(
+    userId: string,
+    requestId?: string,
+    query?: {
+      name?: string;
+      tracking?: "observed" | "missing";
+      observedBefore?: string;
+      sortBy?: "progress_desc" | "remaining_asc" | "oldest_observation";
+    },
+  ) {
     return runWithDataOwner(userId, async () => {
       const overview = await portfolioObjectivesService.getOverview(
         requestId ?? randomUUID(),
       );
+      const name = query?.name?.trim().toLocaleLowerCase("pt-BR");
+      const objectives = overview.objectives.filter((objective) => {
+        const observedOn = objective.balanceTracking?.observedOn;
+        return (
+          (!name || objective.name.toLocaleLowerCase("pt-BR").includes(name)) &&
+          (!query?.tracking ||
+            (query.tracking === "observed"
+              ? Boolean(observedOn)
+              : !observedOn)) &&
+          (!query?.observedBefore ||
+            (observedOn && observedOn < query.observedBefore))
+        );
+      });
+      const nullLast = (
+        left: number | null,
+        right: number | null,
+        desc = false,
+      ) => {
+        if (left === null) return right === null ? 0 : 1;
+        if (right === null) return -1;
+        return desc ? right - left : left - right;
+      };
+      if (query?.sortBy) {
+        objectives.sort((left, right) => {
+          const comparison =
+            query.sortBy === "progress_desc"
+              ? nullLast(left.progressPercent, right.progressPercent, true)
+              : query.sortBy === "remaining_asc"
+                ? nullLast(left.remainingAmount, right.remainingAmount)
+                : compareNullableDate(
+                    left.balanceTracking?.observedOn ?? null,
+                    right.balanceTracking?.observedOn ?? null,
+                  );
+          return comparison || left.id.localeCompare(right.id);
+        });
+      }
       return {
-        objectives: overview.objectives.map((objective) => ({
+        objectives: objectives.map((objective) => ({
           id: objective.id,
           updatedAt: objective.updatedAt,
           kind: objective.kind,
