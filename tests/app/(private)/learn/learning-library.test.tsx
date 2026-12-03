@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { assetClassLearningContent } from "@/lib/asset-class-learning";
 import { AssetClassLearningCard } from "@/app/(private)/learn/_components/asset-class-learning-card";
@@ -139,5 +139,52 @@ describe("AssetClassLearningCard", () => {
       expect(card?.querySelectorAll("img")).toHaveLength(1);
       expect(card?.querySelector("video")).toBeNull();
     }
+  });
+});
+
+describe("Trilhas de aprendizado", () => {
+  it("apresenta três etapas ordenadas, exemplos fictícios e atalhos já existentes", () => {
+    render(<LearningLibrary selectedClass="fiis" />);
+
+    const trails = screen.getByRole("region", {
+      name: "Trilhas de aprendizado",
+    });
+    const steps = within(trails).getAllByRole("listitem");
+    expect(
+      steps.map(
+        (step) => within(step).getByRole("heading", { level: 3 }).textContent,
+      ),
+    ).toEqual([
+      "Entenda seu dinheiro",
+      "Monte sua reserva",
+      "Conheça as classes de ativos",
+    ]);
+    expect(within(trails).getAllByText(/Exemplo fictício:/)).toHaveLength(3);
+    expect(
+      within(steps[0]).getByText(/custo total de cada dívida/),
+    ).toBeTruthy();
+
+    expect(
+      within(steps[0])
+        .getByRole("link", { name: "Abrir Finanças" })
+        .getAttribute("href"),
+    ).toBe("/financas");
+    expect(
+      within(steps[1])
+        .getByRole("link", { name: "Abrir minha reserva" })
+        .getAttribute("href"),
+    ).toBe("/carteira?panel=objectives&objective=reserve");
+    expect(
+      within(steps[2])
+        .getByRole("link", { name: "Estudar renda fixa" })
+        .getAttribute("href"),
+    ).toBe("/aprender?class=fixed_income#class-content");
+    const all = within(steps[2]).getByRole("link", {
+      name: "Ver todos os cursos",
+    });
+    expect(all.getAttribute("href")).toBe("#cursos");
+    expect(document.getElementById("cursos")?.textContent).toContain(
+      "Escolha um curso",
+    );
   });
 });
