@@ -127,6 +127,7 @@ export function FinancialEntryDialog({
   open,
   onOpenChange,
   categories,
+  categoryStatus,
   entry,
   onSaved,
   recurrences = [],
@@ -136,6 +137,7 @@ export function FinancialEntryDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   categories: Category[];
+  categoryStatus?: { state: "loading" } | { state: "error"; retry: () => void };
   entry: Entry | null;
   onSaved: (entry: SavedFinancialEntry) => boolean | void;
   recurrences?: Recurrence[];
@@ -218,6 +220,8 @@ export function FinancialEntryDialog({
   const available = categories.filter(
     (category) => category.kind === kind && category.active,
   );
+  const noCategories = available.length === 0 && !categoryId;
+  const categoryUnavailable = Boolean(categoryStatus) || noCategories;
   const duplicateRecurrence = recurrences.find(
     (recurrence) =>
       recurrence.active &&
@@ -302,7 +306,7 @@ export function FinancialEntryDialog({
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || categoryUnavailable) return;
 
     const form = event.currentTarget;
     const inputHasInvalidDate = (fieldId: "actual-date" | "expected-date") =>
@@ -595,17 +599,41 @@ export function FinancialEntryDialog({
             )}
           </div>
           <div className="space-y-2">
-            <Label>Categoria</Label>
-            <FinancialCategoryPicker
-              id="entry-category"
-              label="Categoria"
-              errorMessage={attemptedSave ? categoryError : null}
-              categories={available}
-              value={categoryId}
-              onValueChange={setCategoryId}
-              disabled={Boolean(entry?.recurrenceId)}
-              required
-            />
+            <Label htmlFor="entry-category">Categoria</Label>
+            {categoryStatus?.state === "loading" ? (
+              <p role="status" className="text-sm text-muted-foreground">
+                Carregando categorias…
+              </p>
+            ) : categoryStatus?.state === "error" ? (
+              <div className="space-y-2">
+                <p role="alert" className="text-sm text-destructive">
+                  Não foi possível carregar as categorias.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11"
+                  onClick={categoryStatus.retry}
+                >
+                  Tentar novamente
+                </Button>
+              </div>
+            ) : noCategories ? (
+              <p role="status" className="text-sm text-muted-foreground">
+                Não há categorias disponíveis para este tipo de lançamento.
+              </p>
+            ) : (
+              <FinancialCategoryPicker
+                id="entry-category"
+                label="Categoria"
+                errorMessage={attemptedSave ? categoryError : null}
+                categories={available}
+                value={categoryId}
+                onValueChange={setCategoryId}
+                disabled={Boolean(entry?.recurrenceId)}
+                required
+              />
+            )}
           </div>
           {!recurringEntry && !createRecurrence && (
             <Collapsible open={planningOpen} onOpenChange={setPlanningOpen}>
@@ -812,7 +840,11 @@ export function FinancialEntryDialog({
                 Cancelar
               </Button>
               <Button
-                disabled={busy || (createRecurrence && recurrencesLoading)}
+                disabled={
+                  busy ||
+                  categoryUnavailable ||
+                  (createRecurrence && recurrencesLoading)
+                }
               >
                 {busy ? "Salvando…" : "Salvar lançamento"}
               </Button>

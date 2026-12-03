@@ -507,6 +507,13 @@ export function FinancialOverview() {
         open={entryDialogOpen}
         onOpenChange={handleEntryOpenChange}
         categories={overview.data?.categories ?? []}
+        categoryStatus={
+          overview.data
+            ? undefined
+            : overview.isError && !overview.isFetching
+              ? { state: "error", retry: () => void overview.refetch() }
+              : { state: "loading" }
+        }
         entry={editingEntry}
         recurrences={recurrences.data?.recurrences ?? []}
         recurrencesLoading={entryDialogOpen && recurrences.isPending}

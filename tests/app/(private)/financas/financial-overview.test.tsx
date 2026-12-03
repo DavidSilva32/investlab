@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -154,6 +155,105 @@ describe("FinancialOverview", () => {
     expect(
       await screen.findByRole("dialog", { name: "Novo lançamento" }),
     ).toBeTruthy();
+  });
+
+  it("retries unavailable categories without resetting or submitting the open form", async () => {
+    const user = userEvent.setup();
+    const first = Promise.withResolvers<typeof overview>();
+    const retry = Promise.withResolvers<typeof overview>();
+    let reads = 0;
+    api.request.mockImplementation((url: string, options?: RequestInit) => {
+      if (url.startsWith("/api/finance-overview")) {
+        reads++;
+        if (reads === 1) return first.promise;
+        if (reads === 2) return retry.promise;
+        return Promise.resolve(overview);
+      }
+      if (url === "/api/financial-entries" && options?.method === "POST") {
+        return Promise.resolve({ id: "fixture", actualDate: "2026-12-02" });
+      }
+      if (url.startsWith("/api/portfolio/monthly-review")) {
+        return Promise.resolve(noPortfolioHistory);
+      }
+      return Promise.resolve({ recurrences: [], recurrenceOccurrences: [] });
+    });
+    renderFinance();
+    await user.click(screen.getByRole("button", { name: "Lançamento" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const submit = dialog.getByRole("button", { name: "Salvar lançamento" });
+    expect(dialog.getByText("Carregando categorias…")).toBeTruthy();
+    expect(submit.hasAttribute("disabled")).toBe(true);
+    expect(dialog.queryByRole("combobox", { name: "Categoria" })).toBeNull();
+    await user.type(dialog.getByLabelText("Descrição"), "Compra fictícia");
+    await user.type(dialog.getByLabelText("Valor (R$)"), "3990");
+    await user.type(dialog.getByLabelText("Quando?"), "02/12/2026");
+    fireEvent.submit(submit.closest("form")!);
+
+    first.reject(new Error("Sem conexão"));
+    expect(
+      await dialog.findByText("Não foi possível carregar as categorias."),
+    ).toBeTruthy();
+    expect(dialog.queryByText(/Não há categorias disponíveis/)).toBeNull();
+    const retryButton = dialog.getByRole("button", {
+      name: "Tentar novamente",
+    });
+    retryButton.focus();
+    await user.keyboard("{Enter}");
+    expect(await dialog.findByText("Carregando categorias…")).toBeTruthy();
+    expect(submit.hasAttribute("disabled")).toBe(true);
+    expect(dialog.getByDisplayValue("Compra fictícia")).toBeTruthy();
+    expect(dialog.getByDisplayValue(/39,90/)).toBeTruthy();
+    expect(dialog.getByDisplayValue("02/12/2026")).toBeTruthy();
+    expect(reads).toBe(2);
+    expect(
+      api.request.mock.calls.filter(([, arg]) => arg?.method === "POST"),
+    ).toHaveLength(0);
+
+    retry.resolve(overview);
+    await user.click(
+      await dialog.findByRole("combobox", { name: "Categoria" }),
+    );
+    await user.click(await screen.findByRole("option", { name: "Moradia" }));
+    await user.click(submit);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const writes = api.request.mock.calls.filter(
+      ([, arg]) => arg?.method === "POST",
+    );
+    expect(writes).toHaveLength(1);
+    expect(JSON.parse(String(writes[0][1]?.body))).toMatchObject({
+      categoryId,
+      description: "Compra fictícia",
+      actualAmount: 39.9,
+      actualDate: "2026-12-02",
+    });
+  });
+
+  it("identifies a loaded list with no categories for this entry type", async () => {
+    const user = userEvent.setup();
+    api.request.mockImplementation((url: string) =>
+      url.startsWith("/api/finance-overview")
+        ? Promise.resolve({ ...overview, categories: [] })
+        : Promise.resolve({ recurrences: [], recurrenceOccurrences: [] }),
+    );
+    renderFinance();
+    await user.click(screen.getByRole("button", { name: "Lançamento" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(
+      await dialog.findByText(
+        "Não há categorias disponíveis para este tipo de lançamento.",
+      ),
+    ).toBeTruthy();
+    expect(
+      dialog.queryByRole("button", { name: "Tentar novamente" }),
+    ).toBeNull();
+    expect(
+      dialog
+        .getByRole("button", { name: "Salvar lançamento" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+    expect(
+      api.request.mock.calls.filter(([, arg]) => arg?.method === "POST"),
+    ).toHaveLength(0);
   });
 
   it.each(["panel", "finances", "removed"])(
