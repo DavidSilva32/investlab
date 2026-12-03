@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Eye, EyeOff, UserRoundPlus } from "lucide-react";
 import { toast } from "sonner";
@@ -25,18 +26,23 @@ export function PublicSignupForm({ termsVersion }: { termsVersion: string }) {
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [confirmationVisible, setConfirmationVisible] = useState(false);
   const [created, setCreated] = useState(false);
+  const [confirmationInvalid, setConfirmationInvalid] = useState(false);
+  const [termsInvalid, setTermsInvalid] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     const password = String(form.get("password") ?? "");
     const confirmation = String(form.get("confirmation") ?? "");
-    if (password !== confirmation) {
-      toast.error("As senhas não coincidem.");
-      return;
-    }
-    if (!termsAccepted) {
-      toast.error("Aceite os Termos de Uso para criar a conta.");
+    const passwordsDiffer = password !== confirmation;
+    if (passwordsDiffer || !termsAccepted) {
+      // Render the descriptions before focusing so they can be read together.
+      flushSync(() => {
+        setConfirmationInvalid(passwordsDiffer);
+        setTermsInvalid(!termsAccepted);
+      });
+      formElement.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       return;
     }
 
@@ -116,7 +122,17 @@ export function PublicSignupForm({ termsVersion }: { termsVersion: string }) {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form className="space-y-4" onSubmit={(event) => void submit(event)}>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => void submit(event)}
+            onChange={(event) => {
+              if (!confirmationInvalid) return;
+              const form = new FormData(event.currentTarget);
+              if (form.get("password") === form.get("confirmation")) {
+                setConfirmationInvalid(false);
+              }
+            }}
+          >
             <div className="space-y-2">
               <Label htmlFor="name">Nome</Label>
               <Input
@@ -181,6 +197,12 @@ export function PublicSignupForm({ termsVersion }: { termsVersion: string }) {
               <div className="relative">
                 <Input
                   id="confirmation"
+                  aria-invalid={confirmationInvalid || undefined}
+                  aria-describedby={
+                    confirmationInvalid
+                      ? "signup-confirmation-error"
+                      : undefined
+                  }
                   name="confirmation"
                   type={confirmationVisible ? "text" : "password"}
                   required
@@ -209,35 +231,59 @@ export function PublicSignupForm({ termsVersion }: { termsVersion: string }) {
                   )}
                 </Button>
               </div>
+              {confirmationInvalid && (
+                <p
+                  id="signup-confirmation-error"
+                  className="text-sm font-medium text-destructive"
+                >
+                  As senhas não coincidem.
+                </p>
+              )}
             </div>
             <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/30 p-3">
               <Checkbox
                 id="acceptTerms"
-                checked={termsAccepted}
-                onCheckedChange={(checked) =>
-                  setTermsAccepted(checked === true)
+                aria-required="true"
+                aria-invalid={termsInvalid || undefined}
+                aria-describedby={
+                  termsInvalid ? "signup-terms-error" : undefined
                 }
+                checked={termsAccepted}
+                onCheckedChange={(checked) => {
+                  setTermsAccepted(checked === true);
+                  if (checked === true) setTermsInvalid(false);
+                }}
               />
-              <Label
-                htmlFor="acceptTerms"
-                className="cursor-pointer text-sm leading-5 text-muted-foreground"
-              >
-                Li e aceito os{" "}
-                <Link
-                  href="/termos-de-uso"
-                  className="font-medium text-primary underline underline-offset-4"
+              <div className="min-w-0 space-y-2">
+                <Label
+                  htmlFor="acceptTerms"
+                  className="cursor-pointer text-sm leading-5 text-muted-foreground"
                 >
-                  Termos de Uso
-                </Link>
-                . Consulte também a{" "}
-                <Link
-                  href="/privacidade"
-                  className="font-medium text-primary underline underline-offset-4"
-                >
-                  Política de Privacidade
-                </Link>
-                .
-              </Label>
+                  Li e aceito os{" "}
+                  <Link
+                    href="/termos-de-uso"
+                    className="font-medium text-primary underline underline-offset-4"
+                  >
+                    Termos de Uso
+                  </Link>
+                  . Consulte também a{" "}
+                  <Link
+                    href="/privacidade"
+                    className="font-medium text-primary underline underline-offset-4"
+                  >
+                    Política de Privacidade
+                  </Link>
+                  .
+                </Label>
+                {termsInvalid && (
+                  <p
+                    id="signup-terms-error"
+                    className="text-sm font-medium text-destructive"
+                  >
+                    Aceite os Termos de Uso para criar a conta.
+                  </p>
+                )}
+              </div>
             </div>
             <Button className="w-full" disabled={pending} type="submit">
               {pending ? "Criando conta..." : "Criar conta beta gratuita"}

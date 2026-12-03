@@ -76,43 +76,88 @@ describe("PublicSignupForm", () => {
     ).toBe("/entrar");
   });
 
-  it("validates matching passwords and an explicit Terms acceptance before posting", async () => {
+  it("describes both errors and focuses the first invalid control on keyboard submission", async () => {
     const user = userEvent.setup();
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
     render(<PublicSignupForm termsVersion="terms-current" />);
-    await user.type(screen.getByLabelText("Nome"), "Ana");
-    await user.type(screen.getByLabelText("E-mail"), "ana@example.com");
-    await user.type(
-      screen.getByLabelText("Senha", { selector: "input" }),
-      "Senha-segura-2026",
-    );
-    await user.type(
-      screen.getByLabelText("Confirme a senha", { selector: "input" }),
-      "Senha-diferente-2026",
-    );
-    await user.click(screen.getByRole("checkbox"));
-    await user.click(
-      screen.getByRole("button", { name: "Criar conta beta gratuita" }),
-    );
-    expect(toast.error).toHaveBeenCalledWith("As senhas não coincidem.");
-    expect(fetch).not.toHaveBeenCalled();
+    await completeForm(user);
+    const confirmation = screen.getByLabelText("Confirme a senha", {
+      selector: "input",
+    });
+    const checkbox = screen.getByRole("checkbox");
+    const submit = screen.getByRole("button", {
+      name: "Criar conta beta gratuita",
+    });
+    expect(checkbox.getAttribute("aria-checked")).toBe("false");
+    expect(checkbox.getAttribute("aria-required")).toBe("true");
+    await user.type(confirmation, "-errada");
+    await user.keyboard("{Enter}");
 
-    await user.clear(
-      screen.getByLabelText("Confirme a senha", { selector: "input" }),
-    );
-    await user.type(
-      screen.getByLabelText("Confirme a senha", { selector: "input" }),
-      "Senha-segura-2026",
-    );
-    await user.click(screen.getByRole("checkbox"));
-    await user.click(
-      screen.getByRole("button", { name: "Criar conta beta gratuita" }),
-    );
-    expect(toast.error).toHaveBeenCalledWith(
+    const passwordError = screen.getByText("As senhas não coincidem.");
+    const termsError = screen.getByText(
       "Aceite os Termos de Uso para criar a conta.",
     );
+    expect(document.activeElement).toBe(confirmation);
+    expect(confirmation.getAttribute("aria-invalid")).toBe("true");
+    expect(confirmation.getAttribute("aria-describedby")).toBe(
+      passwordError.id,
+    );
+    expect(checkbox.getAttribute("aria-invalid")).toBe("true");
+    expect(checkbox.getAttribute("aria-describedby")).toBe(termsError.id);
+
+    await user.keyboard("{Backspace}");
+    expect(passwordError.isConnected).toBe(true);
+    await user.clear(confirmation);
+    await user.type(confirmation, "Senha-segura-2026");
+    expect(passwordError.isConnected).toBe(false);
+    expect(confirmation.hasAttribute("aria-invalid")).toBe(false);
+    expect(confirmation.hasAttribute("aria-describedby")).toBe(false);
+    expect(termsError.isConnected).toBe(true);
+
+    await user.click(submit);
+    expect(document.activeElement).toBe(checkbox);
+    expect(termsError.isConnected).toBe(true);
     expect(fetch).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(screen.getByDisplayValue("Ana Investidora")).toBeTruthy();
+    expect(screen.getByDisplayValue("ana@example.com")).toBeTruthy();
+  });
+
+  it("clears the terms error independently and keeps a mismatch visible until corrected", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn());
+    render(<PublicSignupForm termsVersion="terms-current" />);
+    await completeForm(user);
+    const password = screen.getByLabelText("Senha", { selector: "input" });
+    const checkbox = screen.getByRole("checkbox");
+    const submit = screen.getByRole("button", {
+      name: "Criar conta beta gratuita",
+    });
+    await user.type(password, "-diferente");
+    await user.click(submit);
+    await user.click(checkbox);
+    expect(checkbox.hasAttribute("aria-invalid")).toBe(false);
+    expect(checkbox.hasAttribute("aria-describedby")).toBe(false);
+    expect(screen.getByText("As senhas não coincidem.")).toBeTruthy();
+
+    await user.click(submit);
+    expect(
+      screen.queryByText(/Aceite os Termos de Uso para criar/i),
+    ).toBeNull();
+    await user.clear(password);
+    await user.type(password, "Senha-segura-2026");
+    expect(screen.queryByText("As senhas não coincidem.")).toBeNull();
+    await user.click(checkbox);
+    expect(checkbox.getAttribute("aria-checked")).toBe("false");
+    expect(
+      screen.queryByText(/Aceite os Termos de Uso para criar/i),
+    ).toBeNull();
+    await user.click(submit);
+    expect(
+      screen.getByText(/Aceite os Termos de Uso para criar/i),
+    ).toBeTruthy();
+    expect(document.activeElement).toBe(checkbox);
   });
 
   it("posts the validated form with the current Terms version and confirms success", async () => {
