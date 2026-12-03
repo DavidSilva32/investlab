@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   ArrowUpRight,
   ChartNoAxesCombined,
+  ChevronDown,
   Send,
   Target,
   Wallet,
@@ -48,6 +49,11 @@ import {
 } from "@/components/portfolio-chat-query-result";
 import { Button } from "@/components/ui/button";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import {
   Message,
@@ -243,7 +249,7 @@ const classPromptEntries = Object.entries(classPromptLabels) as [
   string,
 ][];
 const quickPromptButtonClass =
-  "h-7 rounded-full px-2.5 text-xs transition-[color,background-color,transform] duration-150 hover:-translate-y-0.5 hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-y-0 active:scale-[0.98] motion-reduce:transform-none motion-reduce:transition-none";
+  "h-auto min-h-11 max-w-full justify-start rounded-xl border-primary/20 px-3 py-2 text-left text-xs break-words whitespace-normal hover:bg-accent focus-visible:ring-2";
 
 function getPortfolioTotalMessage(data: ObjectivesResponse) {
   const summary = data.destinationSummary;
@@ -382,7 +388,7 @@ export function PortfolioChatAssistant() {
           sideOffset={-56}
           collisionPadding={12}
           aria-label="Assistente da carteira"
-          className="w-[min(25rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border-border bg-card p-0 shadow-2xl"
+          className="w-[calc(100vw-1.5rem)] overflow-hidden rounded-2xl border-border bg-card p-0 shadow-2xl sm:w-[25rem]"
         >
           <AssistantConversation
             onClose={() => {
@@ -914,8 +920,8 @@ function AssistantConversation({
     intent === "planning" ? objectives.filter(isPlanningObjective) : objectives;
 
   return (
-    <section className="flex h-[min(34rem,calc(100dvh-7rem))] min-h-0 flex-col">
-      <header className="flex items-center gap-3 border-b border-border px-4 py-3">
+    <section className="flex h-[calc(100dvh-2.25rem)] min-h-0 flex-col sm:h-[min(34rem,calc(100dvh-3rem))]">
+      <header className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3">
         <Image
           src="/images/investlab-assistant-mascot.png"
           alt="Mascote do assistente"
@@ -935,7 +941,7 @@ function AssistantConversation({
           size="icon"
           aria-label="Fechar assistente"
           onClick={onClose}
-          className="size-8 shrink-0"
+          className="size-11 shrink-0 sm:size-8"
         >
           <X aria-hidden="true" className="size-4" />
         </Button>
@@ -974,19 +980,16 @@ function AssistantConversation({
                     </AssistantMessage>
                   </MessageScrollerItem>
                   {messages.length === 0 && (
-                    <MessageScrollerItem
-                      messageId="quick-prompts"
-                      className="mt-auto"
-                    >
-                      <div className="mb-3 w-full space-y-2 sm:pl-9">
+                    <MessageScrollerItem messageId="quick-prompts">
+                      <Collapsible
+                        role="group"
+                        aria-label="Sugestões para começar"
+                        className="w-full space-y-2 sm:pl-9"
+                      >
                         <p className="text-xs font-medium text-muted-foreground">
                           Experimente uma pergunta
                         </p>
-                        <div
-                          role="group"
-                          aria-label="Sugestões para começar"
-                          className="flex flex-wrap gap-2"
-                        >
+                        <div className="flex flex-wrap gap-2">
                           {Object.values(openingPrompts).map(
                             ({ id, label, shortcut, Icon }) => (
                               <Button
@@ -994,7 +997,7 @@ function AssistantConversation({
                                 type="button"
                                 size="sm"
                                 variant="outline"
-                                className="h-auto min-h-11 max-w-full rounded-xl border-primary/20 px-2.5 py-1.5 text-left text-xs break-words whitespace-normal"
+                                className={quickPromptButtonClass}
                                 onClick={() => askQuickQuestion(label)}
                               >
                                 <Icon
@@ -1006,42 +1009,58 @@ function AssistantConversation({
                             ),
                           )}
                         </div>
-                      </div>
-                      <div
-                        className="ml-9 flex flex-wrap gap-1.5"
-                        role="group"
-                        aria-label="Consultas rápidas"
-                      >
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          className={quickPromptButtonClass}
-                          onClick={() =>
-                            askQuickQuestion(
-                              "Quanto tenho de patrimônio conhecido?",
-                            )
-                          }
-                        >
-                          Patrimônio
-                        </Button>
-                        {classPromptEntries.map(([id, label]) => (
+                        <CollapsibleTrigger asChild>
                           <Button
-                            key={id}
                             type="button"
+                            variant="ghost"
                             size="sm"
-                            variant="secondary"
-                            className={quickPromptButtonClass}
-                            onClick={() =>
-                              askQuickQuestion(`Quanto tenho em ${label}?`)
-                            }
+                            className="group min-h-11 gap-1 px-2 text-xs text-primary"
                           >
-                            {label === "Fundos imobiliários (FIIs)"
-                              ? "FIIs"
-                              : label}
+                            Mais consultas
+                            <ChevronDown
+                              aria-hidden="true"
+                              className="transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none"
+                            />
                           </Button>
-                        ))}
-                      </div>
+                        </CollapsibleTrigger>
+                        <CollapsibleContent>
+                          <div className="flex flex-wrap gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className={quickPromptButtonClass}
+                              onClick={() =>
+                                askQuickQuestion(
+                                  "Quanto tenho de patrimônio conhecido?",
+                                )
+                              }
+                            >
+                              <Wallet
+                                aria-hidden="true"
+                                className="shrink-0 text-primary"
+                              />
+                              Patrimônio
+                            </Button>
+                            {classPromptEntries.map(([id, label]) => (
+                              <Button
+                                key={id}
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className={quickPromptButtonClass}
+                                onClick={() =>
+                                  askQuickQuestion(`Quanto tenho em ${label}?`)
+                                }
+                              >
+                                {label === "Fundos imobiliários (FIIs)"
+                                  ? "FIIs"
+                                  : label}
+                              </Button>
+                            ))}
+                          </div>
+                        </CollapsibleContent>
+                      </Collapsible>
                     </MessageScrollerItem>
                   )}
                   {messages.map((message) => (
@@ -1273,7 +1292,7 @@ function AssistantConversation({
             </MessageScroller>
           </MessageScrollerProvider>
 
-          <div className="border-t border-border px-4 py-3">
+          <div className="shrink-0 border-t border-border px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <form
               onSubmit={submitMessage}
               className="flex min-w-0 items-center gap-2"

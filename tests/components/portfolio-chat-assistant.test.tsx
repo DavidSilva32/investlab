@@ -418,7 +418,7 @@ describe("PortfolioChatAssistant", () => {
     await screen.findByText("Você ainda não tem objetivos cadastrados.");
   });
 
-  it("offers compact current portfolio and class queries as opening actions", async () => {
+  it("keeps three opening suggestions and reveals portfolio shortcuts on demand", async () => {
     const user = userEvent.setup();
     vi.stubGlobal(
       "fetch",
@@ -428,36 +428,29 @@ describe("PortfolioChatAssistant", () => {
     await user.click(
       screen.getByRole("button", { name: "Abrir assistente da carteira" }),
     );
-
-    const quickPrompts = screen.getByRole("group", {
-      name: "Consultas rápidas",
+    const welcome = screen.getByRole("group", {
+      name: "Sugestões para começar",
     });
-    const quickPrompt = screen.getByRole("button", { name: "Patrimônio" });
-    expect(quickPrompts.closest('[data-slot="message-scroller"]')).toBeTruthy();
+    expect(welcome.closest('[role="log"]')).toBeTruthy();
+    expect(welcome.closest("form")).toBeNull();
+    expect(within(welcome).getAllByRole("button")).toHaveLength(4);
     expect(
-      quickPrompts.closest('[data-slot="message-scroller-viewport"]'),
-    ).toBeTruthy();
-    expect(
-      quickPrompts.closest('[data-slot="message-scroller-content"]'),
-    ).toBeTruthy();
-    expect(quickPrompts.closest('[role="log"]')).toBeTruthy();
-    expect(
-      quickPrompts.closest('[data-slot="message-scroller-item"]')?.className,
-    ).toContain("mt-auto");
-    expect(quickPrompts.closest("form")).toBeNull();
-    expect(quickPrompts.className).toContain("flex-wrap");
-    expect(quickPrompts.parentElement?.className).not.toContain("border-t");
-    expect(quickPrompt.className).toContain("hover:-translate-y-0.5");
-    expect(quickPrompt.className).toContain("focus-visible:ring-2");
-    expect(quickPrompt.className).toContain("active:scale-[0.98]");
-    expect(quickPrompt.className).toContain("motion-reduce:transition-none");
-    expect(screen.getByRole("button", { name: "FIIs" })).toBeTruthy();
-    expect(
-      screen.queryByRole("button", { name: "Ações na carteira" }),
+      within(welcome).queryByRole("button", { name: "Patrimônio" }),
     ).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "FIIs na carteira" }),
-    ).toBeNull();
+    const more = within(welcome).getByRole("button", {
+      name: "Mais consultas",
+    });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    await user.click(more);
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+    const quick = within(welcome).getByRole("button", { name: "Patrimônio" });
+    expect(quick.className).toBe(
+      within(welcome).getByRole("button", { name: "Rendimento da reserva" })
+        .className,
+    );
+    expect(within(welcome).getByRole("button", { name: "FIIs" })).toBeTruthy();
+    await user.click(more);
+    expect(within(welcome).queryByRole("button", { name: "FIIs" })).toBeNull();
   });
 
   it("keeps the message field flexible while composer controls retain their size", async () => {
@@ -497,6 +490,7 @@ describe("PortfolioChatAssistant", () => {
     await user.click(
       screen.getByRole("button", { name: "Abrir assistente da carteira" }),
     );
+    await user.click(screen.getByRole("button", { name: "Mais consultas" }));
     await user.click(screen.getByRole("button", { name: "Patrimônio" }));
 
     expect(await screen.findByText(/R\$ 123,45/)).toBeTruthy();
@@ -515,6 +509,7 @@ describe("PortfolioChatAssistant", () => {
     await user.click(
       screen.getByRole("button", { name: "Abrir assistente da carteira" }),
     );
+    await user.click(screen.getByRole("button", { name: "Mais consultas" }));
     await user.click(screen.getByRole("button", { name: "FIIs" }));
 
     expect(await screen.findByText(/Valor acompanhado em FIIs/)).toBeTruthy();
@@ -544,7 +539,8 @@ describe("PortfolioChatAssistant", () => {
     await user.click(
       screen.getByRole("button", { name: "Abrir assistente da carteira" }),
     );
-    await screen.findByRole("group", { name: "Consultas rápidas" });
+    await screen.findByRole("group", { name: "Sugestões para começar" });
+    await user.click(screen.getByRole("button", { name: "Mais consultas" }));
     await user.click(screen.getByRole("button", { name: "FIIs" }));
 
     expect(await screen.findByText("Valor de FIIs consultado.")).toBeTruthy();
@@ -570,6 +566,7 @@ describe("PortfolioChatAssistant", () => {
       screen.getByRole("button", { name: "Abrir assistente da carteira" }),
     );
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await user.click(screen.getByRole("button", { name: "Mais consultas" }));
     await user.click(screen.getByRole("button", { name: "Patrimônio" }));
 
     expect(await screen.findByText(/R\$ 234,56/)).toBeTruthy();
@@ -1852,7 +1849,7 @@ describe("PortfolioChatAssistant", () => {
       screen.queryByRole("button", { name: "Cadastrar posição manual" }),
     ).toBeNull();
     expect(
-      screen.getByRole("group", { name: "Consultas rápidas" }),
+      screen.getByRole("group", { name: "Sugestões para começar" }),
     ).toBeTruthy();
     expect(
       screen.getByRole("textbox", {
