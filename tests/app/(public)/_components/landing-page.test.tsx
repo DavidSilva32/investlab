@@ -39,12 +39,12 @@ describe("LandingPage", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: /Entenda o que você tem\. Cuide do que importa\./,
+        name: /Organize seu dinheiro\. Invista com mais clareza\./,
       }),
     ).toBeTruthy();
     expect(
       screen
-        .getAllByRole("link", { name: /Explorar a demonstração/ })
+        .getAllByRole("link", { name: /Testar sem cadastro/ })
         .some((link) => link.getAttribute("href") === "/demonstracao"),
     ).toBe(true);
     expect(
@@ -54,12 +54,7 @@ describe("LandingPage", () => {
     ).toHaveLength(2);
     expect(
       screen
-        .getByRole("link", { name: "Entre na sua conta" })
-        .getAttribute("href"),
-    ).toBe("/entrar");
-    expect(
-      screen
-        .getByRole("link", { name: "Criar conta beta" })
+        .getByRole("link", { name: "Criar conta beta gratuita" })
         .getAttribute("href"),
     ).toBe("/cadastro");
     expect(

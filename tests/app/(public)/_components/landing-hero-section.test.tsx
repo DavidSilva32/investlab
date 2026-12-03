@@ -19,41 +19,32 @@ import { LandingHeroSection } from "@/app/(public)/_components/landing-hero-sect
 afterEach(cleanup);
 
 describe("LandingHeroSection", () => {
-  it("shows the main value proposition and clear demonstration and sign-in actions", () => {
+  it("shows the main value proposition and one primary demonstration action", () => {
     render(<LandingHeroSection />);
 
     expect(
       screen.getByRole("heading", {
-        name: "Entenda o que você tem. Cuide do que importa.",
+        name: "Organize seu dinheiro. Invista com mais clareza.",
       }),
     ).toBeTruthy();
     expect(
       screen
-        .getByRole("link", { name: "Explorar a demonstração" })
+        .getByRole("link", { name: "Testar sem cadastro" })
         .getAttribute("href"),
     ).toBe("/demonstracao");
-    expect(
-      screen
-        .getByRole("link", { name: "Entre na sua conta" })
-        .getAttribute("href"),
-    ).toBe("/entrar");
-    expect(
-      screen
-        .getByRole("link", { name: "Criar conta beta" })
-        .getAttribute("href"),
-    ).toBe("/cadastro");
+    expect(screen.getAllByRole("link")).toHaveLength(1);
   });
 
-  it("clearly marks the sample portfolio as fictional", () => {
+  it("clearly marks the sample finances as fictional", () => {
     render(<LandingHeroSection />);
 
     expect(
       screen.getByRole("region", {
-        name: "Prévia fictícia da carteira no InvestLab",
+        name: "Prévia fictícia da vida financeira no InvestLab",
       }),
     ).toBeTruthy();
-    expect(screen.getByText("R$ 46.000,00")).toBeTruthy();
+    expect(screen.getByText("R$ 800")).toBeTruthy();
     expect(screen.getByText("Cenário fictício")).toBeTruthy();
-    expect(screen.getByText(/Valores e percentuais fictícios/)).toBeTruthy();
+    expect(screen.getByText("75% da meta")).toBeTruthy();
   });
 });

@@ -18,23 +18,18 @@ vi.mock("next/link", () => ({
 afterEach(cleanup);
 
 describe("public presentation route", () => {
-  it("reuses the public landing content and keeps its demo and sign-in paths", () => {
+  it("reuses the public landing content and keeps the direct demo link", () => {
     render(<PresentationPage />);
 
     expect(
       screen.getByRole("heading", {
-        name: "Entenda o que você tem. Cuide do que importa.",
+        name: "Organize seu dinheiro. Invista com mais clareza.",
       }),
     ).toBeTruthy();
     expect(
       screen
-        .getAllByRole("link", { name: /Explorar a demonstração/ })
+        .getAllByRole("link", { name: /Testar sem cadastro/ })
         .map((link) => link.getAttribute("href")),
     ).toEqual(["/demonstracao"]);
-    expect(
-      screen
-        .getByRole("link", { name: /Entre na sua conta/ })
-        .getAttribute("href"),
-    ).toBe("/entrar");
   });
 });
