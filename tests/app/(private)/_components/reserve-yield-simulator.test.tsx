@@ -23,7 +23,7 @@ describe("ReserveYieldSimulator", () => {
     expect(screen.queryByRole("button", { name: "Simular" })).toBeNull();
   });
 
-  it("does not assume a rate, rejects invalid rates and applies an example only when chosen", () => {
+  it("prefills the default and rejects invalid edits without silently substituting", () => {
     const request = vi.fn();
     vi.stubGlobal("fetch", request);
     render(<ReserveYieldSimulator hasBalance />);
@@ -32,16 +32,31 @@ describe("ReserveYieldSimulator", () => {
       "Percentual do CDI",
     ) as HTMLInputElement;
     const submit = screen.getByRole("button", { name: "Simular" });
-    expect(field.value).toBe("");
+    expect(field.value).toBe("100");
     for (const rate of ["", "1e2", "0", "1001"]) {
       fireEvent.change(field, { target: { value: rate } });
       fireEvent.click(submit);
       expect(screen.getByRole("alert").textContent).toContain("maior que 0");
     }
-    fireEvent.click(screen.getByRole("button", { name: "Usar exemplo: 100%" }));
-    expect(field.value).toBe("100");
-    expect(screen.queryByRole("alert")).toBeNull();
     expect(request).not.toHaveBeenCalled();
+  });
+
+  it("uses the default only when the displayed rate has not been edited", async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValue(Response.json({ message: "Simulação padrão" }));
+    vi.stubGlobal("fetch", request);
+    render(<ReserveYieldSimulator hasBalance />);
+    fireEvent.click(screen.getByText("Simular rendimento da reserva"));
+    expect(request).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Simular" }));
+    expect(await screen.findByText("Simulação padrão")).toBeTruthy();
+    expect(request).toHaveBeenCalledWith(
+      "/api/portfolio/chat/query",
+      expect.objectContaining({
+        body: JSON.stringify({ intent: "reserve-yield" }),
+      }),
+    );
   });
 
   it("queries only on submit, preserves the decimal and clears stale results when editing", async () => {

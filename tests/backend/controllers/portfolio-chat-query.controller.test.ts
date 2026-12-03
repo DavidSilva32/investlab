@@ -221,7 +221,7 @@ describe("authenticated chat read queries", () => {
     expect(read.getMyObjectives).not.toHaveBeenCalled();
   });
 
-  it("asks for the user's contracted percentage instead of assuming 100% CDI", async () => {
+  it("passes the default 100% and preserves a fallback if the service rejects it", async () => {
     read.getYield.mockResolvedValue({ status: "missing_cdi_percentage" });
     const response = await askAsOwner({ intent: "reserve-yield" });
     expect(await response.json()).toMatchObject({
@@ -229,9 +229,32 @@ describe("authenticated chat read queries", () => {
       clarification: "cdi_percentage",
     });
     expect(read.getYield).toHaveBeenCalledWith(
-      { cdiPercentage: undefined, month: undefined },
+      { cdiPercentage: 100, month: undefined },
       "req-read",
     );
+  });
+
+  it("labels the default as a scenario, not the contracted rate", async () => {
+    read.getYield.mockResolvedValue({
+      status: "available",
+      month: "2026-12",
+      cdiPercentage: 100,
+      balanceCents: "1000000",
+      balanceDate: null,
+      cdiSource: { latestDate: null, latestDailyRatePercent: null },
+      dailyGrossCents: null,
+      monthObservedRateScenarioGrossCents: null,
+      monthProjectionGrossCents: "11058",
+      projectedMonthCount: 22,
+      projectionUsesOnlyLatestRate: true,
+      todayGrossCents: null,
+      todayRateStatus: "unavailable",
+    });
+    const response = await askAsOwner({ intent: "reserve-yield" });
+    expect(await response.json()).toMatchObject({
+      message: expect.stringContaining("100% do CDI (cenário padrão)"),
+      reserveYield: { cdiPercentage: 100, cdiPercentageDefaulted: true },
+    });
   });
 
   it.each([null, "0.054321"])(

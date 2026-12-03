@@ -43,6 +43,13 @@ export function ReserveYieldResult({
       <p className="text-xs text-muted-foreground">
         {months.format(dateAtMidnight(`${result.month}-01`))} · Valores brutos
         estimados.
+        {result.cdiPercentage !== null && (
+          <>
+            {" "}
+            {rates.format(result.cdiPercentage)}% do CDI
+            {result.cdiPercentageDefaulted ? " (padrão)" : ""}.
+          </>
+        )}
       </p>
       {result.projectionUsesOnlyLatestRate && (
         <p className="text-xs text-muted-foreground">
@@ -54,12 +61,6 @@ export function ReserveYieldResult({
           Como foi calculado
         </summary>
         <ul className="mt-1.5 list-inside list-disc space-y-1">
-          {result.cdiPercentage !== null && (
-            <li>
-              {rates.format(result.cdiPercentage)}% do CDI sobre o saldo
-              informado.
-            </li>
-          )}
           {result.balanceDate && (
             <li>
               Saldo de {formatCurrencyCents(result.balanceCents)} em{" "}
