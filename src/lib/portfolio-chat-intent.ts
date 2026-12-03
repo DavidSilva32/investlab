@@ -30,6 +30,7 @@ export type PortfolioChatMatch = {
   cdiPercentage?: number;
   month?: string;
   compareMonth?: string;
+  financeView?: "expenses" | "expense-drivers";
   review?: "missing" | "oldest" | "progress";
   dimension?: "asset" | "class" | "subclass" | "geography";
   limit?: number;
@@ -625,6 +626,9 @@ export function recognizePortfolioChatMessage(
   if (domainReads.length > 0)
     return domainReads.length === 1 ? domainReads[0] : null;
 
+  if (/\b(?:gastei|quanto (?:eu )?gasto|despesas)\b/.test(normalizedMessage))
+    return null;
+
   const explicitlyPortfolioWide = explicitPortfolioPhrases.some((phrase) =>
     containsPhrase(normalizedMessage, phrase),
   );
@@ -929,6 +933,62 @@ function explicitChatMonths(message: string, now = new Date()): string[] {
   ];
 }
 
+export type PortfolioChatFinanceContext = {
+  month: string;
+  compareMonth?: string;
+};
+
+const comparisonDriverQuestion =
+  /^(?:(?:e )?(?:(?:o )?que (?:mais )?pesou|o que (?:mais )?(?:mudou|contribuiu|explica|fez a diferenca)|(?:quais|que) categorias (?:mais )?(?:pesaram|mudaram|subiram|diminuiram)|(?:qual|quais) (?:foi|foram) (?:o maior|os maiores) (?:gasto|gastos|impactos))(?: (?:mais|nessa diferenca|na diferenca|entre os (?:dois )?meses|nessa variacao|nessa comparacao|nos gastos|nas despesas|pra essa diferenca|para essa diferenca))*|por que (?:eu )?gastei (?:mais|menos))$/;
+
+export function resolvePortfolioChatFinanceFollowup(
+  message: string,
+  context: PortfolioChatFinanceContext | null,
+  now = new Date(),
+): PortfolioChatMatch | null {
+  if (!context) return null;
+  const text = normalizePortfolioChatText(message);
+  const base = {
+    intent: "finance-compare" as const,
+    objectiveId: null,
+    objectiveAmbiguous: false,
+  };
+  if (comparisonDriverQuestion.test(text)) {
+    return {
+      ...base,
+      ...context,
+      financeView: "expense-drivers",
+    };
+  }
+  if (
+    /^(?:e )?(?:(?:no|do) )?(?:mes )?(?:passado|anterior|retrasado)$/.test(text)
+  ) {
+    const anchor = new Date(context.month + "-01T00:00:00Z");
+    anchor.setUTCMonth(
+      anchor.getUTCMonth() - (text.endsWith("retrasado") ? 2 : 1),
+    );
+    return {
+      ...base,
+      month: anchor.toISOString().slice(0, 7),
+      compareMonth: context.month,
+      financeView: "expenses",
+    };
+  }
+  const months = explicitChatMonths(message, now);
+  const standalonePeriod = new RegExp(
+    `^(?:e )?(?:(?:em|no|de) )?(?:${brazilianMonths.join("|")})(?: (?:de )?20\\d{2})?$|^(?:e )?(?:em )?20\\d{2} (?:0[1-9]|1[0-2])$|^(?:e )?(?:nesse mes|neste mes|este mes|esse mes|(?:no )?mes atual|(?:no )?mes que passou)$`,
+  );
+  if (months.length === 1 && standalonePeriod.test(text)) {
+    return {
+      ...base,
+      month: months[0],
+      ...(months[0] === context.month ? {} : { compareMonth: context.month }),
+      financeView: "expenses",
+    };
+  }
+  return null;
+}
+
 export function resolvePortfolioChatDomainFromSuggestion(
   message: string,
   intent: PortfolioChatIntent,
@@ -987,6 +1047,18 @@ function recognizeDomainReads(
       intent: "finance-compare",
       ...(first ? { month: second && chronological ? second : first } : {}),
       ...(second ? { compareMonth: chronological ? first : second } : {}),
+    });
+  }
+  const monthlyExpenseQuestion = new RegExp(
+    `^(?:(?:me (?:diz|fala|mostra)|quero saber) )?(?:quanto (?:que )?(?:eu )?(?:gastei|gasto)|(?:qual (?:foi|e) )?o (?:meu )?total (?:de|dos|das) (?:gastos|despesas|saidas)|(?:meus|minhas) (?:gastos|despesas|saidas))(?: (?:[dn]o )?mes (?:atual|passado|anterior|retrasado|de agora|que passou)| [dn]?[eo]s[st]e mes| (?:em |de )?(?:${brazilianMonths.join("|")}|20\\d{2} (?:0[1-9]|1[0-2]))(?: (?:de )?20\\d{2})?)?$`,
+  );
+  if (monthlyExpenseQuestion.test(text)) {
+    const month = months[0];
+    results.push({
+      ...read,
+      intent: "finance-compare",
+      ...(month ? { month } : {}),
+      financeView: "expenses",
     });
   }
   if (/\b(metas|objetivos)\b/.test(text)) {

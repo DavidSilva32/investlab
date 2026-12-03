@@ -205,11 +205,66 @@ describe("PortfolioChatAssistant", () => {
     await screen.findByText("A quanto do CDI ela rende?");
     await askQuestion(user, "0% do CDI");
     await screen.findByText(/Informe um percentual do CDI maior que zero/);
-    await askQuestion(user, "A 105,5% do CDI");
+    await askQuestion(user, "E se render a 105,5% do CDI?");
     await screen.findByText("Rendimento bruto estimado.");
     expect(calls).toEqual([
       { intent: "reserve-yield", month: "2026-10" },
       { intent: "reserve-yield", month: "2026-10", cdiPercentage: 105.5 },
+    ]);
+  });
+
+  it("keeps the context of monthly spending through comparison and breakdown, but not across topics", async () => {
+    const user = userEvent.setup();
+    const calls: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        if (!String(input).includes("/api/portfolio/chat/query"))
+          return jsonResponse({ objectives: [] });
+        const body = JSON.parse(String(init?.body));
+        calls.push(body);
+        return jsonResponse({
+          message: `Resposta ${calls.length}`,
+          ...(body.intent === "finance-compare"
+            ? {
+                financeContext: {
+                  month: body.month,
+                  compareMonth: body.compareMonth,
+                },
+              }
+            : {}),
+        });
+      }),
+    );
+    renderAssistant();
+    await user.click(
+      screen.getByRole("button", { name: "Abrir assistente da carteira" }),
+    );
+    await askQuestion(user, "Quanto gastei em dezembro de 2026?");
+    await screen.findByText("Resposta 1");
+    await askQuestion(user, "E no passado?");
+    await screen.findByText("Resposta 2");
+    await askQuestion(user, "O que mais pesou nessa diferença?");
+    await screen.findByText("Resposta 3");
+    await askQuestion(user, "Quanto rende a reserva de emergência?");
+    await screen.findByText("Resposta 4");
+    await askQuestion(user, "E no anterior?");
+    await screen.findByRole("group", { name: "Perguntas rápidas" });
+    expect(calls).toEqual([
+      { intent: "finance-compare", month: "2026-12", financeView: "expenses" },
+      {
+        intent: "finance-compare",
+        month: "2026-11",
+        compareMonth: "2026-12",
+        financeView: "expenses",
+      },
+      {
+        intent: "finance-compare",
+        month: "2026-11",
+        compareMonth: "2026-12",
+        financeView: "expense-drivers",
+      },
+      { intent: "reserve-yield" },
     ]);
   });
 

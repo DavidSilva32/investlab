@@ -464,6 +464,134 @@ describe("native chat distinguishes missing figures from zero", () => {
     }
   });
 
+  it("reports only total monthly expenses when requested, then compares the exact provided months", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2027-01-01T01:00:00Z"));
+    const request = { intent: "finance-compare", financeView: "expenses" };
+    read.getMyFinancialSummary
+      .mockResolvedValueOnce({ summary: { expenses: "100.00" } })
+      .mockResolvedValueOnce({
+        summary: { expenses: null },
+        comparison: {
+          baseline: { expenses: "100.00" },
+          delta: { expenses: null },
+        },
+      });
+    try {
+      expect(await ask(request)).toMatchObject({
+        message: expect.stringContaining("dezembro de 2026 somam"),
+        financeContext: { month: "2026-12" },
+      });
+      const result = await ask({
+        ...request,
+        month: "2026-11",
+        compareMonth: "2026-12",
+      });
+      expect(result.financeContext).toEqual({
+        month: "2026-11",
+        compareMonth: "2026-12",
+      });
+      expect(result.message).toContain(
+        "Isso não significa que você não gastou",
+      );
+      expect(result.message).toContain(
+        "Diferença (mês consultado menos referência): sem dados",
+      );
+      expect(read.getMyFinancialSummary).toHaveBeenNthCalledWith(
+        1,
+        "signed-in-owner",
+        "2026-12",
+        undefined,
+      );
+      expect(read.getMyFinancialSummary).toHaveBeenNthCalledWith(
+        2,
+        "signed-in-owner",
+        "2026-11",
+        "2026-12",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ranks the three main category changes by absolute value, including category changes in both directions", async () => {
+    const row = (categoryId: string, categoryName: string, amount: string) => ({
+      categoryId,
+      categoryName,
+      amount,
+    });
+    const overview = (...expenses: ReturnType<typeof row>[]) => ({
+      summary: { expenses: "1000.00" },
+      categoryBreakdown: { expenses },
+    });
+    read.getMyFinancialSummary
+      .mockResolvedValueOnce(
+        overview(
+          row("a", "Mercado", "700.00"),
+          row("b", "Saúde", "200.00"),
+          row("d", "Lazer", "100.00"),
+          row("f", "Sem mudança", "30.00"),
+        ),
+      )
+      .mockResolvedValueOnce(
+        overview(
+          row("a", "Mercado antigo", "100.00"),
+          row("c", "Transporte", "200.00"),
+          row("e", "Outros", "10.00"),
+          row("f", "Sem mudança", "30.00"),
+        ),
+      );
+    const result = await ask({
+      intent: "finance-compare",
+      month: "2026-12",
+      compareMonth: "2026-11",
+      financeView: "expense-drivers",
+      userId: "spoof",
+    });
+    const lines = result.message.split("\n");
+    expect(lines[0]).toContain("dezembro de 2026 × novembro de 2026");
+    expect(lines[1]).toMatch(/Mercado: .*600,00 a mais/);
+    expect(lines[2]).toMatch(/Saúde: .*200,00 a mais/);
+    expect(lines[3]).toMatch(/Transporte: .*200,00 a menos/);
+    expect(lines[4]).toContain("sem compras de cartão");
+    expect(result.message).not.toMatch(
+      /Mercado antigo|Lazer|Outros|Sem mudança/,
+    );
+    expect(read.getMyFinancialSummary.mock.calls).toEqual([
+      ["signed-in-owner", "2026-12"],
+      ["signed-in-owner", "2026-11"],
+    ]);
+  });
+
+  it.each([
+    [null, "0.00", "faltam registros"],
+    ["0.00", null, "faltam registros"],
+    ["0.00", "0.00", "Não houve variação"],
+  ])(
+    "avoids invented category drivers when values are %s and %s",
+    async (a, b, expected) => {
+      read.getMyFinancialSummary
+        .mockResolvedValueOnce({
+          summary: { expenses: a },
+          categoryBreakdown: { expenses: [] },
+        })
+        .mockResolvedValueOnce({
+          summary: { expenses: b },
+          categoryBreakdown: { expenses: [] },
+        });
+      const result = await ask({
+        intent: "finance-compare",
+        month: "2026-01",
+        financeView: "expense-drivers",
+      });
+      expect(result.message).toContain(expected);
+      expect(result.financeContext).toEqual({
+        month: "2026-01",
+        compareMonth: "2025-12",
+      });
+    },
+  );
+
   it("does not invent a difference when the data source has no comparison", async () => {
     read.getMyFinancialSummary.mockResolvedValue({
       month: "2026-11",

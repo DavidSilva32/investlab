@@ -17,7 +17,9 @@ O objetivo é aumentar os tipos de pergunta que o assistente consegue responder 
 
 ## Interpretação no chat do aplicativo
 
-O chat da carteira também passa a oferecer os três caminhos de leitura (CDI, comparativo e revisão de objetivos). A interpretação no aplicativo usa regras em português com normalização de acentos, espaços e pontuação; ela não é um modelo de linguagem geral. Com duas intenções reconhecidas, oferece opções antes de consultar e preserva o período e outros dados já escritos. Uma confirmação vaga não escolhe entre várias opções. Se o cálculo da reserva precisar do percentual do CDI, uma resposta curta como “105,5% do CDI” retoma o mesmo mês.
+O chat da carteira também passa a oferecer os três caminhos de leitura (CDI, comparativo e revisão de objetivos). A interpretação no aplicativo usa regras em português com normalização de acentos, espaços e pontuação; ela não é um modelo de linguagem geral. Com duas intenções reconhecidas, oferece opções antes de consultar e preserva o período e outros dados já escritos. Uma confirmação vaga não escolhe entre várias opções. Se o cálculo da reserva precisar do percentual do CDI, “105,5% do CDI” ou “E se render a 105,5% do CDI?” mantém o mês e usa o percentual informado, sem salvá-lo como taxa contratada.
+
+No chat nativo, “Quanto gastei este mês?” consulta as saídas realizadas registradas. “E no passado?” compara com o mês que acabou de ser consultado; “O que mais pesou nessa diferença?” lista até três categorias pela magnitude da variação, com a direção indicada. A conversa mantém apenas os meses da última consulta relacionada. Mudar de assunto limpa o contexto. Compras de cartão e previsões ficam fora do cálculo, e meses sem dados não viram zero.
 
 Os testes cobrem variantes como “quanto rende”, “quanto pinga” e “que juros tá dando”; “gastei mais” e “as saídas aumentaram”; “metas desatualizadas” e “objetivos que estão mais perto de completar”. Ao acrescentar um novo grupo de perguntas, inclua formulações coloquiais, abreviações, referências relativas de tempo, ambiguidades, respostas curtas de confirmação e exemplos fora do escopo.
 
