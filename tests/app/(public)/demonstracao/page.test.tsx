@@ -70,7 +70,7 @@ describe("fictional portfolio demonstration page", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("introduces the interactive product preview and offers account access", () => {
+  it("introduces the preview and offers separate signup and login paths", () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
     render(<DemoPage />);
@@ -89,10 +89,14 @@ describe("fictional portfolio demonstration page", () => {
     ).toBeTruthy();
     expect(screen.getByText(/não é recomendação nem projeção/)).toBeTruthy();
     expect(fetch).not.toHaveBeenCalled();
-    expect(
-      screen
-        .getByRole("link", { name: /Acessar a plataforma/ })
-        .getAttribute("href"),
-    ).toBe("/entrar");
+    const signup = screen.getByRole("link", {
+      name: "Criar conta beta gratuita",
+    });
+    const login = screen.getByRole("link", { name: "Já tenho conta" });
+    expect(signup.getAttribute("href")).toBe("/cadastro");
+    expect(login.getAttribute("href")).toBe("/entrar");
+    expect(signup.compareDocumentPosition(login)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 });
