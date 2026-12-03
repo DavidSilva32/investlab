@@ -897,7 +897,10 @@ const brazilianMonths = [
   "dezembro",
 ];
 
-function explicitChatMonths(message: string, now = new Date()): string[] {
+export function explicitChatMonths(
+  message: string,
+  now = new Date(),
+): string[] {
   const current = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Sao_Paulo",
     year: "numeric",

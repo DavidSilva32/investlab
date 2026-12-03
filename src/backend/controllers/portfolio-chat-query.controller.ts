@@ -3,6 +3,8 @@ import { ApplicationError } from "@/backend/errors/application-error";
 import { portfolioChatConcentrationService } from "@/backend/services/portfolio-chat-concentration.service";
 import { portfolioChatReconciliationService } from "@/backend/services/portfolio-chat-reconciliation.service";
 import { emergencyReserveYieldService } from "@/backend/services/emergency-reserve-yield.service";
+import { financialService } from "@/backend/services/financial.service";
+import type { PortfolioChatLeftoverView } from "@/lib/portfolio-chat-leftover";
 import { mcpPortfolioToolsService } from "@/backend/services/mcp-portfolio-tools.service";
 import {
   portfolioChatQueryService,
@@ -57,6 +59,12 @@ const requestSchema = z.union([
     month: monthSchema.optional(),
     compareMonth: monthSchema.optional(),
     financeView: z.enum(["expenses", "expense-drivers"]).optional(),
+  }),
+  z.object({
+    intent: z.literal("finance-leftover"),
+    month: monthSchema.optional(),
+    accountScope: z.string().trim().min(1).max(100).optional(),
+    leftoverView: z.enum(["recorded", "bank-balance", "projected"]),
   }),
   z.object({
     intent: z.literal("objective-review"),
@@ -293,6 +301,58 @@ async function financeAnswer(
   );
 }
 
+async function leftoverAnswer(
+  ownerId: string,
+  view: PortfolioChatLeftoverView,
+  month?: string,
+  accountScope?: string,
+) {
+  const current = currentMonth();
+  const selected = month ?? current;
+  const period = formatMonth(selected);
+  const leftoverContext = { month: selected, accountScope, view };
+  const answer = (message: string) => ({ message, leftoverContext });
+  if (view === "bank-balance") {
+    return answer(
+      `Não consigo confirmar o saldo bancário${accountScope ? " da conta indicada" : ""} em ${period}. As entradas e saídas registradas no InvestLab não mostram quanto você tem disponível no banco. Confira o saldo no app da instituição.`,
+    );
+  }
+
+  if (accountScope) {
+    return answer(
+      `Não consigo separar ${view === "recorded" ? "o resultado registrado" : "a sobra projetada"} por conta em ${period}. Posso consultar o resultado geral de Finanças se você disser “no geral”.`,
+    );
+  }
+
+  if (view === "recorded") {
+    const result = await mcpPortfolioToolsService.getMyFinancialSummary(
+      ownerId,
+      selected,
+    );
+    const total = result.summary.periodResult;
+    return answer(
+      total === null
+        ? `Não há dados suficientes para calcular o resultado registrado em ${period}. Isso não equivale a zero.`
+        : `O resultado registrado em ${period} foi ${money(total)} (entradas realizadas menos saídas realizadas). Considera apenas os registros de Finanças, sem compras de cartão. Não é saldo bancário nem dinheiro disponível para investir.`,
+    );
+  }
+
+  if (selected < current) {
+    return answer(
+      `A projeção para planejar só está disponível a partir do mês atual. Para ${period}, posso consultar o resultado registrado.`,
+    );
+  }
+  const projection = await financialService.simulateMonthlyCapacity({
+    month: selected,
+  });
+  const total = projection.baseBalanceCents;
+  return answer(
+    total === null
+      ? `Ainda não há renda e despesas suficientes cadastradas para projetar a sobra de ${period}. Isso não equivale a zero.`
+      : `A sobra projetada de ${period} é ${formatCurrencyCents(BigInt(total))}, com base no planejamento registrado em Finanças. É uma estimativa, não saldo bancário nem valor garantido para investir.`,
+  );
+}
+
 async function objectiveAnswer(
   ownerId: string,
   review: "missing" | "oldest" | "progress",
@@ -366,6 +426,20 @@ export class PortfolioChatQueryController {
               { mode: input.mode, assetQuery: input.query, side: input.side },
               requestId,
             );
+      logger.info("portfolio_chat_query_completed", {
+        requestId,
+        intent: input.intent,
+        resultCount: 0,
+      });
+      return Response.json(result);
+    }
+    if (input.intent === "finance-leftover") {
+      const result = await leftoverAnswer(
+        authenticatedOwner(),
+        input.leftoverView,
+        input.month,
+        input.accountScope,
+      );
       logger.info("portfolio_chat_query_completed", {
         requestId,
         intent: input.intent,

@@ -4,6 +4,7 @@ const chat = vi.hoisted(() => ({ query: vi.fn() }));
 const read = vi.hoisted(() => ({
   getYield: vi.fn(),
   getMyFinancialSummary: vi.fn(),
+  simulateMonthlyCapacity: vi.fn(),
   getMyObjectives: vi.fn(),
   concentrationAnswer: vi.fn(),
   reconciliationAnswer: vi.fn(),
@@ -15,6 +16,9 @@ vi.mock("@/backend/services/portfolio-chat-query.service", () => ({
 vi.mock("@/infrastructure/logging/logger", () => ({ logger }));
 vi.mock("@/backend/services/emergency-reserve-yield.service", () => ({
   emergencyReserveYieldService: read,
+}));
+vi.mock("@/backend/services/financial.service", () => ({
+  financialService: { simulateMonthlyCapacity: read.simulateMonthlyCapacity },
 }));
 vi.mock("@/backend/services/mcp-portfolio-tools.service", () => ({
   mcpPortfolioToolsService: read,
@@ -39,6 +43,131 @@ const makeRequest = (body: string) =>
 
 describe("PortfolioChatQueryController", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  describe("finance-leftover", () => {
+    const controller = new PortfolioChatQueryController();
+    const post = (body: object) =>
+      controller.post(
+        makeRequest(JSON.stringify({ intent: "finance-leftover", ...body })),
+        "req-leftover",
+      );
+    const ask = (body: object) =>
+      runWithDataOwner("owner", async () => (await post(body)).json());
+
+    it("requires own-account authentication and a valid view and scope", async () => {
+      await expect(post({ leftoverView: "recorded" })).rejects.toMatchObject({
+        statusCode: 401,
+      });
+      await expect(post({ leftoverView: "everything" })).rejects.toMatchObject({
+        statusCode: 400,
+      });
+      await expect(
+        post({ leftoverView: "recorded", accountScope: "" }),
+      ).rejects.toMatchObject({ statusCode: 400 });
+      expect(read.getMyFinancialSummary).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        "bank-balance",
+        undefined,
+        "Não consigo confirmar o saldo bancário em dezembro",
+      ],
+      [
+        "bank-balance",
+        "nubank",
+        "saldo bancário da conta indicada em dezembro",
+      ],
+      [
+        "recorded",
+        "nubank",
+        "não consigo separar o resultado registrado por conta",
+      ],
+      [
+        "projected",
+        "nubank",
+        "não consigo separar a sobra projetada por conta",
+      ],
+    ])(
+      "never substitutes an aggregate for %s, scoped to %s",
+      async (leftoverView, accountScope, wording) => {
+        const result = await ask({
+          leftoverView,
+          accountScope,
+          month: "2026-12",
+        });
+        expect(result.leftoverContext).toEqual({
+          view: leftoverView,
+          accountScope,
+          month: "2026-12",
+        });
+        expect(result.message.toLocaleLowerCase("pt-BR")).toContain(
+          wording.toLocaleLowerCase("pt-BR"),
+        );
+        expect(read.getMyFinancialSummary).not.toHaveBeenCalled();
+        expect(read.simulateMonthlyCapacity).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      [null, "não equivale a zero"],
+      ["0.00", "0,00"],
+      ["-4.50", "4,50"],
+    ])(
+      "distinguishes an absent recorded result from numeric %s",
+      async (periodResult, text) => {
+        read.getMyFinancialSummary.mockResolvedValue({
+          summary: { periodResult },
+        });
+        const result = await ask({
+          leftoverView: "recorded",
+          month: "2026-11",
+          userId: "other",
+        });
+        expect(result.message.toLocaleLowerCase("pt-BR")).toContain(text);
+        expect(read.getMyFinancialSummary).toHaveBeenCalledWith(
+          "owner",
+          "2026-11",
+        );
+        expect(read.simulateMonthlyCapacity).not.toHaveBeenCalled();
+      },
+    );
+
+    it("uses the planning simulator, preserving missing values and keeping forecasts separate", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-12-15T12:00:00Z"));
+      try {
+        read.simulateMonthlyCapacity
+          .mockResolvedValueOnce({ baseBalanceCents: "2500" })
+          .mockResolvedValueOnce({ baseBalanceCents: null });
+        const current = await ask({ leftoverView: "projected" });
+        expect(current.message).toMatch(/25,00.*estimativa/);
+        expect(current.leftoverContext).toEqual({
+          month: "2026-12",
+          view: "projected",
+        });
+        const future = await ask({
+          leftoverView: "projected",
+          month: "2027-01",
+        });
+        expect(future.message).toContain("não equivale a zero");
+        const historical = await ask({
+          leftoverView: "projected",
+          month: "2026-11",
+        });
+        expect(historical.message).toContain(
+          "só está disponível a partir do mês atual",
+        );
+        expect(read.simulateMonthlyCapacity.mock.calls).toEqual([
+          [{ month: "2026-12" }],
+          [{ month: "2027-01" }],
+        ]);
+        expect(read.getMyFinancialSummary).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
 
   it("routes concentration and reconciliation only in the authorized read context", async () => {
     read.concentrationAnswer.mockResolvedValue({
