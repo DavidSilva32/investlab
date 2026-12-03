@@ -29,6 +29,8 @@ function normalizeSearch(value: string) {
 
 export function FinancialCategoryPicker({
   categories,
+  id,
+  errorMessage = null,
   value,
   onValueChange,
   label,
@@ -37,6 +39,8 @@ export function FinancialCategoryPicker({
   required = false,
 }: {
   categories: Category[];
+  id?: string;
+  errorMessage?: string | null;
   value: string;
   onValueChange: (value: string) => void;
   label: string;
@@ -48,66 +52,80 @@ export function FinancialCategoryPicker({
   const selected = categories.find((category) => category.id === value);
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          role="combobox"
-          aria-label={label}
-          aria-expanded={open}
-          aria-required={required}
-          disabled={disabled}
-          className="w-full justify-between font-normal"
-        >
-          <span
-            className={cn("truncate", !selected && "text-muted-foreground")}
+    <>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            id={id}
+            type="button"
+            aria-invalid={Boolean(errorMessage)}
+            aria-describedby={errorMessage ? `${id}-error` : undefined}
+            variant="outline"
+            role="combobox"
+            aria-label={label}
+            aria-expanded={open}
+            aria-required={required}
+            disabled={disabled}
+            className="w-full justify-between font-normal"
           >
-            {selected?.name ?? placeholder}
-          </span>
-          <ChevronsUpDown
-            aria-hidden="true"
-            className="ml-2 size-4 shrink-0 opacity-50"
-          />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        className="w-[var(--radix-popover-trigger-width)] p-0"
-      >
-        <Command
-          filter={(value, search) =>
-            normalizeSearch(value).includes(normalizeSearch(search)) ? 1 : 0
-          }
+            <span
+              className={cn("truncate", !selected && "text-muted-foreground")}
+            >
+              {selected?.name ?? placeholder}
+            </span>
+            <ChevronsUpDown
+              aria-hidden="true"
+              className="ml-2 size-4 shrink-0 opacity-50"
+            />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent
+          align="start"
+          className="w-[var(--radix-popover-trigger-width)] p-0"
         >
-          <CommandInput
-            placeholder="Buscar categoria..."
-            aria-label="Buscar categoria"
-          />
-          <CommandList>
-            <CommandEmpty>Nenhuma categoria encontrada.</CommandEmpty>
-            {categories.map((category) => (
-              <CommandItem
-                key={category.id}
-                value={category.name}
-                onSelect={() => {
-                  onValueChange(category.id);
-                  setOpen(false);
-                }}
-              >
-                <Check
-                  aria-hidden="true"
-                  className={cn(
-                    "size-4",
-                    value === category.id ? "opacity-100" : "opacity-0",
-                  )}
-                />
-                {category.name}
-              </CommandItem>
-            ))}
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+          <Command
+            filter={(value, search) =>
+              normalizeSearch(value).includes(normalizeSearch(search)) ? 1 : 0
+            }
+          >
+            <CommandInput
+              placeholder="Buscar categoria..."
+              aria-label="Buscar categoria"
+            />
+            <CommandList>
+              <CommandEmpty>Nenhuma categoria encontrada.</CommandEmpty>
+              {categories.map((category) => (
+                <CommandItem
+                  key={category.id}
+                  value={category.name}
+                  onSelect={() => {
+                    onValueChange(category.id);
+                    setOpen(false);
+                  }}
+                >
+                  <Check
+                    aria-hidden="true"
+                    className={cn(
+                      "size-4",
+                      value === category.id ? "opacity-100" : "opacity-0",
+                    )}
+                  />
+                  {category.name}
+                </CommandItem>
+              ))}
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+      {errorMessage && (
+        <p
+          id={`${id}-error`}
+          role="alert"
+          className="mt-1 text-xs text-destructive"
+        >
+          {errorMessage}
+        </p>
+      )}
+    </>
   );
 }
