@@ -114,3 +114,31 @@ test("a mobile visitor can finish the fictional tour without signing in", async 
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(360);
 });
+
+test("mobile visitors can open the demo without making a cookie choice", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto("/apresentacao");
+  const banner = page.getByRole("region", { name: "Preferências de cookies" });
+  await expect(banner).toBeVisible();
+  const reject = banner.getByRole("button", { name: "Rejeitar", exact: true });
+  const accept = banner.getByRole("button", {
+    name: "Aceitar cookies",
+    exact: true,
+  });
+  for (const button of [reject, accept]) {
+    await expect(button).toBeInViewport();
+    expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  }
+  expect((await reject.boundingBox())?.y).toBe((await accept.boundingBox())?.y);
+  await expect(
+    banner.getByRole("link", { name: "Leia a Política de Cookies" }),
+  ).toBeVisible();
+
+  await page.getByRole("link", { name: "Testar sem cadastro" }).click();
+  await expect(page).toHaveURL(/\/demonstracao$/);
+  await expect(banner).toBeVisible();
+  await reject.click();
+  await expect(banner).toBeHidden();
+});
