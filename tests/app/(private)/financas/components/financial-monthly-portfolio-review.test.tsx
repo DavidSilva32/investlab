@@ -96,10 +96,38 @@ afterEach(() => {
 
 describe("FinancialMonthlyPortfolioReview", () => {
   it("uses the selected month and explains the known value and observed difference", async () => {
+    const user = userEvent.setup();
     renderReview();
 
-    expect(await screen.findByText(/1\.250,50/)).toBeTruthy();
-    expect(screen.getByText(/Diferença observada desde/)).toBeTruthy();
+    const value = await screen.findByText(/1\.250,50/);
+    const difference = screen.getByRole("img", {
+      name: /Diferença patrimonial observada: R\$\s50,00/,
+    });
+    expect(value.closest("dl")).toBe(difference.closest("dl"));
+    expect(
+      value.closest("dl")?.querySelectorAll('time[datetime="2026-08-31"]'),
+    ).toHaveLength(2);
+    expect(
+      value.closest("dl")?.querySelector('time[datetime="2026-07-31"]')
+        ?.textContent,
+    ).toBe("31/07/2026");
+    expect(screen.getByText(/Não é rendimento/)).toBeTruthy();
+    expect(screen.queryByText(/Comparação parcial/)).toBeNull();
+
+    const summary = screen.getByText("Fontes, cobertura e cálculo");
+    const details = summary.closest("details");
+    expect(details?.open).toBe(false);
+    expect(screen.getByText(/B3, Valor informado/).closest("details")).toBe(
+      details,
+    );
+    await user.tab();
+    expect(document.activeElement).toBe(
+      screen.getByRole("link", { name: "Ver carteira" }),
+    );
+    await user.tab();
+    expect(document.activeElement).toBe(summary);
+    await user.click(summary);
+    expect(details?.open).toBe(true);
     expect(screen.getByText(/não separa aportes de rendimentos/)).toBeTruthy();
     expect(screen.getByText(/B3, Valor informado/)).toBeTruthy();
     expect(
@@ -123,6 +151,8 @@ describe("FinancialMonthlyPortfolioReview", () => {
         "Ainda não há retratos mensais da carteira para consultar.",
       ),
     ).toBeTruthy();
+    expect(screen.queryByText("Patrimônio conhecido")).toBeNull();
+    expect(screen.queryByText("Fontes, cobertura e cálculo")).toBeNull();
     cleanup();
 
     api.request.mockResolvedValueOnce(
@@ -148,7 +178,7 @@ describe("FinancialMonthlyPortfolioReview", () => {
 
     expect(await screen.findByText(/primeiro retrato disponível/)).toBeTruthy();
     expect(screen.getByText(/1\.250,50/)).toBeTruthy();
-    expect(screen.queryByText(/Diferença observada/)).toBeNull();
+    expect(screen.queryByText(/Diferença patrimonial observada/)).toBeNull();
   });
 
   it("keeps the first-snapshot message when its current summary is missing", async () => {
@@ -179,7 +209,18 @@ describe("FinancialMonthlyPortfolioReview", () => {
     );
     renderReview();
 
-    expect(await screen.findByText(/Comparação parcial/)).toBeTruthy();
+    const warning = await screen.findByText(/Comparação parcial/);
+    expect(screen.getAllByRole("status")).toEqual([warning]);
+    expect(warning.closest("details")).toBeNull();
+    const details = screen
+      .getByText("Fontes, cobertura e cálculo")
+      .closest("details");
+    expect(details?.open).toBe(false);
+    expect(
+      screen
+        .getByText(/No período anterior, 3 de 3 posições/)
+        .closest("details"),
+    ).toBe(details);
     expect(
       screen.getByText(/2 de 4 posições com valor conhecido/),
     ).toBeTruthy();
@@ -281,7 +322,9 @@ describe("FinancialMonthlyPortfolioReview", () => {
       }),
     ).toBeTruthy();
     resolveRequest?.(review());
-    expect(await screen.findByText(/Diferença observada desde/)).toBeTruthy();
+    expect(
+      await screen.findByText(/Diferença patrimonial observada/),
+    ).toBeTruthy();
 
     view.unmount();
     const failedClient = new QueryClient({
