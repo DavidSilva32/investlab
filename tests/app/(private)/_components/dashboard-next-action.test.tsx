@@ -94,7 +94,8 @@ describe("DashboardNextAction", () => {
     ]);
     expect(
       renderToStaticMarkup(<DashboardNextAction actions={actions} />),
-    ).toContain('href="/financas"');
+    ).toContain('href="/financas?novo=lancamento"');
+    expect(actions[0]?.label).toBe("Registrar lançamento");
   });
 
   it("has no redundant action when the portfolio and reserve are complete", () => {

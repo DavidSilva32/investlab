@@ -214,21 +214,14 @@ function Navigation({
       <nav className="flex flex-col gap-1.5" aria-label="Navegação principal">
         {renderLinks(primaryNavigation)}
         <div
+          role="group"
+          aria-label="Investimentos"
           className={
             compact
               ? "mt-1 space-y-1 border-t border-sidebar-border pt-2"
-              : "mt-1 space-y-1"
+              : "mt-2 space-y-1 pt-1"
           }
         >
-          <p
-            className={
-              compact
-                ? "sr-only"
-                : "px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-sidebar-muted"
-            }
-          >
-            Investimentos
-          </p>
           {renderLinks(investmentNavigation)}
         </div>
         {renderLinks(learningNavigation)}

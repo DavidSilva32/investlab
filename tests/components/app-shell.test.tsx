@@ -108,7 +108,8 @@ describe("AppShell", () => {
 
     expect(screen.getAllByText("Dashboard").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Finanças").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Investimentos").length).toBeGreaterThan(0);
+    expect(screen.getByRole("group", { name: "Investimentos" })).toBeTruthy();
+    expect(screen.queryByText("Investimentos")).toBeNull();
     expect(screen.queryByRole("link", { name: "Conectar IA" })).toBeNull();
     expect(screen.getAllByText("David Silva").length).toBeGreaterThan(0);
     expect(screen.queryByText("Usuário autorizado")).toBeNull();
@@ -170,11 +171,14 @@ describe("AppShell", () => {
     ).toBeNull();
   });
 
-  it("keeps Investimentos a static section with independent active links", () => {
+  it("groups Investimentos accessibly without a visible heading or control", () => {
     navigation.pathname = "/analises/filtros";
     renderShell();
     const sidebar = screen.getByRole("complementary");
-    expect(within(sidebar).getByText("Investimentos").tagName).toBe("P");
+    expect(
+      within(sidebar).getByRole("group", { name: "Investimentos" }),
+    ).toBeTruthy();
+    expect(within(sidebar).queryByText("Investimentos")).toBeNull();
     expect(
       within(sidebar).queryByRole("button", { name: "Investimentos" }),
     ).toBeNull();
@@ -287,7 +291,10 @@ describe("AppShell", () => {
     renderShell();
     await user.click(screen.getByRole("button", { name: "Abrir menu" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Investimentos").tagName).toBe("P");
+    expect(
+      within(dialog).getByRole("group", { name: "Investimentos" }),
+    ).toBeTruthy();
+    expect(within(dialog).queryByText("Investimentos")).toBeNull();
     expect(
       within(dialog).queryByRole("button", { name: "Investimentos" }),
     ).toBeNull();

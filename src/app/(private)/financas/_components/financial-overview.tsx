@@ -12,7 +12,7 @@ import { FinancialMonthlyPortfolioReview } from "@/app/(private)/financas/_compo
 import { FinancialRecurrencesSheet as RecurrencesSheet } from "@/app/(private)/financas/_components/financial-recurrences-sheet";
 import { useCallback, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
@@ -20,6 +20,10 @@ import {
   FileSpreadsheet,
   Plus,
 } from "lucide-react";
+import {
+  newFinancialEntryParam,
+  newFinancialEntryValue,
+} from "@/lib/financial-entry-navigation";
 import { apiRequest } from "@/lib/api-client";
 import { queryKeys } from "@/lib/query-keys";
 import { formatCurrency } from "@/lib/utils";
@@ -171,11 +175,28 @@ const invalidateFinances = (client: ReturnType<typeof useQueryClient>) =>
 
 export function FinancialOverview() {
   const client = useQueryClient();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const supportView = useAdminSupportView();
   const canEdit = supportView === false;
   const [month, setMonth] = useState(monthNow);
   const [entryOpen, setEntryOpen] = useState(false);
+  const [entryIntentDismissed, setEntryIntentDismissed] = useState(false);
+  const entryIntent =
+    searchParams.get(newFinancialEntryParam) === newFinancialEntryValue;
+
+  function handleEntryOpenChange(open: boolean) {
+    setEntryOpen(open);
+    if (!open && entryIntent) {
+      setEntryIntentDismissed(true);
+      const remaining = new URLSearchParams(searchParams.toString());
+      remaining.delete(newFinancialEntryParam);
+      router.replace(remaining.size ? `/financas?${remaining}` : "/financas", {
+        scroll: false,
+      });
+    }
+  }
+
   const [recurrencesOpen, setRecurrencesOpen] = useState(
     searchParams.get("gerenciar") === "recorrencias",
   );
@@ -197,9 +218,12 @@ export function FinancialOverview() {
         "Não foi possível carregar o fluxo financeiro.",
       ),
   });
+  const entryDialogOpen =
+    canEdit &&
+    (entryOpen || (entryIntent && !entryIntentDismissed && overview.isSuccess));
   const recurrences = useQuery({
     queryKey: queryKeys.finances.recurrences(month),
-    enabled: recurrencesOpen || entryOpen,
+    enabled: recurrencesOpen || entryDialogOpen,
     queryFn: () =>
       apiRequest<RecurrenceOverview>(
         `/api/financial-recurrences?month=${month}`,
@@ -379,13 +403,13 @@ export function FinancialOverview() {
       )}
       <EntryDialog
         key={editingEntry?.id ?? "new-entry"}
-        open={entryOpen}
-        onOpenChange={setEntryOpen}
+        open={entryDialogOpen}
+        onOpenChange={handleEntryOpenChange}
         categories={overview.data?.categories ?? []}
         entry={editingEntry}
         recurrences={recurrences.data?.recurrences ?? []}
-        recurrencesLoading={entryOpen && recurrences.isPending}
-        recurrencesError={entryOpen && recurrences.isError}
+        recurrencesLoading={entryDialogOpen && recurrences.isPending}
+        recurrencesError={entryDialogOpen && recurrences.isError}
         onSaved={() => {
           void invalidateFinances(client);
         }}
