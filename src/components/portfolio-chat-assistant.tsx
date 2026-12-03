@@ -551,12 +551,10 @@ function AssistantConversation({
         if (match.intent === "finance-compare") {
           financeContext.current = data.financeContext ?? null;
         }
-        if (
-          match.intent === "reserve-yield" &&
-          (match.cdiPercentage !== undefined ||
-            data.clarification === "cdi_percentage")
-        ) {
-          pendingCdiMatch.current = match;
+        if (match.intent === "reserve-yield") {
+          pendingCdiMatch.current = data.reserveYield
+            ? { ...match, month: data.reserveYield.month }
+            : match;
         }
         if (match.intent === "asset-list") {
           setAssetList(data.items ?? []);

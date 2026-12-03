@@ -5,7 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ReserveYieldResult } from "@/components/reserve-yield-result";
-import type { ReserveYieldResponse } from "@/lib/reserve-yield-display";
+import {
+  defaultReserveCdiPercentage,
+  type ReserveYieldResponse,
+} from "@/lib/reserve-yield-display";
 import { apiRequest } from "@/lib/api-client";
 
 const unavailableMessage =
@@ -13,13 +16,15 @@ const unavailableMessage =
 
 export function ReserveYieldSimulator({ hasBalance }: { hasBalance: boolean }) {
   const fieldId = useId();
-  const [rate, setRate] = useState("");
+  const [rate, setRate] = useState(String(defaultReserveCdiPercentage));
+  const [rateEdited, setRateEdited] = useState(false);
   const [result, setResult] = useState<ReserveYieldResponse | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   function updateRate(value: string) {
     setRate(value);
+    setRateEdited(true);
     setResult(null);
     setError("");
   }
@@ -45,7 +50,10 @@ export function ReserveYieldSimulator({ hasBalance }: { hasBalance: boolean }) {
         "/api/portfolio/chat/query",
         {
           method: "POST",
-          body: JSON.stringify({ intent: "reserve-yield", cdiPercentage }),
+          body: JSON.stringify({
+            intent: "reserve-yield",
+            cdiPercentage: rateEdited ? cdiPercentage : undefined,
+          }),
         },
       );
       setResult(data);
@@ -64,7 +72,7 @@ export function ReserveYieldSimulator({ hasBalance }: { hasBalance: boolean }) {
       {hasBalance ? (
         <form className="mt-3 space-y-3" onSubmit={simulate}>
           <p id={`${fieldId}-help`} className="text-sm text-muted-foreground">
-            Estimativa por dia útil e mês. Não altera sua reserva.
+            100% do CDI é o padrão. Troque pela taxa que quiser simular.
           </p>
           <div className="flex flex-wrap items-end gap-2">
             <div className="w-full space-y-1.5 sm:w-40">
@@ -82,14 +90,6 @@ export function ReserveYieldSimulator({ hasBalance }: { hasBalance: boolean }) {
             </div>
             <Button type="submit" disabled={loading}>
               {loading ? "Calculando…" : "Simular"}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => updateRate("100")}
-              disabled={loading}
-            >
-              Usar exemplo: 100%
             </Button>
           </div>
           {error && (

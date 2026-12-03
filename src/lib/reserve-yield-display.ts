@@ -1,3 +1,5 @@
+export const defaultReserveCdiPercentage = 100;
+
 export type ReserveYieldDisplay = {
   month: string;
   dailyGrossCents: string | null;
@@ -8,6 +10,7 @@ export type ReserveYieldDisplay = {
   balanceCents: string | null;
   balanceDate: string | null;
   cdiPercentage: number | null;
+  cdiPercentageDefaulted?: boolean;
   latestCdiDate: string | null;
   latestDailyRatePercent: string | null;
 };

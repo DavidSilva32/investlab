@@ -11,7 +11,10 @@ import {
 import { getDataOwnerId } from "@/infrastructure/auth/data-owner-context";
 import { logger } from "@/infrastructure/logging/logger";
 import { decimalToCents, formatCurrencyCents } from "@/lib/portfolio-money";
-import type { ReserveYieldDisplay } from "@/lib/reserve-yield-display";
+import {
+  defaultReserveCdiPercentage,
+  type ReserveYieldDisplay,
+} from "@/lib/reserve-yield-display";
 
 const monthSchema = z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/);
 const requestSchema = z.union([
@@ -116,6 +119,7 @@ function authenticatedOwner() {
 
 function reserveAnswer(
   result: Awaited<ReturnType<typeof emergencyReserveYieldService.getYield>>,
+  defaulted: boolean,
 ) {
   if (result.status === "missing_balance") {
     return "Ainda não tenho um saldo registrado para a sua reserva de emergência. Informe esse saldo no InvestLab para eu poder simular o rendimento.";
@@ -132,7 +136,7 @@ function reserveAnswer(
     ? ` em ${displayDate(result.balanceDate)}`
     : "";
   lines.push(
-    `Simulação sobre ${formatCurrencyCents(result.balanceCents)} registrados${balanceDate}, a ${numberFormat.format(result.cdiPercentage!)}% do CDI.`,
+    `Simulação sobre ${formatCurrencyCents(result.balanceCents)} registrados${balanceDate}, a ${numberFormat.format(result.cdiPercentage!)}% do CDI${defaulted ? " (cenário padrão)" : ""}.`,
   );
   if (result.dailyGrossCents !== null && result.cdiSource.latestDate) {
     const publishedRate = result.cdiSource.latestDailyRatePercent
@@ -380,14 +384,15 @@ export class PortfolioChatQueryController {
       let reserveYield: ReserveYieldDisplay | undefined;
       let financeContext: { month: string; compareMonth?: string } | undefined;
       if (input.intent === "reserve-yield") {
+        const defaulted = input.cdiPercentage === undefined;
         const reserve = await emergencyReserveYieldService.getYield(
           {
-            cdiPercentage: input.cdiPercentage,
+            cdiPercentage: input.cdiPercentage ?? defaultReserveCdiPercentage,
             month: input.month,
           },
           requestId,
         );
-        message = reserveAnswer(reserve);
+        message = reserveAnswer(reserve, defaulted);
         if (reserve.status === "available" || reserve.status === "partial") {
           reserveYield = {
             month: reserve.month,
@@ -400,6 +405,7 @@ export class PortfolioChatQueryController {
             balanceCents: reserve.balanceCents,
             balanceDate: reserve.balanceDate,
             cdiPercentage: reserve.cdiPercentage,
+            cdiPercentageDefaulted: defaulted,
             latestCdiDate: reserve.cdiSource.latestDate,
             latestDailyRatePercent: reserve.cdiSource.latestDailyRatePercent,
           };

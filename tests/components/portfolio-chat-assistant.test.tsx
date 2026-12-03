@@ -208,30 +208,35 @@ describe("PortfolioChatAssistant", () => {
     ).toBeNull();
   });
 
-  it("shows reserve metrics instead of the long fallback text", async () => {
+  it("shows default reserve metrics immediately and recalculates the same month", async () => {
     const user = userEvent.setup();
+    const calls: Record<string, unknown>[] = [];
     vi.stubGlobal(
       "fetch",
-      vi.fn((url: RequestInfo | URL) =>
-        String(url).includes("/api/portfolio/chat/query")
-          ? jsonResponse({
-              message: "Explicação comprida",
-              reserveYield: {
-                month: "2026-12",
-                dailyGrossCents: "289",
-                monthProjectionGrossCents: "5912",
-                monthObservedRateScenarioGrossCents: null,
-                projectionUsesOnlyLatestRate: true,
-                projectedMonthCount: 22,
-                balanceCents: "580000",
-                balanceDate: "2026-11-29",
-                cdiPercentage: 100,
-                latestCdiDate: "2026-12-01",
-                latestDailyRatePercent: "0.05",
-              },
-            })
-          : jsonResponse({ objectives: [] }),
-      ),
+      vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
+        if (!String(url).includes("/api/portfolio/chat/query"))
+          return jsonResponse({ objectives: [] });
+        const call = JSON.parse(String(init?.body));
+        calls.push(call);
+        return jsonResponse({
+          message: "Explicação comprida",
+          reserveYield: {
+            month: "2026-12",
+            dailyGrossCents: "289",
+            monthProjectionGrossCents:
+              call.cdiPercentage === 120 ? "7099" : "5912",
+            monthObservedRateScenarioGrossCents: null,
+            projectionUsesOnlyLatestRate: true,
+            projectedMonthCount: 22,
+            balanceCents: "580000",
+            balanceDate: "2026-11-29",
+            cdiPercentage: call.cdiPercentage ?? 100,
+            cdiPercentageDefaulted: call.cdiPercentage === undefined,
+            latestCdiDate: "2026-12-01",
+            latestDailyRatePercent: "0.05",
+          },
+        });
+      }),
     );
     renderAssistant();
     await user.click(
@@ -242,7 +247,15 @@ describe("PortfolioChatAssistant", () => {
     );
     expect(await screen.findByText("Projeção do mês")).toBeTruthy();
     expect(screen.getByText(/59,12/)).toBeTruthy();
+    expect(screen.getByText(/100% do CDI \(padrão\)/)).toBeTruthy();
     expect(screen.queryByText("Explicação comprida")).toBeNull();
+    await askQuestion(user, "Mas e a 120%?");
+    expect(await screen.findByText(/70,99/)).toBeTruthy();
+    expect(screen.getByText(/120% do CDI/)).toBeTruthy();
+    expect(calls).toEqual([
+      { intent: "reserve-yield" },
+      { intent: "reserve-yield", month: "2026-12", cdiPercentage: 120 },
+    ]);
   });
 
   it("clarifies the CDI percentage without losing the selected month", async () => {

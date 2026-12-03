@@ -14,6 +14,7 @@ const projection: ReserveYieldDisplay = {
   balanceCents: "1000000",
   balanceDate: "2026-11-25",
   cdiPercentage: 100,
+  cdiPercentageDefaulted: true,
   latestCdiDate: "2026-12-01",
   latestDailyRatePercent: "0.050000",
 };
@@ -26,6 +27,7 @@ it("puts both gross amounts first and keeps details collapsed", () => {
   expect(screen.getByText(/5,00/)).toBeTruthy();
   expect(screen.getByText("Projeção do mês")).toBeTruthy();
   expect(screen.getByText(/110,58/)).toBeTruthy();
+  expect(screen.getByText(/100% do CDI \(padrão\)/)).toBeTruthy();
   expect(screen.getByText(/último CDI nos dias úteis/)).toBeTruthy();
   const details = screen.getByText("Como foi calculado").closest("details");
   expect(details?.open).toBe(false);
