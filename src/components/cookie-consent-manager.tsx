@@ -75,29 +75,28 @@ export function CookieConsentManager() {
     <section
       aria-describedby="cookie-consent-description"
       aria-label="Preferências de cookies"
-      className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-5xl rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-2xl sm:inset-x-6 sm:bottom-6 sm:p-6"
+      className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 mx-auto max-w-5xl rounded-2xl border border-border bg-card p-3 text-card-foreground shadow-xl sm:inset-x-6 sm:p-4 md:bottom-6"
       role="region"
     >
-      <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+      <div className="flex flex-col gap-2 md:flex-row md:gap-5 md:items-center md:justify-between">
         <div className="flex min-w-0 gap-3">
           <Cookie
             aria-hidden="true"
-            className="mt-0.5 size-5 shrink-0 text-primary"
+            className="mt-0.5 hidden size-5 shrink-0 text-primary sm:block"
           />
           <div className="min-w-0">
-            <h2 className="font-semibold">Sua escolha sobre cookies</h2>
+            <h2 className="text-sm font-semibold sm:text-base">
+              Sua escolha sobre cookies
+            </h2>
             <p
-              className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground"
+              className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground sm:text-sm sm:leading-6"
               id="cookie-consent-description"
             >
-              Os cookies necessários para manter sua conta conectada ficam
-              ativos para o funcionamento do InvestLab. No momento, não
-              identificamos cookies opcionais em uso. Escolha aceitar cookies ou
-              rejeitar os opcionais. Você poderá rever essa escolha pelo rodapé
-              ou na Central de Privacidade.
+              Os cookies necessários ficam ativos para manter a conta conectada.
+              Não identificamos cookies opcionais em uso.
             </p>
             <Link
-              className="mt-2 inline-flex text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="mt-1 inline-flex text-xs font-medium sm:text-sm text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               href="/cookies"
             >
               Leia a Política de Cookies
@@ -110,7 +109,7 @@ export function CookieConsentManager() {
             )}
           </div>
         </div>
-        <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:justify-end">
+        <div className="grid shrink-0 grid-cols-2 gap-2 md:flex md:justify-end">
           <Button
             className="min-h-11"
             onClick={() => saveChoice("rejected")}
@@ -123,6 +122,7 @@ export function CookieConsentManager() {
             className="min-h-11"
             onClick={() => saveChoice("accepted")}
             type="button"
+            variant="outline"
           >
             Aceitar cookies
           </Button>
