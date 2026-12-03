@@ -172,10 +172,7 @@ it("configures and reloads an owner-scoped Reserva through the stable navigation
     }),
   );
   expect(onNavigationChange).toHaveBeenLastCalledWith("reserve", null);
-  await user.click(screen.getByRole("button", { name: "Opções avançadas" }));
-  await user.click(
-    screen.getByRole("button", { name: "Editar despesas e meta" }),
-  );
+  await user.click(screen.getByRole("button", { name: "Definir meta" }));
   expect(onNavigationChange).toHaveBeenLastCalledWith(
     "reserve",
     "reserve-settings",

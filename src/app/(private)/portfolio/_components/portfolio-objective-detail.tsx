@@ -1,15 +1,10 @@
 "use client";
 
-import { ArrowRight, ChevronDown, Info, PiggyBank, Target } from "lucide-react";
+import { ArrowRight, Info, PiggyBank, Target } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
 import { Progress } from "@/components/ui/progress";
 import { formatCurrency } from "@/lib/utils";
 import type { PortfolioObjective } from "./portfolio-objective-card";
@@ -118,13 +113,27 @@ export function PortfolioObjectiveDetail({
               <p className="text-xs text-muted-foreground">
                 {isReserve ? "Meta" : "Meta financeira"}
               </p>
-              <p className="text-xl font-semibold tabular-nums">
-                {objective.targetAmount === null
-                  ? isReserve
-                    ? "Não configurada"
-                    : "Sem meta financeira"
-                  : formatCurrency(objective.targetAmount)}
-              </p>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <p className="min-w-0 text-xl font-semibold tabular-nums [overflow-wrap:anywhere]">
+                  {objective.targetAmount === null
+                    ? isReserve
+                      ? "Não configurada"
+                      : "Sem meta financeira"
+                    : formatCurrency(objective.targetAmount)}
+                </p>
+                {isReserve && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11 shrink-0"
+                    onClick={onConfigureReserve}
+                  >
+                    {objective.targetAmount === null
+                      ? "Definir meta"
+                      : "Editar meta"}
+                  </Button>
+                )}
+              </div>
               {!isReserve && objective.targetAmount === null && (
                 <p className="text-xs text-muted-foreground">
                   Acompanha o saldo informado, sem cálculo de progresso ou meta.
@@ -179,33 +188,6 @@ export function PortfolioObjectiveDetail({
         saving={balanceSaving}
         onSave={onSaveBalance}
       />
-      {isReserve && (
-        <Collapsible className="rounded-lg border px-3">
-          <CollapsibleTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              className="group h-11 w-full justify-between px-1 text-sm"
-            >
-              Opções avançadas
-              <ChevronDown
-                aria-hidden="true"
-                className="size-4 transition-transform group-data-[state=open]:rotate-180"
-              />
-            </Button>
-          </CollapsibleTrigger>
-          <CollapsibleContent className="flex flex-col gap-2 pb-3 sm:flex-row">
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full sm:w-auto"
-              onClick={onConfigureReserve}
-            >
-              Editar despesas e meta
-            </Button>
-          </CollapsibleContent>
-        </Collapsible>
-      )}
       {!isReserve && (
         <Button asChild variant="outline" className="w-full justify-between">
           <Link
