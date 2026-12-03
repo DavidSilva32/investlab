@@ -12,6 +12,8 @@ export type PortfolioInsightPosition = {
   estimatedValue?: number | null;
   estimatedValueCents?: string | null;
   canonicalValueCents?: string | null;
+  canonicalValueSource?: string | null;
+  conversionDate?: string | null;
   referenceDate?: string | null;
   estimatedThrough?: string | null;
   cdbEstimateStatus?: "complete" | "provisional" | "unavailable" | null;
