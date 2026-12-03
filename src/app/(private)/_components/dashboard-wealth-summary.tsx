@@ -53,7 +53,7 @@ function summarizeWealthSources(positions: PortfolioInsightPosition[]) {
   }
 
   return Array.from(groups, ([label, { count, dates, undated }]) => {
-    const orderedDates = dates.toSorted();
+    const orderedDates = dates.sort();
     const first = orderedDates[0];
     const last = orderedDates.at(-1);
     let reference = "Sem data de referência";
