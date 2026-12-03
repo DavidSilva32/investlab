@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useId, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -14,6 +14,8 @@ import {
   CalendarClock,
   LayoutDashboard,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   UserRoundCog,
   WalletCards,
 } from "lucide-react";
@@ -39,6 +41,13 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+
 export type ShellUser = {
   name: string;
   email: string;
@@ -51,6 +60,8 @@ const ShellUserContext = createContext<{
   user: ShellUser;
   updateName: (name: string) => void;
   updatePhone: (phone: string | null) => void;
+  sidebarCollapsed: boolean;
+  setSidebarCollapsed: (collapsed: boolean) => void;
 } | null>(null);
 
 const AdminSupportViewContext = createContext<boolean | null | "error">(null);
@@ -67,10 +78,13 @@ export function ShellUserProvider({
   children: ReactNode;
 }) {
   const [currentUser, setCurrentUser] = useState(user);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   return (
     <ShellUserContext.Provider
       value={{
         user: currentUser,
+        sidebarCollapsed,
+        setSidebarCollapsed,
         updateName: (name) =>
           setCurrentUser((previous) => ({ ...previous, name })),
         updatePhone: (phone) =>
@@ -99,15 +113,32 @@ const adminNavigation = [
   { href: "/apresentacao", label: "Landing page" },
 ];
 
-function Brand() {
+function Brand({ compact = false }: { compact?: boolean }) {
   return (
     <Link
       href="/"
       aria-label="InvestLab, página inicial"
       className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <BrandLogo />
+      <BrandLogo symbolOnly={compact} />
     </Link>
+  );
+}
+
+function RailTooltip({
+  label,
+  compact,
+  children,
+}: {
+  label: string;
+  compact: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      {compact && <TooltipContent side="right">{label}</TooltipContent>}
+    </Tooltip>
   );
 }
 
@@ -115,10 +146,14 @@ function Navigation({
   pathname,
   user,
   closeOnSelect = false,
+  compact = false,
+  onExpandSidebar,
 }: {
   pathname: string;
   user: ShellUser;
   closeOnSelect?: boolean;
+  compact?: boolean;
+  onExpandSidebar?: () => void;
 }) {
   const isAdmin = user.role === "ADMIN";
   const visibleNavigation = navigation;
@@ -144,23 +179,23 @@ function Navigation({
   if (adminDisclosure.pathname !== pathname) {
     setAdminDisclosure({ pathname, open: false });
   }
+  const adminActiveInRail = compact && isAdministrationRoute;
   const adminOpen =
-    isAdministrationRoute ||
-    (adminDisclosure.pathname === pathname && adminDisclosure.open);
-  const [investmentOpen, setInvestmentOpen] = useState(true);
+    !compact &&
+    (isAdministrationRoute ||
+      (adminDisclosure.pathname === pathname && adminDisclosure.open));
 
   const renderLinks = (items: typeof navigation) =>
     items.map(({ href, label, Icon }) => {
       const active = pathname === href || pathname.startsWith(`${href}/`);
       const link = (
         <Link
-          key={href}
           href={href}
           aria-current={active ? "page" : undefined}
-          className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring ${active ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm" : "text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground"}`}
+          className={`flex min-h-11 items-center gap-3 rounded-xl py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring ${compact ? "justify-center px-0" : "px-3"} ${active ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm" : "text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground"}`}
         >
-          <Icon aria-hidden="true" className="size-4" />
-          {label}
+          <Icon aria-hidden="true" className={compact ? "size-5" : "size-4"} />
+          <span className={compact ? "sr-only" : undefined}>{label}</span>
         </Link>
       );
       return closeOnSelect ? (
@@ -168,100 +203,104 @@ function Navigation({
           {link}
         </SheetClose>
       ) : (
-        link
+        <RailTooltip key={href} label={label} compact={compact}>
+          {link}
+        </RailTooltip>
       );
     });
 
-  const renderGroup = (
-    title: string,
-    items: typeof navigation,
-    open: boolean,
-    setOpen: (open: boolean) => void,
-  ) => {
-    return (
-      <Collapsible open={open} onOpenChange={setOpen} className="mt-1">
-        <CollapsibleTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            aria-label={title}
-            className="flex min-h-10 w-full justify-between rounded-xl px-3 text-xs font-semibold uppercase tracking-wide text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-sidebar-ring"
-          >
-            {title}
-            <ChevronDown
-              aria-hidden="true"
-              className={`size-4 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
-            />
-          </Button>
-        </CollapsibleTrigger>
-        <CollapsibleContent className="space-y-1 pl-2">
-          {renderLinks(items)}
-        </CollapsibleContent>
-      </Collapsible>
-    );
-  };
-
   return (
-    <nav className="flex flex-col gap-1.5" aria-label="Navegação principal">
-      {renderLinks(primaryNavigation)}
-      {renderGroup(
-        "Investimentos",
-        investmentNavigation,
-        investmentOpen,
-        setInvestmentOpen,
-      )}
-      {renderLinks(learningNavigation)}
-      {isAdmin && (
-        <Collapsible
-          open={adminOpen}
-          onOpenChange={(open) => setAdminDisclosure({ pathname, open })}
-          className="mt-1"
+    <TooltipProvider delayDuration={250}>
+      <nav className="flex flex-col gap-1.5" aria-label="Navegação principal">
+        {renderLinks(primaryNavigation)}
+        <div
+          className={
+            compact
+              ? "mt-1 space-y-1 border-t border-sidebar-border pt-2"
+              : "mt-1 space-y-1"
+          }
         >
-          <CollapsibleTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              aria-label="Administração"
-              className="flex min-h-11 w-full justify-between rounded-xl px-3 text-sm font-medium text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-sidebar-ring"
-            >
-              <span className="flex items-center gap-3">
-                <UserRoundCog aria-hidden="true" className="size-4" />
-                Administração
-              </span>
-              <ChevronDown
-                aria-hidden="true"
-                className={`size-4 transition-transform ${adminOpen ? "rotate-180" : ""}`}
-              />
-            </Button>
-          </CollapsibleTrigger>
-          <CollapsibleContent className="mt-1 space-y-1 pl-4">
-            {adminNavigation.map(({ href, label }) => {
-              const active =
-                href === "/admin"
-                  ? pathname === href
-                  : pathname === href || pathname.startsWith(`${href}/`);
-              const link = (
-                <Link
-                  key={href}
-                  href={href}
-                  aria-current={active ? "page" : undefined}
-                  className={`flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring ${active ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm" : "text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground"}`}
+          <p
+            className={
+              compact
+                ? "sr-only"
+                : "px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-sidebar-muted"
+            }
+          >
+            Investimentos
+          </p>
+          {renderLinks(investmentNavigation)}
+        </div>
+        {renderLinks(learningNavigation)}
+        {isAdmin && (
+          <Collapsible
+            open={adminOpen}
+            onOpenChange={(open) => {
+              if (open && compact) onExpandSidebar?.();
+              setAdminDisclosure({ pathname, open });
+            }}
+            className="mt-1"
+          >
+            <RailTooltip label="Administração" compact={compact}>
+              <CollapsibleTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  aria-label={
+                    compact
+                      ? "Expandir menu e abrir Administração"
+                      : "Administração"
+                  }
+                  aria-current={adminActiveInRail ? "location" : undefined}
+                  className={`flex min-h-11 w-full rounded-xl text-sm font-medium focus-visible:ring-sidebar-ring ${compact ? "justify-center px-0" : "justify-between px-3"} ${adminActiveInRail ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm" : "text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground"}`}
                 >
-                  {label}
-                </Link>
-              );
-              return closeOnSelect ? (
-                <SheetClose key={href} asChild>
-                  {link}
-                </SheetClose>
-              ) : (
-                link
-              );
-            })}
-          </CollapsibleContent>
-        </Collapsible>
-      )}
-    </nav>
+                  <span className="flex items-center gap-3">
+                    <UserRoundCog
+                      aria-hidden="true"
+                      className={compact ? "size-5" : "size-4"}
+                    />
+                    <span className={compact ? "sr-only" : undefined}>
+                      Administração
+                    </span>
+                  </span>
+                  {!compact && (
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={`size-4 transition-transform motion-reduce:transition-none ${adminOpen ? "rotate-180" : ""}`}
+                    />
+                  )}
+                </Button>
+              </CollapsibleTrigger>
+            </RailTooltip>
+            <CollapsibleContent className="mt-1 space-y-1 pl-4">
+              {adminNavigation.map(({ href, label }) => {
+                const active =
+                  href === "/admin"
+                    ? pathname === href
+                    : pathname === href || pathname.startsWith(`${href}/`);
+                const link = (
+                  <Link
+                    key={href}
+                    href={href}
+                    aria-current={active ? "page" : undefined}
+                    className={`flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring ${active ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm" : "text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground"}`}
+                  >
+                    {label}
+                  </Link>
+                );
+                return closeOnSelect ? (
+                  <SheetClose key={href} asChild>
+                    {link}
+                  </SheetClose>
+                ) : (
+                  link
+                );
+              })}
+            </CollapsibleContent>
+          </Collapsible>
+        )}
+      </nav>
+    </TooltipProvider>
   );
 }
 
@@ -279,7 +318,14 @@ export function AppShell({
       "AppShell precisa ser renderizado dentro de ShellUserProvider.",
     );
   }
-  const { user, updateName, updatePhone } = userContext;
+  const {
+    user,
+    updateName,
+    updatePhone,
+    sidebarCollapsed,
+    setSidebarCollapsed,
+  } = userContext;
+  const sidebarId = useId();
   const [betaAccessExpired, setBetaAccessExpired] = useState(false);
   useEffect(() => {
     if (user.role === "ADMIN" || !user.betaExpiresAt) {
@@ -306,18 +352,59 @@ export function AppShell({
 
   return (
     <div className="min-h-screen bg-background lg:flex">
-      <aside className="hidden w-64 shrink-0 border-r border-sidebar-border bg-sidebar-background p-5 text-sidebar-foreground lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col [&_.text-brand]:text-sidebar-brand [&_.text-foreground]:text-sidebar-foreground">
-        <div className="px-1 py-2">
-          <Brand />
+      <aside
+        id={sidebarId}
+        className={`hidden shrink-0 overflow-y-auto border-r border-sidebar-border bg-sidebar-background text-sidebar-foreground lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col [&_.text-brand]:text-sidebar-brand [&_.text-foreground]:text-sidebar-foreground ${sidebarCollapsed ? "w-[4.5rem] px-3 py-5" : "w-64 p-5"}`}
+      >
+        <div
+          className={`flex items-center gap-2 ${sidebarCollapsed ? "flex-col" : "justify-between"}`}
+        >
+          <Brand compact={sidebarCollapsed} />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={
+              sidebarCollapsed
+                ? "Expandir menu lateral"
+                : "Recolher menu lateral"
+            }
+            aria-expanded={!sidebarCollapsed}
+            aria-controls={sidebarId}
+            title={
+              sidebarCollapsed
+                ? "Expandir menu lateral"
+                : "Recolher menu lateral"
+            }
+            className="size-11 shrink-0 border border-sidebar-border text-sidebar-foreground focus-visible:ring-sidebar-ring"
+            onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen aria-hidden="true" className="size-5" />
+            ) : (
+              <PanelLeftClose aria-hidden="true" className="size-5" />
+            )}
+          </Button>
         </div>
-        <div className="mt-8">
-          <Navigation pathname={pathname} user={user} />
+        <div className="mt-8 pb-5">
+          <Navigation
+            pathname={pathname}
+            user={user}
+            compact={sidebarCollapsed}
+            onExpandSidebar={() => setSidebarCollapsed(false)}
+          />
         </div>
         <div className="mt-auto border-t border-sidebar-border pt-5 [&>button]:text-sidebar-muted [&>button]:hover:text-sidebar-foreground [&>button]:focus-visible:ring-sidebar-ring">
-          <p className="mb-3 px-3 text-xs font-medium text-sidebar-muted">
+          <p
+            className={
+              sidebarCollapsed
+                ? "sr-only"
+                : "mb-3 px-3 text-xs font-medium text-sidebar-muted"
+            }
+          >
             CONTA
           </p>
-          <LogoutButton />
+          <LogoutButton compact={sidebarCollapsed} />
         </div>
       </aside>
       <div className="min-w-0 flex-1">

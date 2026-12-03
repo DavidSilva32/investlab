@@ -170,44 +170,113 @@ describe("AppShell", () => {
     ).toBeNull();
   });
 
-  it("starts Investimentos expanded and keeps keyboard collapse on an active route", async () => {
-    const user = userEvent.setup();
-    navigation.pathname = "/financas";
-    const view = renderShell();
-    const disclosure = screen.getByRole("button", { name: "Investimentos" });
-    expect(disclosure.getAttribute("aria-expanded")).toBe("true");
-    expect(
-      screen
-        .getByRole("link", { name: "Carteira" })
-        .hasAttribute("aria-current"),
-    ).toBe(false);
-
+  it("keeps Investimentos a static section with independent active links", () => {
     navigation.pathname = "/analises/filtros";
-    const rerender = () =>
-      view.rerender(
-        <ShellUserProvider user={regularUser}>
-          <AppShell title="Análises">
-            <p>Conteúdo</p>
-          </AppShell>
-        </ShellUserProvider>,
-      );
-    rerender();
+    renderShell();
+    const sidebar = screen.getByRole("complementary");
+    expect(within(sidebar).getByText("Investimentos").tagName).toBe("P");
     expect(
-      screen
+      within(sidebar).queryByRole("button", { name: "Investimentos" }),
+    ).toBeNull();
+    for (const name of ["Carteira", "Planejamento", "Estratégia", "Análises"]) {
+      expect(within(sidebar).getByRole("link", { name })).toBeTruthy();
+    }
+    expect(
+      within(sidebar)
         .getByRole("link", { name: "Análises" })
         .getAttribute("aria-current"),
     ).toBe("page");
-    disclosure.focus();
+  });
+
+  it("collapses the whole desktop sidebar by keyboard and preserves the rail across route changes", async () => {
+    const user = userEvent.setup();
+    navigation.pathname = "/carteira";
+    const view = renderShell();
+    const sidebar = screen.getByRole("complementary");
+    const toggle = within(sidebar).getByRole("button", {
+      name: "Recolher menu lateral",
+    });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(toggle.getAttribute("aria-controls")).toBe(sidebar.id);
+    toggle.focus();
     await user.keyboard("{Enter}");
-    expect(disclosure.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByRole("link", { name: "Análises" })).toBeNull();
-    rerender();
-    expect(disclosure.getAttribute("aria-expanded")).toBe("false");
-    await user.keyboard(" ");
-    expect(disclosure.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(sidebar.className).toContain("w-[4.5rem]");
+    expect(
+      within(sidebar)
+        .getByRole("link", { name: "Carteira" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+
+    navigation.pathname = "/aprender";
+    view.rerender(
+      <ShellUserProvider user={regularUser}>
+        <AppShell key="new-page" title="Aprender">
+          <p>Conteúdo</p>
+        </AppShell>
+      </ShellUserProvider>,
+    );
+    const expand = within(screen.getByRole("complementary")).getByRole(
+      "button",
+      { name: "Expandir menu lateral" },
+    );
+    expect(expand.getAttribute("aria-expanded")).toBe("false");
     expect(
       screen
-        .getByRole("link", { name: "Análises" })
+        .getByRole("link", { name: "Aprender" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+    expand.focus();
+    await user.keyboard(" ");
+    expect(expand.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("complementary").className).toContain("w-64");
+    expect(document.activeElement).toBe(expand);
+  });
+
+  it("lets an admin reopen the expanded sidebar and the admin group from the rail", async () => {
+    navigation.pathname = "/carteira";
+    const user = userEvent.setup();
+    renderShell(admin);
+    await user.click(
+      screen.getByRole("button", { name: "Recolher menu lateral" }),
+    );
+    const adminShortcut = screen.getByRole("button", {
+      name: "Expandir menu e abrir Administração",
+    });
+    adminShortcut.focus();
+    await user.keyboard("{Enter}");
+    expect(
+      screen
+        .getByRole("button", { name: "Recolher menu lateral" })
+        .getAttribute("aria-expanded"),
+    ).toBe("true");
+    expect(screen.getByRole("button", { name: "Administração" })).toBe(
+      adminShortcut,
+    );
+    expect(document.activeElement).toBe(adminShortcut);
+    expect(
+      screen.getByRole("link", { name: "Pessoas e acessos" }),
+    ).toBeTruthy();
+  });
+
+  it("shows the active administration location when the sidebar is collapsed", async () => {
+    navigation.pathname = "/admin/usuarios";
+    const user = userEvent.setup();
+    renderShell(admin);
+    await user.click(
+      screen.getByRole("button", { name: "Recolher menu lateral" }),
+    );
+    const shortcut = screen.getByRole("button", {
+      name: "Expandir menu e abrir Administração",
+    });
+    expect(shortcut.getAttribute("aria-current")).toBe("location");
+    expect(shortcut.className).toContain("bg-sidebar-accent");
+    shortcut.focus();
+    await user.keyboard("{Enter}");
+    expect(
+      screen
+        .getByRole("link", { name: "Pessoas e acessos" })
         .getAttribute("aria-current"),
     ).toBe("page");
   });
@@ -218,11 +287,13 @@ describe("AppShell", () => {
     renderShell();
     await user.click(screen.getByRole("button", { name: "Abrir menu" }));
     const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Investimentos").tagName).toBe("P");
     expect(
-      within(dialog)
-        .getByRole("button", { name: "Investimentos" })
-        .getAttribute("aria-expanded"),
-    ).toBe("true");
+      within(dialog).queryByRole("button", { name: "Investimentos" }),
+    ).toBeNull();
+    expect(
+      within(dialog).queryByRole("button", { name: /menu lateral/ }),
+    ).toBeNull();
     expect(
       within(dialog).queryByRole("button", { name: "Administração" }),
     ).toBeNull();
@@ -374,9 +445,7 @@ describe("AppShell", () => {
     expect(
       links.every((link) => link.getAttribute("aria-current") === "page"),
     ).toBe(true);
-    expect(
-      screen.getAllByRole("button", { name: "Investimentos" }).length,
-    ).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Investimentos" })).toBeNull();
   });
 
   it("supports a null pathname while rendering navigation", () => {
