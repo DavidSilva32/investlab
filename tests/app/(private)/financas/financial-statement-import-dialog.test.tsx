@@ -1792,7 +1792,7 @@ describe("FinancialStatementImportDialog", () => {
     );
     expect(
       screen.getByText(
-        "Escolha um arquivo CSV, XLS ou XLSX (até 5 MB e 500 linhas).",
+        "Escolha um arquivo CSV, XLS ou XLSX (até 4 MB e 500 linhas).",
       ),
     ).toBeTruthy();
 
@@ -2505,5 +2505,56 @@ describe("FinancialStatementImportDialog", () => {
         name: "Revisão da duplicidade da linha 2",
       }),
     ).toHaveLength(2);
+  });
+});
+
+describe("limite de upload do extrato", () => {
+  it("bloqueia o arquivo grande antes de enviar e permite trocar por outro", async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValue(mappedPreview("Compra de teste", "teste"));
+    vi.stubGlobal("fetch", fetcher);
+    render(
+      <FinancialStatementImportDialog
+        open
+        onOpenChange={vi.fn()}
+        categories={categories}
+        onImported={vi.fn()}
+      />,
+    );
+    const input = screen.getByLabelText("Selecionar extrato CSV, XLS ou XLSX");
+    await userEvent.upload(
+      input,
+      new File([new Uint8Array(4_000_001)], "grande.csv"),
+    );
+    expect(screen.getByRole("alert").textContent).toMatch(/até 4 MB/);
+    expect(fetcher).not.toHaveBeenCalled();
+
+    await userEvent.upload(
+      input,
+      new File(["Data,Descrição,Valor"], "teste.csv"),
+    );
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("mostra um aviso na tela se a hospedagem responder 413 sem JSON", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response("Too Large", { status: 413 })),
+    );
+    render(
+      <FinancialStatementImportDialog
+        open
+        onOpenChange={vi.fn()}
+        categories={categories}
+        onImported={vi.fn()}
+      />,
+    );
+    await userEvent.upload(
+      screen.getByLabelText("Selecionar extrato CSV, XLS ou XLSX"),
+      new File(["Data,Descrição,Valor"], "teste.csv"),
+    );
+    expect((await screen.findByRole("alert")).textContent).toMatch(/até 4 MB/);
   });
 });

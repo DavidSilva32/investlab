@@ -20,6 +20,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { getApiMessage } from "@/lib/api-message";
+import {
+  IMPORT_UPLOAD_LIMIT_LABEL,
+  IMPORT_UPLOAD_MAX_BYTES,
+  IMPORT_UPLOAD_TOO_LARGE,
+} from "@/lib/import-upload";
 import { apiRequest } from "@/lib/api-client";
 import { toast } from "sonner";
 import { FinancialCategoryPicker } from "@/app/(private)/financas/_components/financial-category-picker";
@@ -177,6 +182,7 @@ async function postPreview(file: File) {
     method: "POST",
     body: form,
   });
+  if (response.status === 413) throw new Error(IMPORT_UPLOAD_TOO_LARGE);
   let body: unknown;
   try {
     body = await response.json();
@@ -201,6 +207,7 @@ export function FinancialStatementImportDialog({
 }) {
   const requestGeneration = useRef(0);
   const [file, setFile] = useState<File | null>(null);
+  const [sizeError, setSizeError] = useState(false);
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
   const [reviewRows, setReviewRows] = useState<ReviewRow[]>([]);
   const [rememberCategories, setRememberCategories] = useState(true);
@@ -344,6 +351,7 @@ export function FinancialStatementImportDialog({
   const reset = () => {
     requestGeneration.current += 1;
     setFile(null);
+    setSizeError(false);
     setPreview(null);
     setReviewRows([]);
     setRememberCategories(true);
@@ -364,6 +372,10 @@ export function FinancialStatementImportDialog({
     if (!selected) return;
     const generation = ++requestGeneration.current;
     setFile(selected);
+    if (selected.size > IMPORT_UPLOAD_MAX_BYTES) {
+      setSizeError(true);
+      return;
+    }
     setLoading(true);
     try {
       const result = await postPreview(selected);
@@ -391,6 +403,13 @@ export function FinancialStatementImportDialog({
       );
     } catch (caught) {
       if (generation !== requestGeneration.current) return;
+      if (
+        caught instanceof Error &&
+        caught.message === IMPORT_UPLOAD_TOO_LARGE
+      ) {
+        setSizeError(true);
+        return;
+      }
       toast.error(
         caught instanceof Error
           ? caught.message
@@ -540,21 +559,35 @@ export function FinancialStatementImportDialog({
             <FileSpreadsheet className="size-5 shrink-0 text-primary" />
             <span className="min-w-0 flex-1 break-words">
               {file?.name ??
-                "Escolha um arquivo CSV, XLS ou XLSX (até 5 MB e 500 linhas)."}
+                `Escolha um arquivo CSV, XLS ou XLSX (até ${IMPORT_UPLOAD_LIMIT_LABEL} e 500 linhas).`}
             </span>
             <input
               type="file"
               accept=".csv,.xls,.xlsx"
               aria-label="Selecionar extrato CSV, XLS ou XLSX"
               className="sr-only"
-              onChange={(event) =>
-                void chooseFile(event.target.files?.[0] ?? null)
+              aria-describedby={
+                sizeError ? "statement-import-size-error" : undefined
               }
+              onChange={(event) => {
+                const selected = event.target.files?.[0];
+                event.target.value = "";
+                void chooseFile(selected ?? null);
+              }}
             />
             <span className="ml-auto shrink-0 text-primary">
               Selecionar arquivo
             </span>
           </label>
+          {sizeError && (
+            <p
+              id="statement-import-size-error"
+              role="alert"
+              className="text-sm text-destructive"
+            >
+              {IMPORT_UPLOAD_TOO_LARGE}
+            </p>
+          )}
           {loading && (
             <p role="status" className="text-sm text-muted-foreground">
               Lendo e conferindo o arquivo…

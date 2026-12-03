@@ -16,6 +16,11 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { getApiMessage } from "@/lib/api-message";
+import {
+  IMPORT_UPLOAD_LIMIT_LABEL,
+  IMPORT_UPLOAD_MAX_BYTES,
+  IMPORT_UPLOAD_TOO_LARGE,
+} from "@/lib/import-upload";
 import type { InstrumentKind } from "@/lib/instrument-kind";
 import type { B3PositionSnapshotComparison } from "@/backend/services/b3-position-snapshot-summary";
 import {
@@ -302,6 +307,8 @@ export function PortfolioImport({
     referenceDate?: string,
     reconciliationDecisions?: ReconciliationDecision[],
   ) {
+    if (file.size > IMPORT_UPLOAD_MAX_BYTES)
+      throw new ApiMessageError(IMPORT_UPLOAD_TOO_LARGE);
     const form = new FormData();
     form.append("file", file);
     if (referenceDate) form.append("referenceDate", referenceDate);
@@ -311,6 +318,8 @@ export function PortfolioImport({
         JSON.stringify(reconciliationDecisions),
       );
     const response = await fetch(endpoint, { method: "POST", body: form });
+    if (response.status === 413)
+      throw new ApiMessageError(IMPORT_UPLOAD_TOO_LARGE);
     const body = (await response.json()) as MutationResponse & Preview;
     if (!response.ok)
       throw new ApiMessageError(
@@ -348,7 +357,11 @@ export function PortfolioImport({
         } catch (error) {
           return {
             file,
-            error: "Prévia indisponível.",
+            error:
+              error instanceof ApiMessageError &&
+              error.message === IMPORT_UPLOAD_TOO_LARGE
+                ? error.message
+                : "Prévia indisponível.",
             notification:
               error instanceof ApiMessageError
                 ? `${file.name}: ${error.message}`
@@ -622,7 +635,8 @@ export function PortfolioImport({
                 Selecione os arquivos para revisar
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                A importação só é concluída depois da sua confirmação.
+                XLSX de até {IMPORT_UPLOAD_LIMIT_LABEL} por arquivo. Revise
+                antes de confirmar.
               </p>
             </div>
           </div>

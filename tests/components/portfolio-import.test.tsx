@@ -1833,3 +1833,44 @@ it("groups many possible matches and expands or collapses the extra options", as
     screen.getAllByRole("button", { name: /como a mesma posição/ }),
   ).toHaveLength(3);
 });
+
+describe("limite de upload da B3", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("avisa por arquivo e mantém o envio dos demais", async () => {
+    const fetcher = vi.fn().mockResolvedValue(Response.json(positionPreview));
+    vi.stubGlobal("fetch", fetcher);
+    const { container } = render(<PortfolioImport />);
+    const input = container.querySelector('input[type="file"]')!;
+    const grande = new File([new Uint8Array(4_000_001)], "grande.xlsx");
+    const limite = new File([new Uint8Array(4_000_000)], "limite.xlsx");
+    fireEvent.change(input, { target: { files: [grande, limite] } });
+
+    expect(
+      await screen.findByText(
+        "grande.xlsx: Arquivo grande demais. Escolha um arquivo de até 4 MB.",
+      ),
+    ).toBeTruthy();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0][1].body.get("file")).toBe(limite);
+  });
+
+  it("traduz o 413 mesmo quando a hospedagem não envia JSON", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response("Too Large", { status: 413 })),
+    );
+    const { container } = render(<PortfolioImport />);
+    fireEvent.change(container.querySelector('input[type="file"]')!, {
+      target: { files: [spreadsheet("teste.xlsx")] },
+    });
+    expect(
+      await screen.findByText(
+        "teste.xlsx: Arquivo grande demais. Escolha um arquivo de até 4 MB.",
+      ),
+    ).toBeTruthy();
+  });
+});
