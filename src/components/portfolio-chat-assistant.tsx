@@ -932,7 +932,7 @@ function AssistantConversation({
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold">Assistente da carteira</h2>
           <p className="text-xs text-muted-foreground">
-            Respostas guiadas com seus dados
+            Respostas com seus dados
           </p>
         </div>
         <Button
@@ -1305,7 +1305,7 @@ function AssistantConversation({
                     setDraft(event.target.value);
                   }}
                   aria-label="Escreva uma pergunta para o assistente"
-                  placeholder="Pergunte sobre a carteira ou peça um cadastro"
+                  placeholder="Sua pergunta"
                   autoComplete="off"
                   disabled={Boolean(pendingMessage) || isPortfolioQueryPending}
                   className="min-w-0 flex-1"
