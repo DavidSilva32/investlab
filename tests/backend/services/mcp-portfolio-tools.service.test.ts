@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   updateManualPosition: vi.fn(),
   deleteManualPosition: vi.fn(),
   getEmergencyReserveSummary: vi.fn(),
+  getEmergencyReserveYield: vi.fn(),
   getObjectivesOverview: vi.fn(),
   updateObjective: vi.fn(),
   createObjective: vi.fn(),
@@ -39,6 +40,9 @@ vi.mock("@/backend/services/manual-portfolio-position.service", () => ({
     update: mocks.updateManualPosition,
     delete: mocks.deleteManualPosition,
   },
+}));
+vi.mock("@/backend/services/emergency-reserve-yield.service", () => ({
+  emergencyReserveYieldService: { getYield: mocks.getEmergencyReserveYield },
 }));
 vi.mock("@/backend/services/emergency-reserve.service", () => ({
   emergencyReserveService: {
@@ -234,6 +238,33 @@ describe("McpPortfolioToolsService read tools", () => {
     expect(result.comparison).toMatchObject({
       baselineMonth: "2026-10",
       delta: { income: "10.00", expenses: null, periodResult: null },
+    });
+  });
+
+  it("uses one financial snapshot when both requested months are the same", async () => {
+    mocks.getFinancialOverview.mockResolvedValue({
+      month: "2026-11",
+      summary: {
+        realizedIncome: "100.01",
+        realizedExpenses: null,
+        recordedBalance: "100.01",
+        completeness: "recorded_only",
+      },
+      categoryBreakdown: { income: [], expenses: [] },
+    });
+
+    const result = await service.getMyFinancialSummary(
+      "owner",
+      "2026-11",
+      "2026-11",
+    );
+
+    expect(mocks.getFinancialOverview).toHaveBeenCalledExactlyOnceWith(
+      "2026-11",
+    );
+    expect(result.comparison).toMatchObject({
+      baselineMonth: "2026-11",
+      delta: { income: "0.00", expenses: null, periodResult: "0.00" },
     });
   });
 
@@ -1169,6 +1200,99 @@ describe("McpPortfolioToolsService read tools", () => {
     ]);
     expect(outdated.objectives.map(({ id }) => id)).toEqual(["old"]);
     expect(missing.objectives.map(({ id }) => id)).toEqual(["unknown"]);
+  });
+
+  it("queries the reserve scenario under the token owner and preserves unknown returns", async () => {
+    mocks.getEmergencyReserveYield.mockResolvedValue({
+      status: "missing_cdi_percentage",
+      monthRealizedGrossCents: null,
+    });
+    const input = { month: "2026-11" };
+
+    await expect(
+      service.getMyEmergencyReserveYield(
+        "reserve-owner",
+        input,
+        "reserve-request",
+      ),
+    ).resolves.toEqual({
+      status: "missing_cdi_percentage",
+      monthRealizedGrossCents: null,
+    });
+
+    expect(mocks.runWithDataOwnerCall).toHaveBeenCalledExactlyOnceWith(
+      "reserve-owner",
+    );
+    expect(mocks.getEmergencyReserveYield).toHaveBeenCalledExactlyOnceWith(
+      input,
+      "reserve-request",
+    );
+    expect(mocks.runWithDataOwnerCall.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.getEmergencyReserveYield.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("combines textual and tracked-balance filters and orders observed dates", async () => {
+    mocks.getObjectivesOverview.mockResolvedValue({
+      objectives: [
+        {
+          id: "new",
+          name: "Meta de Viagem 2027",
+          balanceTracking: { observedOn: "2026-11-02" },
+        },
+        { id: "missing", name: "Meta de Viagem 2028", balanceTracking: null },
+        {
+          id: "old",
+          name: "Meta de Viagem 2026",
+          balanceTracking: { observedOn: "2026-10-01" },
+        },
+        {
+          id: "other",
+          name: "Reserva",
+          balanceTracking: { observedOn: "2026-09-01" },
+        },
+      ],
+    });
+
+    const sorted = await service.getMyObjectives("owner", "req", {
+      name: "  VIAGEM ",
+      sortBy: "oldest_observation",
+    });
+    const tracked = await service.getMyObjectives("owner", "req", {
+      name: "Viagem",
+      tracking: "observed",
+      sortBy: "oldest_observation",
+    });
+    expect(sorted.objectives.map(({ id }) => id)).toEqual([
+      "old",
+      "new",
+      "missing",
+    ]);
+    expect(tracked.objectives.map(({ id }) => id)).toEqual(["old", "new"]);
+  });
+
+  it("ranks the amounts still needed, using IDs for ties and putting missing amounts last", async () => {
+    mocks.getObjectivesOverview.mockResolvedValue({
+      objectives: [
+        { id: "d", name: "Unknown D", remainingAmount: null },
+        { id: "b", name: "Known B", remainingAmount: 10 },
+        { id: "c", name: "Unknown C", remainingAmount: null },
+        { id: "a", name: "Known A", remainingAmount: 10 },
+        { id: "e", name: "Known E", remainingAmount: 4 },
+      ],
+    });
+
+    const ranked = await service.getMyObjectives("owner", "req", {
+      sortBy: "remaining_asc",
+    });
+
+    expect(ranked.objectives.map(({ id }) => id)).toEqual([
+      "e",
+      "a",
+      "b",
+      "c",
+      "d",
+    ]);
   });
 
   it("reads strategy, allocation, and monthly review in the connected owner's context", async () => {

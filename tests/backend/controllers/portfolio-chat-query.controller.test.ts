@@ -5,6 +5,8 @@ const read = vi.hoisted(() => ({
   getYield: vi.fn(),
   getMyFinancialSummary: vi.fn(),
   getMyObjectives: vi.fn(),
+  concentrationAnswer: vi.fn(),
+  reconciliationAnswer: vi.fn(),
 }));
 const logger = vi.hoisted(() => ({ info: vi.fn() }));
 vi.mock("@/backend/services/portfolio-chat-query.service", () => ({
@@ -16,6 +18,13 @@ vi.mock("@/backend/services/emergency-reserve-yield.service", () => ({
 }));
 vi.mock("@/backend/services/mcp-portfolio-tools.service", () => ({
   mcpPortfolioToolsService: read,
+}));
+
+vi.mock("@/backend/services/portfolio-chat-concentration.service", () => ({
+  portfolioChatConcentrationService: { answer: read.concentrationAnswer },
+}));
+vi.mock("@/backend/services/portfolio-chat-reconciliation.service", () => ({
+  portfolioChatReconciliationService: { answer: read.reconciliationAnswer },
 }));
 
 import { PortfolioChatQueryController } from "@/backend/controllers/portfolio-chat-query.controller";
@@ -30,6 +39,70 @@ const makeRequest = (body: string) =>
 
 describe("PortfolioChatQueryController", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it("routes concentration and reconciliation only in the authorized read context", async () => {
+    read.concentrationAnswer.mockResolvedValue({
+      message: "Concentração por classe",
+    });
+    read.reconciliationAnswer.mockResolvedValue({
+      message: "Pendências atuais",
+    });
+    const c = new PortfolioChatQueryController();
+    const portfolio = {
+      intent: "portfolio-concentration",
+      dimension: "class",
+      limit: 3,
+    };
+    const reconciliation = {
+      intent: "reconciliation-status",
+      mode: "pending",
+      query: "PETR4",
+      side: "BUY",
+    };
+    await expect(
+      c.post(makeRequest(JSON.stringify(portfolio)), "no-auth"),
+    ).rejects.toMatchObject({ statusCode: 401 });
+    await expect(
+      c.post(makeRequest(JSON.stringify(reconciliation)), "no-auth"),
+    ).rejects.toMatchObject({ statusCode: 401 });
+    expect(read.concentrationAnswer).not.toHaveBeenCalled();
+    expect(read.reconciliationAnswer).not.toHaveBeenCalled();
+    await runWithDataOwner("owner", async () => {
+      const a = await c.post(
+        makeRequest(JSON.stringify({ ...portfolio, userId: "not-owner" })),
+        "req-c",
+      );
+      const b = await c.post(
+        makeRequest(JSON.stringify({ ...reconciliation, userId: "not-owner" })),
+        "req-r",
+      );
+      expect(await a.json()).toEqual({ message: "Concentração por classe" });
+      expect(await b.json()).toEqual({ message: "Pendências atuais" });
+    });
+    expect(read.concentrationAnswer).toHaveBeenCalledWith(
+      { dimension: "class", limit: 3 },
+      "req-c",
+    );
+    expect(read.reconciliationAnswer).toHaveBeenCalledWith(
+      { mode: "pending", assetQuery: "PETR4", side: "BUY" },
+      "req-r",
+    );
+  });
+
+  it.each([
+    { intent: "portfolio-concentration", dimension: "all" },
+    { intent: "portfolio-concentration", dimension: "asset", limit: 100 },
+    { intent: "reconciliation-status", mode: "unlink" },
+  ])("rejects invalid or mutating analysis requests: %j", async (input) => {
+    await expect(
+      new PortfolioChatQueryController().post(
+        makeRequest(JSON.stringify(input)),
+        "bad",
+      ),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    expect(read.concentrationAnswer).not.toHaveBeenCalled();
+    expect(read.reconciliationAnswer).not.toHaveBeenCalled();
+  });
 
   it("validates and delegates a portfolio query", async () => {
     chat.query.mockResolvedValue({ message: "Encontrado", items: [] });
@@ -274,5 +347,171 @@ describe("authenticated chat read queries", () => {
     expect(read.getYield).not.toHaveBeenCalled();
     expect(read.getMyFinancialSummary).not.toHaveBeenCalled();
     expect(read.getMyObjectives).not.toHaveBeenCalled();
+  });
+});
+
+describe("native chat distinguishes missing figures from zero", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const ask = (payload: Record<string, unknown>) =>
+    runWithDataOwner("signed-in-owner", async () => {
+      const response = await new PortfolioChatQueryController().post(
+        makeRequest(JSON.stringify(payload)),
+        "req-edge",
+      );
+      return response.json();
+    });
+
+  it("explains when the reserve balance has not been recorded", async () => {
+    read.getYield.mockResolvedValue({ status: "missing_balance" });
+    await expect(ask({ intent: "reserve-yield" })).resolves.toEqual({
+      message: expect.stringContaining("Ainda não tenho um saldo registrado"),
+    });
+  });
+
+  const scenario = (overrides: Record<string, unknown>) => ({
+    status: "partial",
+    balanceCents: "1000000",
+    balanceDate: null,
+    cdiPercentage: 100,
+    cdiSource: { latestDate: null },
+    dailyGrossCents: null,
+    monthObservedRateScenarioGrossCents: null,
+    monthProjectionGrossCents: null,
+    month: "2026-12",
+    officialMonthCount: 0,
+    todayRateStatus: "unavailable",
+    todayGrossCents: null,
+    ...overrides,
+  });
+
+  it.each([
+    ["weekend", "Hoje é fim de semana"],
+    ["estimated_market_holiday", "não conta hoje como dia útil"],
+  ])(
+    "explains the %s rather than implying a regular business day",
+    async (todayRateStatus, phrase) => {
+      read.getYield.mockResolvedValue(
+        scenario({ todayRateStatus, todayGrossCents: "0" }),
+      );
+      const { message } = await ask({
+        intent: "reserve-yield",
+        cdiPercentage: 100,
+      });
+      expect(message).toContain(phrase);
+      expect(message).toContain("Não há dados suficientes");
+      expect(message).not.toContain("Por dia útil:");
+    },
+  );
+
+  it("reports a published same-day rate apart from an unavailable month", async () => {
+    read.getYield.mockResolvedValue(
+      scenario({ todayRateStatus: "published", todayGrossCents: "450" }),
+    );
+    const { message } = await ask({
+      intent: "reserve-yield",
+      cdiPercentage: 100,
+    });
+    expect(message).toContain("Hoje, à taxa já publicada");
+    expect(message).toContain("4,50");
+    expect(message).toContain("Não há dados suficientes");
+  });
+
+  it("can show a complete historical scenario without today's rate or a forecast", async () => {
+    read.getYield.mockResolvedValue(
+      scenario({
+        month: "2026-11",
+        monthObservedRateScenarioGrossCents: "12133",
+        officialMonthCount: 19,
+      }),
+    );
+    const { message } = await ask({
+      intent: "reserve-yield",
+      month: "2026-11",
+      cdiPercentage: 100,
+    });
+    expect(message).toContain("Em novembro de 2026");
+    expect(message).toContain("121,33");
+    expect(message).not.toContain("Não há dados suficientes");
+    expect(message).not.toContain("Hoje, à taxa já publicada");
+    expect(message).not.toContain("Projeção para o mês inteiro");
+  });
+
+  it("defaults to the current month in São Paulo and falls back to requested report labels", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2027-01-01T01:00:00Z"));
+    read.getMyFinancialSummary.mockResolvedValue({
+      month: null,
+      summary: { income: "100.00", expenses: null, periodResult: null },
+      comparison: {
+        baselineMonth: null,
+        baseline: { income: "55.00", expenses: null, periodResult: null },
+        delta: { income: "45.00", expenses: null, periodResult: null },
+      },
+    });
+    try {
+      const { message } = await ask({ intent: "finance-compare" });
+      expect(read.getMyFinancialSummary).toHaveBeenCalledWith(
+        "signed-in-owner",
+        "2026-12",
+        "2026-11",
+      );
+      expect(message).toContain("dezembro de 2026 × novembro de 2026");
+      expect(message).toContain("45,00");
+      expect(message).toContain("sem dados");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not invent a difference when the data source has no comparison", async () => {
+    read.getMyFinancialSummary.mockResolvedValue({
+      month: "2026-11",
+      summary: { income: null, expenses: null, periodResult: null },
+    });
+    await expect(
+      ask({
+        intent: "finance-compare",
+        month: "2026-11",
+        compareMonth: "2026-06",
+      }),
+    ).resolves.toMatchObject({
+      message: "Não consegui comparar os dois meses com os dados registrados.",
+    });
+    expect(read.getMyFinancialSummary).toHaveBeenCalledWith(
+      "signed-in-owner",
+      "2026-11",
+      "2026-06",
+    );
+  });
+
+  it.each([
+    ["missing", "Não encontrei objetivos sem saldo observado"],
+    ["oldest", "não encontrei datas de saldo observado"],
+    ["progress", "não tenho metas e saldos suficientes"],
+  ])("explains an empty %s view", async (review, phrase) => {
+    read.getMyObjectives.mockResolvedValue({
+      objectives:
+        review === "progress"
+          ? [{ name: "Sem meta definida", progressPercent: null }]
+          : [],
+    });
+    const { message } = await ask({ intent: "objective-review", review });
+    expect(message).toContain(phrase);
+  });
+
+  it("limits objective details and discloses how many matching entries are omitted", async () => {
+    read.getMyObjectives.mockResolvedValue({
+      objectives: Array.from({ length: 10 }, (_, index) => ({
+        name: `Objetivo ${index + 1}`,
+      })),
+    });
+    const { message } = await ask({
+      intent: "objective-review",
+      review: "missing",
+    });
+    expect(message).toContain("Objetivo 8");
+    expect(message).not.toContain("Objetivo 9");
+    expect(message).toContain("E mais 2 objetivo(s)");
   });
 });

@@ -259,3 +259,24 @@ describe("BcbReferenceRatesService.getDailyCdiRates", () => {
     ).resolves.toBeNull();
   });
 });
+
+describe("BCB daily CDI feed failures", () => {
+  afterEach(() => fetchMock.mockReset());
+
+  it("returns no usable rate for non-success, malformed responses and transport failure", async () => {
+    fetchMock
+      .mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ data: [] }) })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [{ data: "01/12/2026", valor: 0.05 }],
+      })
+      .mockRejectedValueOnce(new Error("offline"));
+    const service = new BcbReferenceRatesService();
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await expect(
+        service.getDailyCdiRates("2026-12-01", "2026-12-02"),
+      ).resolves.toBeNull();
+    }
+  });
+});

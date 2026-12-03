@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   isPortfolioChatManualPositionRequest,
   isPortfolioChatManualPositionRequestAmbiguous,
@@ -682,5 +682,134 @@ describe("leitura de perguntas em português do dia a dia", () => {
     expect(
       parsePortfolioChatCdiPercentage("voltei a ganhar 10% na poupança"),
     ).toBeUndefined();
+  });
+});
+
+describe("concentração da carteira e conciliação", () => {
+  it.each([
+    ["Onde meu dinheiro tá mais concentrado?", "asset", undefined],
+    ["Quais são os 3 ativos de maior peso na carteira?", "asset", 3],
+    ["Distribuição da carteira por classe", "class", undefined],
+    [
+      "Como tá a alocação dos investimentos por subclasse?",
+      "subclass",
+      undefined,
+    ],
+    ["Qual percentual da carteira tá fora do Brasil?", "geography", undefined],
+  ])(
+    "reads equivalent or parameterized concentration requests: %s",
+    (question, dimension, limit) => {
+      expect(recognizePortfolioChatMessage(question)).toMatchObject({
+        intent: "portfolio-concentration",
+        dimension,
+      });
+      expect(recognizePortfolioChatMessage(question)?.limit).toEqual(limit);
+    },
+  );
+
+  it.each([
+    ["Quais compras ainda não bateram com a B3?", "pending", undefined],
+    ["Tem pendência da B3 em PETR4?", "pending", "PETR4"],
+    ["Quais vendas já foram conciliadas?", "confirmed", undefined],
+    ["Como tá a conciliação das operações?", "summary", undefined],
+    ["Quais compras da B3 ficaram de fora?", "pending", undefined],
+  ])(
+    "reads reconciliation without altering links: %s",
+    (question, reconciliationMode, assetQuery) => {
+      const match = recognizePortfolioChatMessage(question);
+      expect(match).toMatchObject({
+        intent: "reconciliation-status",
+        reconciliationMode,
+      });
+      expect(match?.assetQuery).toEqual(assetQuery);
+    },
+  );
+
+  it("retains a request for only buys or sells, without filtering a request for both", () => {
+    expect(
+      recognizePortfolioChatMessage("Quais compras ainda não bateram com a B3?")
+        ?.reconciliationSide,
+    ).toBe("BUY");
+    expect(
+      recognizePortfolioChatMessage("Quais vendas já foram conciliadas?")
+        ?.reconciliationSide,
+    ).toBe("SELL");
+    expect(
+      recognizePortfolioChatMessage("Conciliação das compras e vendas")
+        ?.reconciliationSide,
+    ).toBeUndefined();
+  });
+
+  it("does not silently substitute the current status for a historical period", () => {
+    expect(
+      recognizePortfolioChatMessage(
+        "Quais compras não bateram com a B3 no mês passado?",
+      ),
+    ).toMatchObject({
+      intent: "reconciliation-status",
+      reconciliationClarification: "historical",
+    });
+  });
+
+  it("does not interpret an unlink command as a read query", () => {
+    expect(
+      recognizePortfolioChatMessage("Desvincule a compra conciliada na B3")
+        ?.intent,
+    ).not.toBe("reconciliation-status");
+  });
+});
+
+describe("datas e limites conversacionais", () => {
+  it("resolves named and relative months across years in São Paulo", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-03-10T12:00:00Z"));
+      expect(
+        recognizePortfolioChatMessage(
+          "Compare despesas de fevereiro com dezembro",
+        ),
+      ).toMatchObject({ month: "2026-02", compareMonth: "2025-12" });
+      expect(
+        recognizePortfolioChatMessage("Meus gastos mudaram no mês anterior?"),
+      ).toMatchObject({ month: "2026-02" });
+      expect(
+        recognizePortfolioChatMessage("Gastei mais de janeiro pra março?"),
+      ).toMatchObject({ month: "2026-03", compareMonth: "2026-01" });
+      expect(
+        recognizePortfolioChatMessage("Compare meus gastos mensais"),
+      ).toMatchObject({ intent: "finance-compare" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("does not interpret a nonpositive CDI percentage as a contracted rate", () => {
+    expect(parsePortfolioChatCdiPercentage("0% do CDI")).toBeUndefined();
+    expect(parsePortfolioChatCdiPercentage("1001% do CDI")).toBeUndefined();
+  });
+  it("distinguishes history, multiple requested tickers, and unqualified B3 imports", () => {
+    expect(
+      recognizePortfolioChatMessage(
+        "Onde meu dinheiro tava concentrado em novembro de 2026?",
+      ),
+    ).toMatchObject({ requiresHistoricalConcentration: true });
+    expect(
+      recognizePortfolioChatMessage(
+        "Onde meu dinheiro tava concentrado ontem?",
+      ),
+    ).toMatchObject({ requiresHistoricalConcentration: true });
+    expect(
+      recognizePortfolioChatMessage(
+        "Quais pendências de PETR4 e VALE3 na conciliação?",
+      ),
+    ).toMatchObject({ reconciliationClarification: "multiple_assets" });
+    expect(
+      recognizePortfolioChatMessage("Que operações da B3 já bateram?"),
+    ).toMatchObject({ reconciliationMode: "confirmed" });
+    expect(recognizePortfolioChatMessage("Negociações da B3")?.intent).not.toBe(
+      "reconciliation-status",
+    );
+    expect(
+      recognizePortfolioChatMessage("Mostra top 20 ativos por peso")?.limit,
+    ).toBe(10);
   });
 });

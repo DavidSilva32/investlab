@@ -11,6 +11,8 @@ export type PortfolioChatIntent =
   | "reserve-yield"
   | "finance-compare"
   | "objective-review"
+  | "portfolio-concentration"
+  | "reconciliation-status"
   | "planning";
 
 export type PortfolioChatObjectiveName = {
@@ -29,6 +31,12 @@ export type PortfolioChatMatch = {
   month?: string;
   compareMonth?: string;
   review?: "missing" | "oldest" | "progress";
+  dimension?: "asset" | "class" | "subclass" | "geography";
+  limit?: number;
+  reconciliationMode?: "summary" | "pending" | "confirmed";
+  reconciliationSide?: "BUY" | "SELL";
+  reconciliationClarification?: "historical" | "multiple_assets";
+  requiresHistoricalConcentration?: boolean;
   assetClassId?:
     "fixed_income" | "brazilian_equities" | "international_etfs" | "fiis";
 };
@@ -418,6 +426,19 @@ const intentClues: Record<PortfolioChatIntent, string[]> = {
     "desembolso",
   ],
   "objective-review": ["objetivos", "metas", "desatualizadas", "progresso"],
+  "portfolio-concentration": [
+    "concentracao",
+    "concentrada",
+    "distribuicao",
+    "alocacao",
+    "exposicao",
+  ],
+  "reconciliation-status": [
+    "conciliacao",
+    "conciliar",
+    "pendencias",
+    "divergencias",
+  ],
   planning: [
     "simular",
     "simulacao",
@@ -941,7 +962,8 @@ function recognizeDomainReads(
       text,
     );
   const comparePeriod =
-    /\b(mes|mensal|meses|passado|anterior)\b/.test(text) || months.length > 0;
+    /\b(mes|mensal|mensais|meses|passado|anterior)\b/.test(text) ||
+    months.length > 0;
   if (
     aboutReserve &&
     yieldSignal &&
@@ -988,6 +1010,105 @@ function recognizeDomainReads(
       });
     }
   }
+  const resultLimitText =
+    /\b(?:top|maiores?|principais)\s+(\d{1,2})\b|\b(\d{1,2})\s+(?:(?:maiores?|principais)|(?:ativos?|posicoes|classes|grupos)\s+(?:com|de)\s+maior)\b/.exec(
+      text,
+    );
+  const requestedLimit = resultLimitText
+    ? Number(resultLimitText[1] ?? resultLimitText[2])
+    : undefined;
+  const dimension =
+    /\b(?:geografi\w*|regi(?:ao|oes)|paise?s|exterior|internaciona\w*|fora do brasil)\b/.test(
+      text,
+    )
+      ? "geography"
+      : /\b(?:subclass\w*|subcategor\w*|tipos? de (?:ativos?|investimentos?))\b/.test(
+            text,
+          )
+        ? "subclass"
+        : /\b(?:class(?:e|es)|categorias?)\b/.test(text)
+          ? "class"
+          : "asset";
+  const portfolioContext =
+    /\b(carteira|dinheiro|patrimonio|ativos?|investimentos?|alocacao|concentracao|exposicao)\b/.test(
+      text,
+    );
+  const concentration =
+    /\b(concentr\w*|alocac\w*|distribuic\w*|distribuid\w*|maiores? (?:pesos?|posicoes?|ativos?)|onde (?:ta|esta) (?:a )?(?:maior parte|maior fatia)|onde (?:eu )?(?:tenho|to com) mais|maior (?:peso|posicao|fatia)|pesa mais|predomina|top \d+)\b/.test(
+      text,
+    );
+  // Simple existing asset/value lookups remain unchanged unless concentration or allocation is requested.
+  if (
+    (portfolioContext && concentration) ||
+    (dimension === "geography" &&
+      portfolioContext &&
+      /\b(?:quanto|percentual|porcentagem|fatia|exposicao)\b/.test(text))
+  ) {
+    results.push({
+      ...read,
+      intent: "portfolio-concentration",
+      dimension,
+      ...(months.length > 0 ||
+      /\b(?:ontem|anteontem|trimestre passado|ano passado)\b/.test(text)
+        ? { requiresHistoricalConcentration: true }
+        : {}),
+      ...(requestedLimit ? { limit: Math.min(10, requestedLimit) } : {}),
+    });
+  }
+
+  const asksConciliation = /\b(concili\w*|reconcili\w*)\b/.test(text);
+  const aboutB3Trades =
+    /\b(?:b3|bolsa|importa\w*)\b/.test(text) &&
+    /\b(?:compras?|vendas?|negociacoes|operacoes|liquidaco(?:es|o)|movimenta\w*|pendencias?|bate\w*|casar?)\b/.test(
+      text,
+    );
+  const unresolved =
+    /\b(?:penden\w*|falta\w*|nao (?:bate\w*|cas\w*|concili\w*|confirm\w*)|sem (?:par|vinculo|confirmacao)|diverg\w*|por (?:casar|conciliar)|ficou de fora|ficaram de fora)\b/.test(
+      text,
+    );
+  const resolved =
+    /\b(?:ja (?:bate\w*|cas\w*|concili\w*|confirm\w*)|confirmad\w*|conciliad\w*|vinculad\w*)\b/.test(
+      text,
+    );
+  const explicitMutation =
+    /\b(?:cancela\w*|desvincul\w*|exclu\w*|apaga\w*)\b/.test(text);
+  if (
+    !explicitMutation &&
+    (asksConciliation || (aboutB3Trades && (unresolved || resolved)))
+  ) {
+    const tickers = [
+      ...new Set(
+        [...text.matchAll(/\b[a-z]{4}\d{1,2}f?\b/g)].map(([ticker]) =>
+          ticker.toUpperCase(),
+        ),
+      ),
+    ];
+    const buys = /\b(?:compras?|comprei|comprad[oa]s?)\b/.test(text);
+    const sells = /\b(?:vendas?|vendi|vendid[oa]s?)\b/.test(text);
+    const hasHistoricalFocus =
+      months.length > 0 ||
+      /\b(?:meses atras|ano passado|trimestre|semestre|desde|entre os dias|ontem|anteontem)\b/.test(
+        text,
+      );
+    results.push({
+      ...read,
+      intent: "reconciliation-status",
+      reconciliationMode:
+        unresolved === resolved
+          ? "summary"
+          : unresolved
+            ? "pending"
+            : "confirmed",
+      ...(buys !== sells ? { reconciliationSide: buys ? "BUY" : "SELL" } : {}),
+      ...(tickers.length === 1 ? { assetQuery: tickers[0] } : {}),
+      ...(hasHistoricalFocus
+        ? { reconciliationClarification: "historical" as const }
+        : tickers.length > 1
+          ? { reconciliationClarification: "multiple_assets" as const }
+          : {}),
+    });
+  }
+
   return results;
 }
 

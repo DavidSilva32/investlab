@@ -203,6 +203,8 @@ describe("PortfolioChatAssistant", () => {
       "Quanto pingou no meu fundo de emergência em outubro de 2026?",
     );
     await screen.findByText("A quanto do CDI ela rende?");
+    await askQuestion(user, "0% do CDI");
+    await screen.findByText(/Informe um percentual do CDI maior que zero/);
     await askQuestion(user, "A 105,5% do CDI");
     await screen.findByText("Rendimento bruto estimado.");
     expect(calls).toEqual([
@@ -239,6 +241,88 @@ describe("PortfolioChatAssistant", () => {
     expect(calls).toEqual([
       { intent: "finance-compare", month: "2026-11", compareMonth: "2026-10" },
     ]);
+  });
+
+  it("routes concentration and reconciliation paraphrases to separate read-only calls", async () => {
+    const user = userEvent.setup();
+    const bodies: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        if (!String(input).includes("/api/portfolio/chat/query"))
+          return jsonResponse({ objectives: [] });
+        const body = JSON.parse(String(init?.body));
+        bodies.push(body);
+        return jsonResponse({
+          message:
+            body.intent === "portfolio-concentration"
+              ? "Classes com maior peso."
+              : "Pendência em PETR4.",
+        });
+      }),
+    );
+    renderAssistant();
+    await user.click(
+      screen.getByRole("button", { name: "Abrir assistente da carteira" }),
+    );
+    await askQuestion(
+      user,
+      "Como tá a distribuição da minha carteira por classe?",
+    );
+    await screen.findByText("Classes com maior peso.");
+    await askQuestion(user, "Quais compras de PETR4 não bateram com a B3?");
+    await screen.findByText("Pendência em PETR4.");
+    await askQuestion(user, "Quais compras não bateram com a B3 mês passado?");
+    await screen.findByText(/Só consigo consultar o estado atual/);
+    expect(bodies).toEqual([
+      { intent: "portfolio-concentration", dimension: "class" },
+      {
+        intent: "reconciliation-status",
+        query: "PETR4",
+        mode: "pending",
+        side: "BUY",
+      },
+    ]);
+  });
+
+  it("asks for one ticker and does not substitute today's allocation for history", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn((_input: RequestInfo | URL) =>
+      jsonResponse({ objectives: [] }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    renderAssistant();
+    await user.click(
+      screen.getByRole("button", { name: "Abrir assistente da carteira" }),
+    );
+    await askQuestion(
+      user,
+      "Quais pendências de PETR4 e VALE3 na conciliação?",
+    );
+    await screen.findByText(/Qual ticker da B3/);
+    await askQuestion(user, "Onde meu dinheiro tava concentrado ontem?");
+    await screen.findByText(/Revisão mensal da carteira/);
+    expect(
+      fetchMock.mock.calls.some(([input]) =>
+        String(input).includes("/api/portfolio/chat/query"),
+      ),
+    ).toBe(false);
+  });
+
+  it("accepts a typed choice for the planning suggestion", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => jsonResponse({ objectives: [] })),
+    );
+    renderAssistant();
+    await user.click(
+      screen.getByRole("button", { name: "Abrir assistente da carteira" }),
+    );
+    await askQuestion(user, "Cenário");
+    await screen.findByRole("link", { name: "Quero simular um plano" });
+    await askQuestion(user, "isso");
+    await screen.findByText("Você ainda não tem objetivos cadastrados.");
   });
 
   it("offers compact current portfolio and class queries as opening actions", async () => {

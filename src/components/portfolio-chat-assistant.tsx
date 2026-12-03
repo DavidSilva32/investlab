@@ -105,7 +105,9 @@ type PortfolioChatQueryMatch = PortfolioChatMatch & {
     | "asset-list"
     | "reserve-yield"
     | "finance-compare"
-    | "objective-review";
+    | "objective-review"
+    | "portfolio-concentration"
+    | "reconciliation-status";
 };
 function isRemotePortfolioChatMatch(
   match: PortfolioChatMatch,
@@ -116,7 +118,9 @@ function isRemotePortfolioChatMatch(
     match.intent === "asset-list" ||
     match.intent === "reserve-yield" ||
     match.intent === "finance-compare" ||
-    match.intent === "objective-review"
+    match.intent === "objective-review" ||
+    match.intent === "portfolio-concentration" ||
+    match.intent === "reconciliation-status"
   );
 }
 
@@ -197,6 +201,16 @@ const prompts = [
     id: "objective-review",
     label: "Quais metas estão sem saldo informado?",
     Icon: Target,
+  },
+  {
+    id: "portfolio-concentration",
+    label: "Onde meu dinheiro está mais concentrado na carteira?",
+    Icon: ChartNoAxesCombined,
+  },
+  {
+    id: "reconciliation-status",
+    label: "Quais compras ainda não bateram com a B3?",
+    Icon: Wallet,
   },
 ] as const;
 const allPromptSuggestions: PortfolioChatIntent[] = [
@@ -455,20 +469,38 @@ function AssistantConversation({
       setIntent(null);
       setAssetChoices([]);
       setAssetList([]);
+      if (
+        (match.intent === "reconciliation-status" &&
+          match.reconciliationClarification) ||
+        (match.intent === "portfolio-concentration" &&
+          match.requiresHistoricalConcentration)
+      ) {
+        const message =
+          match.intent === "portfolio-concentration"
+            ? "Só consigo detalhar a concentração da carteira atual. Para consultar um fechamento anterior, abra a Revisão mensal da carteira."
+            : match.reconciliationClarification === "multiple_assets"
+              ? "Consigo consultar um ativo por vez. Qual ticker da B3 você quer verificar primeiro?"
+              : "Só consigo consultar o estado atual da conciliação de negociações da B3, não de um período passado. Quer ver as pendências atuais?";
+        addMessage("assistant", message);
+        setIsPortfolioQueryPending(false);
+        return;
+      }
       try {
         const response = await fetch("/api/portfolio/chat/query", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             intent: match.intent,
-            ...(match.assetQuery ? { query: match.assetQuery } : {}),
-            ...(match.assetClassId ? { assetClassId: match.assetClassId } : {}),
-            ...(match.cdiPercentage !== undefined
-              ? { cdiPercentage: match.cdiPercentage }
-              : {}),
-            ...(match.month ? { month: match.month } : {}),
-            ...(match.compareMonth ? { compareMonth: match.compareMonth } : {}),
-            ...(match.review ? { review: match.review } : {}),
+            query: match.assetQuery,
+            assetClassId: match.assetClassId,
+            cdiPercentage: match.cdiPercentage,
+            month: match.month,
+            compareMonth: match.compareMonth,
+            review: match.review,
+            dimension: match.dimension,
+            limit: match.limit,
+            mode: match.reconciliationMode,
+            side: match.reconciliationSide,
           }),
         });
         const data = (await response.json()) as PortfolioChatQueryResponse;
@@ -760,12 +792,17 @@ function AssistantConversation({
       const percentage = parsePortfolioChatCdiPercentage(
         message.replace(/[.!?]$/, ""),
       );
-      if (percentage !== undefined) {
-        addMessage("user", message);
-        setDraft("");
+      addMessage("user", message);
+      setDraft("");
+      if (percentage === undefined) {
+        addMessage(
+          "assistant",
+          "Informe um percentual do CDI maior que zero e de até 1.000%, por exemplo, 105% do CDI.",
+        );
+      } else {
         void queryPortfolio({ ...pendingCdiMatch, cdiPercentage: percentage });
-        return true;
       }
+      return true;
     }
 
     setPendingCdiMatch(null);
@@ -1243,41 +1280,49 @@ function QuickPrompts({
 }) {
   return (
     <div className="ml-9 space-y-2" role="group" aria-label="Perguntas rápidas">
-      {suggestions.map((suggestion) => {
-        if (suggestion === "planning") {
+      {suggestions
+        .flatMap<(typeof prompts)[number] | { id: "planning" }>(
+          (suggestion) => {
+            if (suggestion === "planning") return [{ id: "planning" } as const];
+            return prompts.filter(({ id }) => id === suggestion);
+          },
+        )
+        .map((prompt) => {
+          if (prompt.id === "planning") {
+            return (
+              <Button
+                asChild
+                key={prompt.id}
+                variant="outline"
+                className="h-auto min-h-10 w-full justify-start gap-2 whitespace-normal py-2 text-left"
+              >
+                <Link href="/planejamento">
+                  <ChartNoAxesCombined
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-primary"
+                  />
+                  Quero simular um plano
+                </Link>
+              </Button>
+            );
+          }
+          const { id, label, Icon } = prompt;
           return (
             <Button
-              asChild
-              key={suggestion}
+              key={id}
+              type="button"
               variant="outline"
               className="h-auto min-h-10 w-full justify-start gap-2 whitespace-normal py-2 text-left"
+              onClick={() => onChoose(id, label)}
             >
-              <Link href="/planejamento">
-                <ChartNoAxesCombined
-                  aria-hidden="true"
-                  className="size-4 shrink-0 text-primary"
-                />
-                Quero simular um plano
-              </Link>
+              <Icon
+                aria-hidden="true"
+                className="size-4 shrink-0 text-primary"
+              />
+              {label}
             </Button>
           );
-        }
-        const prompt = prompts.find(({ id }) => id === suggestion);
-        if (!prompt) return null;
-        const { id, label, Icon } = prompt;
-        return (
-          <Button
-            key={id}
-            type="button"
-            variant="outline"
-            className="h-auto min-h-10 w-full justify-start gap-2 whitespace-normal py-2 text-left"
-            onClick={() => onChoose(id, label)}
-          >
-            <Icon aria-hidden="true" className="size-4 shrink-0 text-primary" />
-            {label}
-          </Button>
-        );
-      })}
+        })}
     </div>
   );
 }

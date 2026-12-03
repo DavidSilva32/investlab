@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { ApplicationError } from "@/backend/errors/application-error";
+import { portfolioChatConcentrationService } from "@/backend/services/portfolio-chat-concentration.service";
+import { portfolioChatReconciliationService } from "@/backend/services/portfolio-chat-reconciliation.service";
 import { emergencyReserveYieldService } from "@/backend/services/emergency-reserve-yield.service";
 import { mcpPortfolioToolsService } from "@/backend/services/mcp-portfolio-tools.service";
 import {
@@ -54,6 +56,17 @@ const requestSchema = z.union([
   z.object({
     intent: z.literal("objective-review"),
     review: z.enum(["missing", "oldest", "progress"]),
+  }),
+  z.object({
+    intent: z.literal("portfolio-concentration"),
+    dimension: z.enum(["asset", "class", "subclass", "geography"]),
+    limit: z.number().int().min(1).max(10).optional(),
+  }),
+  z.object({
+    intent: z.literal("reconciliation-status"),
+    mode: z.enum(["summary", "pending", "confirmed"]),
+    side: z.enum(["BUY", "SELL"]).optional(),
+    query: z.string().trim().min(1).max(24).optional(),
   }),
 ]);
 
@@ -134,10 +147,7 @@ function reserveAnswer(
     lines.push(
       `• Projeção para o mês inteiro: ${formatCurrencyCents(result.monthProjectionGrossCents)} brutos, mantendo a taxa mais recente nos dias úteis ainda não publicados.`,
     );
-  } else if (
-    result.monthObservedRateScenarioGrossCents === null ||
-    result.missingOfficialDates.length > 0
-  ) {
+  } else if (result.monthObservedRateScenarioGrossCents === null) {
     lines.push(`• Não há dados suficientes para calcular o total de ${month}.`);
   }
   if (result.todayRateStatus === "weekend") {
@@ -241,6 +251,28 @@ export class PortfolioChatQueryController {
       throw new ApplicationError("Revise a pergunta enviada.", 400);
 
     const input = parsed.data;
+    if (
+      input.intent === "portfolio-concentration" ||
+      input.intent === "reconciliation-status"
+    ) {
+      authenticatedOwner();
+      const result =
+        input.intent === "portfolio-concentration"
+          ? await portfolioChatConcentrationService.answer(
+              { dimension: input.dimension, limit: input.limit },
+              requestId,
+            )
+          : await portfolioChatReconciliationService.answer(
+              { mode: input.mode, assetQuery: input.query, side: input.side },
+              requestId,
+            );
+      logger.info("portfolio_chat_query_completed", {
+        requestId,
+        intent: input.intent,
+        resultCount: 0,
+      });
+      return Response.json(result);
+    }
     if (
       input.intent === "reserve-yield" ||
       input.intent === "finance-compare" ||

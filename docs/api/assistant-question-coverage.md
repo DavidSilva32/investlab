@@ -21,6 +21,11 @@ O chat da carteira também passa a oferecer os três caminhos de leitura (CDI, c
 
 Os testes cobrem variantes como “quanto rende”, “quanto pinga” e “que juros tá dando”; “gastei mais” e “as saídas aumentaram”; “metas desatualizadas” e “objetivos que estão mais perto de completar”. Ao acrescentar um novo grupo de perguntas, inclua formulações coloquiais, abreviações, referências relativas de tempo, ambiguidades, respostas curtas de confirmação e exemplos fora do escopo.
 
+## Segunda entrega: carteira e conciliação B3
+
+- **Concentração:** “Onde meu dinheiro tá mais concentrado?”, “Quais os 3 ativos de maior peso?”, “Como tá a alocação por subclasse?” e “Quanto da carteira tá fora do Brasil?”. O backend usa a avaliação e a classificação da carteira, com data quando disponível, e separa posições sem valor ou sem classificação. As participações são sobre o valor conhecido, não sobre ativos sem preço. A concentração histórica não usa a carteira atual como substituto.
+- **Conciliação:** “Quais compras ainda não bateram com a B3?”, “Tem pendência em PETR4?” e “Quais vendas já foram conciliadas?”. O backend consulta negociações da B3 e movimentos de liquidação da conta, distingue confirmações, candidatos, ambiguidades e falta de par e não trata separações intencionais como pendências. É uma fotografia atual, não um histórico de eventos nem o vínculo de posições. Não altera conciliações.
+
 ## Próximos recortes
 
 - **Finanças:** recortes de período, categoria e conta; evolução realizada vs. prevista; principais categorias que explicam a variação. Reutilizar o tratamento de transferências e estornos, em vez de somar lançamentos brutos.
