@@ -41,7 +41,7 @@ describe("public home route", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: "Organize seu dinheiro. Invista com mais clareza.",
+        name: "Entenda para onde foi seu dinheiro e quanto sobrou no mês.",
       }),
     ).toBeTruthy();
   });

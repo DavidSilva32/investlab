@@ -43,7 +43,7 @@ test("cookie preferences remain accessible after an accept or reject choice", as
   ).toBeHidden();
 });
 
-for (const width of [360, 1440]) {
+for (const width of [320, 390, 1440]) {
   test(`visitors can read the financial landing and open the demo at ${width}px`, async ({
     page,
   }) => {
@@ -52,13 +52,17 @@ for (const width of [360, 1440]) {
 
     await expect(
       page.getByRole("heading", {
-        name: "Organize seu dinheiro. Invista com mais clareza.",
+        name: "Entenda para onde foi seu dinheiro e quanto sobrou no mês.",
       }),
     ).toBeVisible();
     const preview = page.getByRole("region", {
       name: "Prévia fictícia da vida financeira no InvestLab",
     });
+    await expect(preview.getByText("Sobra registrada no mês")).toBeVisible();
     await expect(preview.getByText("R$ 800")).toBeVisible();
+    await expect(
+      preview.getByText("O que ainda falta pagar não entra nessa sobra."),
+    ).toBeVisible();
     await expect(preview.getByText("75% da meta")).toBeVisible();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
@@ -115,30 +119,40 @@ test("a mobile visitor can finish the fictional tour without signing in", async 
   ).toBeLessThanOrEqual(360);
 });
 
-test("mobile visitors can open the demo without making a cookie choice", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 360, height: 640 });
-  await page.goto("/apresentacao");
-  const banner = page.getByRole("region", { name: "Preferências de cookies" });
-  await expect(banner).toBeVisible();
-  const reject = banner.getByRole("button", { name: "Rejeitar", exact: true });
-  const accept = banner.getByRole("button", {
-    name: "Aceitar cookies",
-    exact: true,
-  });
-  for (const button of [reject, accept]) {
-    await expect(button).toBeInViewport();
-    expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
-  }
-  expect((await reject.boundingBox())?.y).toBe((await accept.boundingBox())?.y);
-  await expect(
-    banner.getByRole("link", { name: "Leia a Política de Cookies" }),
-  ).toBeVisible();
+test.describe("mobile touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 640 } });
 
-  await page.getByRole("link", { name: "Testar sem cadastro" }).click();
-  await expect(page).toHaveURL(/\/demonstracao$/);
-  await expect(banner).toBeVisible();
-  await reject.click();
-  await expect(banner).toBeHidden();
+  test("mobile visitors can open the demo without making a cookie choice", async ({
+    page,
+  }) => {
+    await page.goto("/apresentacao");
+    const banner = page.getByRole("region", {
+      name: "Preferências de cookies",
+    });
+    await expect(banner).toBeVisible();
+    const reject = banner.getByRole("button", {
+      name: "Rejeitar",
+      exact: true,
+    });
+    const accept = banner.getByRole("button", {
+      name: "Aceitar cookies",
+      exact: true,
+    });
+    for (const button of [reject, accept]) {
+      await expect(button).toBeInViewport();
+      expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    }
+    expect((await reject.boundingBox())?.y).toBe(
+      (await accept.boundingBox())?.y,
+    );
+    await expect(
+      banner.getByRole("link", { name: "Leia a Política de Cookies" }),
+    ).toBeVisible();
+
+    await page.getByRole("link", { name: "Testar sem cadastro" }).tap();
+    await expect(page).toHaveURL(/\/demonstracao$/);
+    await expect(banner).toBeVisible();
+    await reject.tap();
+    await expect(banner).toBeHidden();
+  });
 });
