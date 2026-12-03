@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -105,10 +106,10 @@ const expandManualPositions = () => {
 };
 const choose = async (
   user: ReturnType<typeof userEvent.setup>,
-  index: number,
+  label: string,
   optionName: RegExp,
 ) => {
-  await user.click(screen.getAllByRole("combobox")[index]);
+  await user.click(screen.getByRole("combobox", { name: label }));
   await user.click(await screen.findByRole("option", { name: optionName }));
 };
 const jsonResponse = (ok = true, body: unknown = {}) => ({
@@ -143,7 +144,7 @@ describe("ManualPositionManager", () => {
     render(<ManualPositionManager positions={[]} />);
     fireEvent(window, new Event("portfolio:manual-position:create"));
     expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(screen.getByLabelText("Ativo ou produto")).toBeTruthy();
+    expect(screen.getByLabelText("Nome do investimento")).toBeTruthy();
   });
 
   it("exposes only the manual-entry dialog when embedded in the Dashboard", () => {
@@ -153,7 +154,7 @@ describe("ManualPositionManager", () => {
     expect(container.querySelector("#manual-positions")).toBeNull();
     fireEvent(window, new Event("portfolio:manual-position:create"));
     expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(screen.getByLabelText("Ativo ou produto")).toBeTruthy();
+    expect(screen.getByLabelText("Nome do investimento")).toBeTruthy();
   });
 
   it("can keep position management while hiding its duplicate create action", () => {
@@ -166,11 +167,24 @@ describe("ManualPositionManager", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
+  it("opens only the form in the Carteira position-table integration", () => {
+    render(<ManualPositionManager positions={[row]} managementOnly />);
+    expect(
+      screen.queryByRole("button", { name: "Adicionar posição" }),
+    ).toBeNull();
+    act(() => {
+      window.dispatchEvent(new Event("portfolio:manual-position:create"));
+    });
+    expect(
+      screen.getByRole("dialog", { name: "Adicionar posição manual" }),
+    ).toBeTruthy();
+  });
+
   it("opens the form from the manual-position Dashboard deep link", () => {
     window.history.replaceState({}, "", "/carteira#manual-positions");
     render(<ManualPositionManager positions={[]} />);
     expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(screen.getByLabelText("Ativo ou produto")).toBeTruthy();
+    expect(screen.getByLabelText("Nome do investimento")).toBeTruthy();
     window.history.replaceState({}, "", "/");
   });
 
@@ -183,7 +197,7 @@ describe("ManualPositionManager", () => {
         detail: { id: row.id },
       }),
     );
-    expect(screen.getByLabelText("Ativo ou produto")).toHaveProperty(
+    expect(screen.getByLabelText("Nome do investimento")).toHaveProperty(
       "value",
       row.product,
     );
@@ -219,23 +233,23 @@ describe("ManualPositionManager", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
-  it("opens the accessible form and explains explicit foreign conversion", () => {
+  it("opens the compact form with optional metadata closed and no conversion warning for BRL", () => {
     render(<ManualPositionManager positions={[]} />);
     fireEvent.click(screen.getByRole("button", { name: /adicionar posição/i }));
-    expect(screen.getByRole("dialog").className).toContain("sm:max-w-5xl");
+    expect(screen.getByRole("dialog").className).toContain("sm:max-w-2xl");
     expect(screen.getByRole("dialog").className).toContain("overflow-y-auto");
-    expect(screen.getByLabelText("Ativo ou produto")).toBeTruthy();
-    expect(screen.getByLabelText("Classe")).toBeTruthy();
-    expect(screen.getByLabelText("Subclasse")).toBeTruthy();
-    expect(screen.getByLabelText("Geografia")).toBeTruthy();
+    expect(screen.getByLabelText("Nome do investimento")).toBeTruthy();
+    expect(screen.getByLabelText("Tipo de investimento")).toBeTruthy();
+    const details = screen.getByText("Mais detalhes").closest("details");
+    expect(details).not.toHaveProperty("open", true);
+    expect(screen.getByLabelText("Subclasse").closest("details")).toBe(details);
+    expect(screen.getByLabelText("Geografia").closest("details")).toBe(details);
+    expect(screen.queryByRole("alert")).toBeNull();
     submit();
-    expect(screen.getByRole("alert").textContent).toContain(
-      "Selecione a classe",
-    );
+    expect(screen.getByRole("alert").textContent).toContain("Selecione o tipo");
+    expect(screen.queryByText(/Não consultamos cotações/i)).toBeNull();
     expect(
-      screen.getByText(
-        /não consulta cotação nem converte moeda automaticamente/i,
-      ),
+      screen.getByText("Use o valor que aparece na sua corretora."),
     ).toBeTruthy();
   });
 
@@ -251,20 +265,21 @@ describe("ManualPositionManager", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<ManualPositionManager positions={[]} />);
     fireEvent.click(screen.getByRole("button", { name: /adicionar posição/i }));
-    fireEvent.change(screen.getByLabelText("Ativo ou produto"), {
+    fireEvent.change(screen.getByLabelText("Nome do investimento"), {
       target: { value: "Tesouro Direto" },
     });
-    await choose(user, 0, /Renda fixa/);
+    await choose(user, "Tipo de investimento", /Renda fixa/);
     fireEvent.change(screen.getByLabelText("Quantidade"), {
       target: { value: "1" },
     });
-    fireEvent.change(screen.getByLabelText("Valor total (BRL)"), {
+    fireEvent.change(screen.getByLabelText("Quanto vale no total?"), {
       target: { value: "546444" },
     });
     expect(
-      (screen.getByLabelText("Valor total (BRL)") as HTMLInputElement).value,
+      (screen.getByLabelText("Quanto vale no total?") as HTMLInputElement)
+        .value,
     ).toBe("R$ 5.464,44");
-    fireEvent.change(screen.getByLabelText("Data do valor"), {
+    fireEvent.change(screen.getByLabelText("Data desse valor"), {
       target: { value: "20/09/2026" },
     });
     submit();
@@ -300,32 +315,42 @@ describe("ManualPositionManager", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<ManualPositionManager positions={[]} />);
     fireEvent.click(screen.getByRole("button", { name: /adicionar posição/i }));
-    fireEvent.change(screen.getByLabelText("Ativo ou produto"), {
+    fireEvent.change(screen.getByLabelText("Nome do investimento"), {
       target: { value: "Vanguard S&P 500 ETF" },
     });
+    await user.click(screen.getByText("Mais detalhes"));
+    expect(screen.getByText("Mais detalhes").closest("details")).toHaveProperty(
+      "open",
+      true,
+    );
     fireEvent.change(screen.getByLabelText("Ticker ou código (opcional)"), {
       target: { value: "VOO" },
     });
     fireEvent.change(screen.getByLabelText("Instituição (opcional)"), {
       target: { value: "Corretora" },
     });
-    await choose(user, 0, /Renda variável/);
+    await choose(user, "Tipo de investimento", /Renda variável/);
     await user.click(screen.getByLabelText("Subclasse"));
     fireEvent.change(
       screen.getByPlaceholderText("Digite para filtrar ou informar"),
       { target: { value: "ETF de ações" } },
     );
     await user.click(screen.getByRole("option", { name: "ETF de ações" }));
-    await choose(user, 2, /Exterior/);
-    await choose(user, 3, /USD/);
-    await choose(user, 4, /preço por unidade/i);
+    await choose(user, "Geografia", /Exterior/);
+    await choose(user, "Moeda", /USD/);
+    expect(screen.getByText(/Não consultamos cotações/i)).toBeTruthy();
+    await choose(user, "Forma de informar o valor", /preço por unidade/i);
     fireEvent.change(screen.getByLabelText("Quantidade"), {
       target: { value: "2" },
     });
+    expect(screen.queryByRole("status")).toBeNull();
     fireEvent.change(screen.getByLabelText("Preço por unidade (USD)"), {
       target: { value: "5000" },
     });
-    fireEvent.change(screen.getByLabelText("Data do valor"), {
+    expect(screen.getByRole("status").textContent).toBe(
+      "Total calculado (aprox.): US$ 100,00",
+    );
+    fireEvent.change(screen.getByLabelText("Data desse valor"), {
       target: { value: "20/09/2026" },
     });
     fireEvent.change(
@@ -373,7 +398,7 @@ describe("ManualPositionManager", () => {
       screen.getByRole("button", { name: "Editar ETF internacional" }),
     );
     expect(
-      (screen.getByLabelText("Ativo ou produto") as HTMLInputElement).value,
+      (screen.getByLabelText("Nome do investimento") as HTMLInputElement).value,
     ).toBe("ETF internacional");
     expect(
       (
@@ -385,7 +410,21 @@ describe("ManualPositionManager", () => {
     submit();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(fetchMock.mock.calls[0][1].method).toBe("PATCH");
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body).id).toBe(row.id);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+      id: row.id,
+      assetClass: row.classification.assetClass,
+      subClass: row.classification.subClass,
+      geography: row.classification.geography,
+      assetCode: row.assetCode,
+      institution: row.institution,
+      quantity: 2,
+      currency: row.currency,
+      valueBasis: row.valueBasis,
+      unitPrice: 50,
+      totalValue: null,
+      convertedValueBrl: 120,
+      conversionDate: row.conversionDate,
+    });
     expect(toast.success).toHaveBeenCalledWith("Posição atualizada.");
   });
 
@@ -411,6 +450,7 @@ describe("ManualPositionManager", () => {
       "Preço por unidade (JPY)",
     ) as HTMLInputElement;
     expect(amount.value).toBe("JPY 50,00");
+    expect(screen.getByLabelText("Moeda").textContent).toContain("JPY");
     fireEvent.change(amount, { target: { value: "" } });
     expect(amount.value).toBe("");
     fireEvent.change(amount, { target: { value: "123456" } });
@@ -427,8 +467,8 @@ describe("ManualPositionManager", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Editar ETF internacional" }),
     );
-    expect(screen.getByLabelText("Classe").textContent).toContain(
-      "Selecione uma classe",
+    expect(screen.getByLabelText("Tipo de investimento").textContent).toContain(
+      "Selecione um tipo",
     );
     expect(screen.getByLabelText("Geografia").textContent).toContain(
       "Não informado",
@@ -447,7 +487,8 @@ describe("ManualPositionManager", () => {
     ).toBe("");
     expect(screen.getByLabelText("Moeda").textContent).toContain("BRL");
     expect(
-      (screen.getByLabelText("Valor total (BRL)") as HTMLInputElement).value,
+      (screen.getByLabelText("Quanto vale no total?") as HTMLInputElement)
+        .value,
     ).toBe("");
   });
 
@@ -462,14 +503,14 @@ describe("ManualPositionManager", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<ManualPositionManager positions={[]} />);
     fireEvent.click(screen.getByRole("button", { name: /adicionar posição/i }));
-    fireEvent.change(screen.getByLabelText("Ativo ou produto"), {
+    fireEvent.change(screen.getByLabelText("Nome do investimento"), {
       target: { value: "ETF" },
     });
-    await choose(user, 0, /Renda variável/);
-    fireEvent.change(screen.getByLabelText("Valor total (BRL)"), {
+    await choose(user, "Tipo de investimento", /Renda variável/);
+    fireEvent.change(screen.getByLabelText("Quanto vale no total?"), {
       target: { value: "10000" },
     });
-    fireEvent.change(screen.getByLabelText("Data do valor"), {
+    fireEvent.change(screen.getByLabelText("Data desse valor"), {
       target: { value: "20/09/2026" },
     });
     submit();
