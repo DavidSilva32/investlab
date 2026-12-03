@@ -87,11 +87,10 @@ type ObjectiveSummary = {
   kind?: string;
   purpose?: string | null;
   targetAmount: number | null;
-  knownValue: number | null;
+  currentValue: number | null;
+  balanceTracking?: { observedOn: string } | null;
   remainingAmount: number | null;
   monthlyPlannedAmount?: number | null;
-  missingPositionCount: number;
-  unvaluedPositionCount: number;
 };
 type ObjectivesResponse = {
   objectives?: ObjectiveSummary[];
@@ -314,23 +313,22 @@ function getMonthlyPlannedContributionMessage(objective: ObjectiveSummary) {
   return `Você informou um aporte mensal planejado de ${formatCurrency(amount)} para ${objective.name}. É uma intenção pessoal, não um aporte realizado nem uma obrigação.`;
 }
 
+function readObservedObjectiveValue(objective: ObjectiveSummary) {
+  return typeof objective.currentValue === "number" &&
+    Number.isFinite(objective.currentValue)
+    ? objective.currentValue
+    : null;
+}
+
 function getObjectiveValueMessage(objective: ObjectiveSummary) {
-  const knownValue =
-    typeof objective.knownValue === "number" &&
-    Number.isFinite(objective.knownValue)
-      ? objective.knownValue
-      : null;
-  if (knownValue === null) {
-    return `Não encontrei um saldo conhecido para ${objective.name}. Confira os dados desse objetivo na Carteira.`;
+  const currentValue = readObservedObjectiveValue(objective);
+  if (currentValue === null) {
+    return `Não há saldo informado para ${objective.name}. Você pode atualizá-lo na Carteira.`;
   }
 
-  const incompleteCount =
-    objective.missingPositionCount + objective.unvaluedPositionCount;
-  const extra =
-    incompleteCount > 0
-      ? ` Há ${incompleteCount} posição(ões) sem valor confirmado, então o total pode mudar.`
-      : " Esse valor considera as posições acompanhadas na plataforma.";
-  return `O valor conhecido em ${objective.name} é ${formatCurrency(knownValue)}.${extra}`;
+  const date = objective.balanceTracking?.observedOn;
+  const dateMessage = date ? ` em ${date.split("-").reverse().join("/")}` : "";
+  return `Saldo informado para ${objective.name}: ${formatCurrency(currentValue)}${dateMessage}.`;
 }
 
 function getObjectiveGapMessage(objective: ObjectiveSummary) {
@@ -341,29 +339,23 @@ function getObjectiveGapMessage(objective: ObjectiveSummary) {
     return `${objective.name} ainda não tem uma meta definida na plataforma.`;
   }
 
+  const currentValue = readObservedObjectiveValue(objective);
+  if (currentValue === null) {
+    return `Ainda não consigo calcular quanto falta para ${objective.name}. Informe o saldo na Carteira.`;
+  }
+
   if (
     typeof objective.remainingAmount !== "number" ||
     !Number.isFinite(objective.remainingAmount)
   ) {
-    const knownValue =
-      typeof objective.knownValue === "number" &&
-      Number.isFinite(objective.knownValue)
-        ? ` O valor conhecido hoje é ${formatCurrency(objective.knownValue)}.`
-        : "";
-    return `Ainda não consigo calcular quanto falta para ${objective.name}, porque há posições sem valor confirmado.${knownValue}`;
+    return `Ainda não consigo calcular quanto falta para ${objective.name}. Saldo informado: ${formatCurrency(currentValue)}.`;
   }
 
   if (objective.remainingAmount === 0) {
-    return `Pelos valores acompanhados, ${objective.name} já atingiu a meta de ${formatCurrency(objective.targetAmount)}.`;
+    return `${objective.name} já atingiu a meta de ${formatCurrency(objective.targetAmount)} com o saldo informado.`;
   }
 
-  const incompleteCount =
-    objective.missingPositionCount + objective.unvaluedPositionCount;
-  const extra =
-    incompleteCount > 0
-      ? ` Há ${incompleteCount} posição(ões) sem valor confirmado; essa diferença pode mudar.`
-      : "";
-  return `Pelos valores acompanhados, faltam ${formatCurrency(objective.remainingAmount)} para a meta de ${formatCurrency(objective.targetAmount)} em ${objective.name}.${extra}`;
+  return `Com o saldo informado, faltam ${formatCurrency(objective.remainingAmount)} para a meta de ${formatCurrency(objective.targetAmount)} em ${objective.name}.`;
 }
 
 export function PortfolioChatAssistant() {

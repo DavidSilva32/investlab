@@ -78,7 +78,9 @@ Os nomes e descrições acima são comparados em testes com as ferramentas que o
     "/api/portfolio/objectives": {
       get: {
         tags: ["Objetivos"],
-        summary: "Listar objetivos e destinos",
+        summary: "Listar objetivos e saldos informados",
+        description:
+          "O saldo e a data de cada objetivo vêm do último registro informado, não das posições da carteira.",
         security: ownerSecurity,
         responses: {
           "200": response("Objetivos carregados.", "ObjectiveOverview"),

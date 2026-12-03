@@ -32,7 +32,7 @@ Os testes cobrem variantes como “quanto rende”, “quanto pinga” e “que 
 
 - **Finanças:** recortes de período, categoria e conta; evolução realizada vs. prevista; principais categorias que explicam a variação. Reutilizar o tratamento de transferências e estornos, em vez de somar lançamentos brutos.
 - **Carteira:** aprofundar concentração com filtros por ativo, classe e geografia. Informar cobertura de classificação, preços e câmbio. Um fechamento histórico ausente não pode ser substituído silenciosamente pelo atual. Variação patrimonial não equivale a rentabilidade.
-- **Objetivos:** comparar prazos e cenários de aporte com premissas explícitas; não atribuir posições a objetivos sem vínculo comprovado.
+- **Objetivos:** consultar saldo informado e data, comparar prazos e cenários de aporte com premissas explícitas. Não atribuir posições nem somar os saldos dos objetivos ao patrimônio.
 - **Operações:** consultas paginadas por período e ativo. Distinguir eventos recentes de vínculos ativos na conciliação.
 - **Perguntas cruzadas:** por exemplo, comparar o resultado registrado de Finanças com a meta da Reserva sem inferir liquidez disponível ou aconselhar movimentações.
 
