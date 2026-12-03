@@ -1,5 +1,7 @@
+import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApplicationError } from "@/backend/errors/application-error";
+import { proxy } from "@/proxy";
 
 const mocks = vi.hoisted(() => ({
   sync: vi.fn(),
@@ -29,9 +31,9 @@ vi.mock("@/infrastructure/logging/logger", () => ({
 import { GET } from "@/app/api/cron/weekly-screener-sync/[task]/route";
 
 const secret = "s".repeat(64);
-function request(authorization?: string) {
-  return new Request(
-    "http://localhost/api/cron/weekly-screener-sync/fundamentals",
+function request(authorization?: string, task = "fundamentals") {
+  return new NextRequest(
+    `http://localhost/api/cron/weekly-screener-sync/${task}`,
     {
       headers: {
         "x-request-id": "weekly-sync-test",
@@ -47,6 +49,7 @@ function context(task: string) {
 describe("GET /api/cron/weekly-screener-sync/[task]", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   beforeEach(() => {
@@ -75,6 +78,24 @@ describe("GET /api/cron/weekly-screener-sync/[task]", () => {
     });
     expect(mocks.sync).not.toHaveBeenCalled();
   });
+
+  it.each([undefined, `Bearer ${"x".repeat(64)}`])(
+    "reaches cron authorization without a session but refuses missing or incorrect credentials (%s)",
+    async (authorization) => {
+      const cronRequest = request(authorization, "stock-fundamentals");
+      expect(proxy(cronRequest).headers.get("x-middleware-next")).toBe("1");
+      const response = await GET(cronRequest, context("stock-fundamentals"));
+
+      expect(response.status).toBe(401);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      await expect(response.json()).resolves.toMatchObject({
+        message: "Não autorizado.",
+      });
+      expect(mocks.refreshDueFundamentals).not.toHaveBeenCalled();
+      expect(mocks.sync).not.toHaveBeenCalled();
+      expect(mocks.refresh).not.toHaveBeenCalled();
+    },
+  );
 
   it("rejects unsupported task names", async () => {
     const response = await GET(request(`Bearer ${secret}`), context("all"));
@@ -144,10 +165,9 @@ describe("GET /api/cron/weekly-screener-sync/[task]", () => {
         remainingIssuers: 0,
       });
 
-    const response = await GET(
-      request(`Bearer ${secret}`),
-      context("stock-fundamentals"),
-    );
+    const cronRequest = request(`Bearer ${secret}`, "stock-fundamentals");
+    expect(proxy(cronRequest).headers.get("x-middleware-next")).toBe("1");
+    const response = await GET(cronRequest, context("stock-fundamentals"));
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
@@ -159,6 +179,9 @@ describe("GET /api/cron/weekly-screener-sync/[task]", () => {
       requestId: "weekly-sync-test",
     });
     expect(mocks.refreshDueFundamentals).toHaveBeenCalledTimes(2);
+    expect(mocks.refreshDueFundamentals).toHaveBeenCalledWith("weekly-sync-test");
+    expect(mocks.sync).not.toHaveBeenCalled();
+    expect(mocks.refresh).not.toHaveBeenCalled();
   });
 
   it("stops when a stock-fundamentals batch makes no progress", async () => {

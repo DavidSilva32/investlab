@@ -92,6 +92,24 @@ describe("optimistic authentication proxy", () => {
     ).toBe(200);
   });
 
+  it("delegates only the exact weekly stock fundamentals cron path to route authentication", () => {
+    const path = "/api/cron/weekly-screener-sync/stock-fundamentals";
+    expect(
+      proxy(new NextRequest(`http://test${path}`)).headers.get(
+        "x-middleware-next",
+      ),
+    ).toBe("1");
+    for (const neighboringPath of [`${path}-extra`, `${path}/extra`]) {
+      const response = proxy(
+        new NextRequest(`http://test${neighboringPath}`, {
+          headers: { authorization: "Bearer test-cron-authorization" },
+        }),
+      );
+      expect(response.status).toBe(401);
+      expect(response.headers.get("x-middleware-next")).toBeNull();
+    }
+  });
+
   it("leaves login visibility to the server layout and allows public reset links", () => {
     expect(
       proxy(
