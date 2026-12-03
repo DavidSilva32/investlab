@@ -7,6 +7,7 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { ReserveYieldSimulator } from "./reserve-yield-simulator";
 import {
   calculateEmergencyReserve,
   type EmergencyReserveCalculation,
@@ -239,6 +240,10 @@ export function EmergencyReserveSummary({
                   ? "Informe suas despesas mensais para calcular quantos meses o saldo informado cobre."
                   : "As despesas informadas precisam ser maiores que zero para calcular a cobertura."}
           </p>
+        )}
+
+        {calculation && !readOnly && (
+          <ReserveYieldSimulator hasBalance={Boolean(reserveObservation)} />
         )}
 
         {calculation && (

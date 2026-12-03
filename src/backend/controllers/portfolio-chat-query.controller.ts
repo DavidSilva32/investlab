@@ -134,8 +134,11 @@ function reserveAnswer(
     `Simulação sobre ${formatCurrencyCents(result.balanceCents)} registrados${balanceDate}, a ${numberFormat.format(result.cdiPercentage!)}% do CDI.`,
   );
   if (result.dailyGrossCents !== null && result.cdiSource.latestDate) {
+    const publishedRate = result.cdiSource.latestDailyRatePercent
+      ? ` (${numberFormat.format(Number(result.cdiSource.latestDailyRatePercent))}% ao dia)`
+      : "";
     lines.push(
-      `• Por dia útil: cerca de ${formatCurrencyCents(result.dailyGrossCents)} brutos, com o CDI publicado em ${displayDate(result.cdiSource.latestDate)} pelo Banco Central.`,
+      `• Por dia útil: cerca de ${formatCurrencyCents(result.dailyGrossCents)} brutos, com o CDI publicado em ${displayDate(result.cdiSource.latestDate)} pelo Banco Central${publishedRate}.`,
     );
   }
   const month = formatMonth(result.month);
