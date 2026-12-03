@@ -46,7 +46,6 @@ import {
 } from "@/components/portfolio-chat-microphone";
 import { ReserveYieldResult } from "@/components/reserve-yield-result";
 import type { ReserveYieldDisplay } from "@/lib/reserve-yield-display";
-import { reserveObjectiveId } from "@/lib/portfolio-objectives";
 import { formatCurrency } from "@/lib/utils";
 import { formatCurrencyCents } from "@/lib/portfolio-money";
 import {
@@ -170,8 +169,7 @@ const objectiveCategoryLabels: Record<ObjectiveCategory, string> = {
 function getObjectiveCategory(
   objective: ObjectiveSummary,
 ): ObjectiveCategory | null {
-  if (objective.kind === "RESERVE" || objective.id === reserveObjectiveId)
-    return "RESERVE";
+  if (objective.kind === "RESERVE") return "RESERVE";
   if (objective.purpose === "PERSONAL_GOAL") return "PERSONAL_GOAL";
   if (objective.purpose === "LONG_TERM_INVESTMENT")
     return "LONG_TERM_INVESTMENT";

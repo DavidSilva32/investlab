@@ -23,13 +23,15 @@ vi.mock("@/infrastructure/auth/data-owner-context", () => ({
 }));
 
 import { PortfolioObjectivesRepository } from "@/backend/repositories/portfolio-objectives.repository";
-import { reserveObjectiveId } from "@/lib/portfolio-objectives";
 
 describe("PortfolioObjectivesRepository", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("lists objectives without reading legacy position assignments", async () => {
-    const goals = [{ id: "goal-1", name: "Viagem" }];
+    const goals = [
+      { id: "goal-1", name: "Viagem", kind: "CUSTOM" },
+      { id: "existing-reserve", name: "Reserva", kind: "RESERVE" },
+    ];
     const orderBy = vi.fn().mockResolvedValue(goals);
     const where = vi.fn().mockReturnValue({ orderBy });
     const from = vi.fn().mockReturnValue({ where });
@@ -39,6 +41,36 @@ describe("PortfolioObjectivesRepository", () => {
       objectives: goals,
     });
     expect(database.select).toHaveBeenCalledOnce();
+    expect(database.insert).not.toHaveBeenCalled();
+  });
+
+  it("initializes the owner’s reserve with conflict-safe insertion and rereads it", async () => {
+    const goal = { id: "goal-1", name: "Viagem", kind: "CUSTOM" };
+    const reserve = { id: "account-reserve", name: "Reserva", kind: "RESERVE" };
+    const orderBy = vi
+      .fn()
+      .mockResolvedValueOnce([goal])
+      .mockResolvedValueOnce([goal, reserve]);
+    database.select.mockReturnValue({
+      from: () => ({ where: () => ({ orderBy }) }),
+    });
+    const onConflictDoNothing = vi.fn().mockResolvedValue(undefined);
+    const values = vi.fn().mockReturnValue({ onConflictDoNothing });
+    database.insert.mockReturnValue({ values });
+
+    await expect(new PortfolioObjectivesRepository().list()).resolves.toEqual({
+      objectives: [goal, reserve],
+    });
+    expect(values).toHaveBeenCalledExactlyOnceWith({
+      userId: "user-1",
+      kind: "RESERVE",
+      purpose: "RESERVE",
+      name: "Reserva",
+    });
+    expect(onConflictDoNothing).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ where: expect.anything() }),
+    );
+    expect(orderBy).toHaveBeenCalledTimes(2);
   });
 
   it("saves an observed balance and its date without assignment fields", async () => {
@@ -381,7 +413,18 @@ describe("PortfolioObjectivesRepository", () => {
   });
 
   it("supports replay-aware objective deletion and guards the reserve", async () => {
-    const transaction = { select: vi.fn(), delete: vi.fn() };
+    const transaction = {
+      select: vi.fn().mockReturnValue({
+        from: () => ({
+          where: () => ({
+            for: () => ({
+              limit: async () => [{ id: "account-reserve", kind: "RESERVE" }],
+            }),
+          }),
+        }),
+      }),
+      delete: vi.fn(),
+    };
     database.transaction.mockImplementation(async (callback) =>
       callback(transaction),
     );
@@ -404,13 +447,14 @@ describe("PortfolioObjectivesRepository", () => {
     mutationReplay.reserve.mockResolvedValue({ replayed: false });
     await expect(
       repository.deleteWithMcpReplay(
-        reserveObjectiveId,
+        "account-reserve",
         new Date(),
         idempotency,
         {},
       ),
     ).rejects.toMatchObject({ statusCode: 400 });
-    expect(transaction.select).not.toHaveBeenCalled();
+    expect(transaction.select).toHaveBeenCalledOnce();
+    expect(transaction.delete).not.toHaveBeenCalled();
   });
 
   it("checks deletion versions and completes the MCP replay after deleting", async () => {
@@ -488,6 +532,7 @@ describe("PortfolioObjectivesRepository", () => {
     const rows = [
       {
         objectiveId: "goal-10",
+        objectiveKind: "CUSTOM",
         amountCents: "200",
         observedDate: "2026-11-14",
         createdAt: new Date(2),
@@ -495,6 +540,7 @@ describe("PortfolioObjectivesRepository", () => {
       },
       {
         objectiveId: "goal-10",
+        objectiveKind: "CUSTOM",
         amountCents: "100",
         observedDate: "2026-11-13",
         createdAt: new Date(1),
@@ -502,6 +548,7 @@ describe("PortfolioObjectivesRepository", () => {
       },
       {
         objectiveId: "goal-11",
+        objectiveKind: "RESERVE",
         amountCents: "300",
         observedDate: "2026-11-12",
         createdAt: new Date(1),
@@ -520,11 +567,13 @@ describe("PortfolioObjectivesRepository", () => {
     ).resolves.toEqual([
       {
         objectiveId: "goal-10",
+        objectiveKind: "CUSTOM",
         amountCents: "200",
         observedDate: "2026-11-14",
       },
       {
         objectiveId: "goal-11",
+        objectiveKind: "RESERVE",
         amountCents: "300",
         observedDate: "2026-11-12",
       },

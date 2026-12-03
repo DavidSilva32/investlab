@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { ApplicationError } from "@/backend/errors/application-error";
 import {
   mcpMutationReplaysRepository,
@@ -12,7 +12,6 @@ import {
   portfolioObjectiveReferenceBatches,
   portfolioObjectives,
 } from "@/infrastructure/database/schema";
-import { reserveObjectiveId } from "@/lib/portfolio-objectives";
 
 type DatabaseTransaction = Parameters<
   Parameters<ReturnType<typeof getDatabaseClient>["transaction"]>[0]
@@ -30,12 +29,29 @@ export type McpBalanceIdempotency = {
 export class PortfolioObjectivesRepository {
   async list() {
     const userId = requireDataOwnerId();
-    const objectives = await getDatabaseClient()
-      .select()
-      .from(portfolioObjectives)
-      .where(eq(portfolioObjectives.userId, userId))
-      .orderBy(portfolioObjectives.createdAt);
-    return { objectives };
+    const database = getDatabaseClient();
+    const readOwnedObjectives = () =>
+      database
+        .select()
+        .from(portfolioObjectives)
+        .where(eq(portfolioObjectives.userId, userId))
+        .orderBy(portfolioObjectives.createdAt);
+
+    const objectives = await readOwnedObjectives();
+    if (objectives.some(({ kind }) => kind === "RESERVE"))
+      return { objectives };
+
+    // Older accounts may already own the legacy Reserva. New accounts get their
+    // own UUID only when needed. The partial unique index arbitrates concurrent first reads.
+    await database
+      .insert(portfolioObjectives)
+      .values({ userId, kind: "RESERVE", purpose: "RESERVE", name: "Reserva" })
+      .onConflictDoNothing({
+        target: portfolioObjectives.userId,
+        where: sql`"kind" = 'RESERVE'`,
+      });
+
+    return { objectives: await readOwnedObjectives() };
   }
 
   async create(input: {
@@ -229,9 +245,6 @@ export class PortfolioObjectivesRepository {
       if (reservation.replayed) {
         return { mcpReplayResult: reservation.result };
       }
-      if (objectiveId === reserveObjectiveId) {
-        throw new ApplicationError("A Reserva não pode ser excluída.", 400);
-      }
       const [previous] = await transaction
         .select()
         .from(portfolioObjectives)
@@ -245,6 +258,9 @@ export class PortfolioObjectivesRepository {
         .limit(1);
       if (!previous)
         throw new ApplicationError("Objetivo não encontrado.", 404);
+      if (previous.kind === "RESERVE") {
+        throw new ApplicationError("A Reserva não pode ser excluída.", 400);
+      }
       if (previous.updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
         throw new ApplicationError(
           "O objetivo mudou desde a última consulta. Atualize a lista antes de excluir.",
@@ -291,6 +307,7 @@ export class PortfolioObjectivesRepository {
       .select({
         objectiveId: portfolioObjectiveBalanceReferences.objectiveId,
         amountCents: portfolioObjectiveBalanceReferences.amountCents,
+        objectiveKind: portfolioObjectives.kind,
         cdiPercentage: portfolioObjectiveBalanceReferences.cdiPercentage,
         observedDate: portfolioObjectiveReferenceBatches.observedOn,
         createdAt: portfolioObjectiveBalanceReferences.createdAt,
@@ -328,8 +345,9 @@ export class PortfolioObjectivesRepository {
     for (const row of rows)
       if (!latest.has(row.objectiveId)) latest.set(row.objectiveId, row);
     return [...latest.values()].map(
-      ({ objectiveId, amountCents, observedDate }) => ({
+      ({ objectiveId, objectiveKind, amountCents, observedDate }) => ({
         objectiveId,
+        objectiveKind,
         amountCents,
         observedDate,
       }),

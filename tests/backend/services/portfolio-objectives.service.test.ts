@@ -492,13 +492,16 @@ describe("PortfolioObjectivesService", () => {
 
   it("prevents editing the reserve through the generic objective form", async () => {
     mocks.getObjective.mockResolvedValue(
-      goal({ id: reserveObjectiveId, kind: "RESERVE" }),
+      goal({ id: "59a1dbe3-9ebf-418b-9aa1-ac1ffb7bad53", kind: "RESERVE" }),
     );
 
     await expect(
-      new PortfolioObjectivesService().update(reserveObjectiveId, {
-        name: "Reserva",
-      }),
+      new PortfolioObjectivesService().update(
+        "59a1dbe3-9ebf-418b-9aa1-ac1ffb7bad53",
+        {
+          name: "Reserva",
+        },
+      ),
     ).rejects.toMatchObject({ statusCode: 400 });
   });
 
@@ -516,10 +519,13 @@ describe("PortfolioObjectivesService", () => {
     );
 
     mocks.getObjective.mockResolvedValue(
-      goal({ id: reserveObjectiveId, kind: "RESERVE" }),
+      goal({ id: "59a1dbe3-9ebf-418b-9aa1-ac1ffb7bad53", kind: "RESERVE" }),
     );
     await expect(
-      new PortfolioObjectivesService().delete(reserveObjectiveId, {}),
+      new PortfolioObjectivesService().delete(
+        "59a1dbe3-9ebf-418b-9aa1-ac1ffb7bad53",
+        {},
+      ),
     ).rejects.toMatchObject({ statusCode: 400 });
   });
 

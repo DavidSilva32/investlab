@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PortfolioObjectiveBalanceTracking } from "@/app/(private)/portfolio/_components/portfolio-objective-balance-tracking";
-import { reserveObjectiveId } from "@/lib/portfolio-objectives";
+
+const ownerReserveId = "be4f311c-aaec-445c-8bcf-d528b166e174";
 
 describe("PortfolioObjectiveBalanceTracking", () => {
   afterEach(cleanup);
@@ -11,7 +12,8 @@ describe("PortfolioObjectiveBalanceTracking", () => {
   it("shows the current observed balance and date", () => {
     render(
       <PortfolioObjectiveBalanceTracking
-        objectiveId={reserveObjectiveId}
+        objectiveId={ownerReserveId}
+        isReserve
         objectiveName="Reserva"
         saving={false}
         onSave={vi.fn()}
@@ -33,7 +35,8 @@ describe("PortfolioObjectiveBalanceTracking", () => {
     const onSave = vi.fn();
     render(
       <PortfolioObjectiveBalanceTracking
-        objectiveId={reserveObjectiveId}
+        objectiveId={ownerReserveId}
+        isReserve
         objectiveName="Reserva"
         saving={false}
         onSave={onSave}
@@ -47,7 +50,7 @@ describe("PortfolioObjectiveBalanceTracking", () => {
     );
     await user.click(screen.getByRole("button", { name: "Salvar saldo" }));
     expect(onSave).toHaveBeenCalledWith({
-      objectiveId: reserveObjectiveId,
+      objectiveId: ownerReserveId,
       amount: "56042.48",
       observedOn: expect.any(String),
     });

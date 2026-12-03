@@ -8,7 +8,6 @@ import {
   portfolioObjectivesRepository,
   type PortfolioObjectiveRecord,
 } from "@/backend/repositories/portfolio-objectives.repository";
-import { reserveObjectiveId } from "@/lib/portfolio-objectives";
 import { calculateEssentialMonthlyBaseline } from "@/lib/emergency-reserve";
 import { centsToNumber, decimalToCents } from "@/lib/portfolio-money";
 
@@ -213,7 +212,7 @@ export class PortfolioObjectivesService {
         409,
       );
     }
-    if (objective.id === reserveObjectiveId) {
+    if (objective.kind === "RESERVE") {
       throw new ApplicationError(
         "A configuração da reserva deve ser alterada em Configurar reserva.",
         400,
@@ -336,7 +335,7 @@ export class PortfolioObjectivesService {
         409,
       );
     }
-    if (objective.id === reserveObjectiveId) {
+    if (objective.kind === "RESERVE") {
       throw new ApplicationError("A Reserva não pode ser excluída.", 400);
     }
     const deleted =

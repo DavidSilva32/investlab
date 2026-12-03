@@ -23,7 +23,6 @@ import {
   resolveObjectiveProjectionBalance,
   resolvePortfolioProjectionBalance,
 } from "@/lib/portfolio-projection-balance";
-import { reserveObjectiveId } from "@/lib/portfolio-objectives";
 
 type PlanningData = {
   objectives: PortfolioObjective[];
@@ -74,8 +73,7 @@ export function PlanningSimulator({
   const data = objectivesQuery.data;
   const portfolio = portfolioQuery.data;
   const availableObjectives = (data?.objectives ?? []).filter(
-    (objective) =>
-      objective.kind !== "RESERVE" && objective.id !== reserveObjectiveId,
+    (objective) => objective.kind !== "RESERVE",
   );
   const selectedObjective =
     selection === portfolioOption

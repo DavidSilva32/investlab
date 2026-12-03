@@ -12,7 +12,6 @@ import {
 } from "@/components/ui/collapsible";
 import { Progress } from "@/components/ui/progress";
 import { formatCurrency } from "@/lib/utils";
-import { reserveObjectiveId } from "@/lib/portfolio-objectives";
 import type { PortfolioObjective } from "./portfolio-objective-card";
 import {
   PortfolioObjectiveBalanceTracking,
@@ -43,8 +42,7 @@ export function PortfolioObjectiveDetail({
   balanceSaving = false,
   onSaveBalance = () => {},
 }: Props) {
-  const isReserve =
-    objective.kind === "RESERVE" || objective.id === reserveObjectiveId;
+  const isReserve = objective.kind === "RESERVE";
 
   return (
     <div className="space-y-4">
@@ -174,6 +172,7 @@ export function PortfolioObjectiveDetail({
       <PortfolioObjectiveBalanceTracking
         objectiveId={objective.id}
         objectiveName={objective.name}
+        isReserve={isReserve}
         tracking={
           (objective.balanceTracking as ObjectiveBalanceTrackingData) ?? null
         }

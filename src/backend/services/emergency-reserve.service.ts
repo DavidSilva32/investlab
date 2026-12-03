@@ -8,7 +8,6 @@ import {
   calculateEssentialMonthlyBaseline,
 } from "@/lib/emergency-reserve";
 import { logger } from "@/infrastructure/logging/logger";
-import { reserveObjectiveId } from "@/lib/portfolio-objectives";
 import { decimalToCents } from "@/lib/portfolio-money";
 
 const settingsSchema = z.object({
@@ -41,7 +40,7 @@ export class EmergencyReserveService {
     ]);
     const baseline = calculateEssentialMonthlyBaseline(recurrences);
     const observed = references.find(
-      (reference) => reference.objectiveId === reserveObjectiveId,
+      (reference) => reference.objectiveKind === "RESERVE",
     );
     const calculation = calculateEmergencyReserve({
       monthlyExpenses:

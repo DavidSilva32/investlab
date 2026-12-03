@@ -1,5 +1,3 @@
-import { reserveObjectiveId } from "@/lib/portfolio-objectives";
-
 export type PortfolioChatIntent =
   | "objective-value"
   | "objective-gap"
@@ -580,7 +578,7 @@ function findObjectiveId(
 
   const matches = objectives.flatMap((objective) => {
     const terms =
-      objective.id === reserveObjectiveId || objective.kind === "RESERVE"
+      objective.kind === "RESERVE"
         ? reserveAliases
         : objective.purpose === "PERSONAL_GOAL"
           ? ["objetivos pessoais", "objetivo pessoal", "metas pessoais"]

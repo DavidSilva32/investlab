@@ -3,8 +3,9 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PortfolioObjectives } from "@/app/(private)/portfolio/_components/portfolio-objectives";
-import { reserveObjectiveId } from "@/lib/portfolio-objectives";
 import { QueryClientWrapper } from "../../../../utils/query-client-wrapper";
+
+const ownerReserveId = "be4f311c-aaec-445c-8bcf-d528b166e174";
 
 vi.mock(
   "@/app/(private)/portfolio/_components/emergency-reserve-editor",
@@ -332,7 +333,7 @@ describe("PortfolioObjectives", () => {
   it("opens and closes reserve settings from navigation and detail controls", async () => {
     const reserve = {
       ...objective,
-      id: reserveObjectiveId,
+      id: ownerReserveId,
       kind: "RESERVE",
       name: "Reserva",
       purpose: "RESERVE" as const,

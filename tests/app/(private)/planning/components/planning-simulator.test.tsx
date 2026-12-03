@@ -77,8 +77,9 @@ Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
 
 import { PlanningSimulator } from "@/app/(private)/planning/_components/planning-simulator";
 import type { PortfolioObjective } from "@/app/(private)/portfolio/_components/portfolio-objective-card";
-import { reserveObjectiveId } from "@/lib/portfolio-objectives";
 import type { PortfolioInsightPosition } from "@/lib/portfolio-insights";
+
+const ownerReserveId = "be4f311c-aaec-445c-8bcf-d528b166e174";
 
 const goal: PortfolioObjective = {
   id: "goal-a",
@@ -112,7 +113,7 @@ function setQuery(overrides: Record<string, unknown> = {}) {
           goal,
           {
             ...goal,
-            id: reserveObjectiveId,
+            id: ownerReserveId,
             kind: "RESERVE",
             purpose: "RESERVE",
             name: "Reserva",

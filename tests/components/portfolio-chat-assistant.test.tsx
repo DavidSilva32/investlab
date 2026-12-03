@@ -108,7 +108,8 @@ vi.mock("@/components/portfolio-chat-microphone", async () => {
 });
 
 import { PortfolioChatAssistant } from "@/components/portfolio-chat-assistant";
-import { reserveObjectiveId } from "@/lib/portfolio-objectives";
+
+const ownerReserveId = "be4f311c-aaec-445c-8bcf-d528b166e174";
 
 function renderAssistant() {
   const queryClient = new QueryClient({
@@ -795,7 +796,7 @@ describe("PortfolioChatAssistant", () => {
           return jsonResponse({
             objectives: [
               {
-                id: reserveObjectiveId,
+                id: ownerReserveId,
                 name: "Reserva de emergência",
                 kind: "RESERVE",
                 targetAmount: 1000,
@@ -1085,7 +1086,7 @@ describe("PortfolioChatAssistant", () => {
         jsonResponse({
           objectives: [
             {
-              id: reserveObjectiveId,
+              id: ownerReserveId,
               name: "Reserva definida pelo usuário",
               kind: "RESERVE",
               purpose: null,
