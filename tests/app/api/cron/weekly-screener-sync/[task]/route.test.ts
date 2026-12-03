@@ -179,7 +179,9 @@ describe("GET /api/cron/weekly-screener-sync/[task]", () => {
       requestId: "weekly-sync-test",
     });
     expect(mocks.refreshDueFundamentals).toHaveBeenCalledTimes(2);
-    expect(mocks.refreshDueFundamentals).toHaveBeenCalledWith("weekly-sync-test");
+    expect(mocks.refreshDueFundamentals).toHaveBeenCalledWith(
+      "weekly-sync-test",
+    );
     expect(mocks.sync).not.toHaveBeenCalled();
     expect(mocks.refresh).not.toHaveBeenCalled();
   });
