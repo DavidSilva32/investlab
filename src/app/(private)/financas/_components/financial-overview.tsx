@@ -2,6 +2,7 @@
 
 import { FinancialEntryDialog as EntryDialog } from "@/app/(private)/financas/_components/financial-entry-dialog";
 import { FinancialEntriesTable } from "@/app/(private)/financas/_components/financial-entries-table";
+import { FinancialMonthlyClose } from "@/app/(private)/financas/_components/financial-monthly-close";
 import { FinancialHistory } from "@/app/(private)/financas/_components/financial-history";
 import { FinancialCategoryChart } from "@/app/(private)/financas/_components/financial-category-chart";
 import { FinancialCapacitySimulator } from "@/app/(private)/financas/_components/financial-capacity-simulator";
@@ -97,6 +98,10 @@ type Overview = {
       categoryName: string;
       amount: string;
     }>;
+  };
+  previousExpenseBreakdown?: {
+    month: string;
+    expenses: Overview["categoryBreakdown"]["expenses"];
   };
   entries: Entry[];
   transferCandidates: Array<{
@@ -324,6 +329,14 @@ export function FinancialOverview() {
               </Card>
             ))}
           </div>
+          <FinancialMonthlyClose
+            key={month}
+            month={month}
+            monthInProgress={month >= monthNow()}
+            summary={overview.data.summary}
+            expenses={data?.categoryBreakdown?.expenses ?? []}
+            previous={overview.data.previousExpenseBreakdown}
+          />
           <FinancialCategoryChart
             income={data?.categoryBreakdown?.income ?? []}
             expenses={data?.categoryBreakdown?.expenses ?? []}

@@ -883,6 +883,16 @@ export class FinancialService {
         reversalCentsByExpenseMonth.get(monthValue!) ?? 0n,
       ),
     };
+    const previousMonth = new Date(Date.UTC(month.year, month.monthIndex, 0))
+      .toISOString()
+      .slice(0, 7);
+    const previousExpenses = getCategoryBreakdown(
+      "EXPENSE",
+      entries.filter(
+        (entry) => entry.actualDate?.slice(0, 7) === previousMonth,
+      ),
+      previousMonth,
+    );
     const expectedIncome = expectedIncomeWithRecurrences;
     const realizedIncome = realizedIncomeWithRecurrences;
     const hasAnyData = [
@@ -910,6 +920,10 @@ export class FinancialService {
       categoryBreakdown: {
         income: getCategoryBreakdown("INCOME", actualEntries, monthValue!),
         expenses: getCategoryBreakdown("EXPENSE", actualEntries, monthValue!),
+      },
+      previousExpenseBreakdown: {
+        month: previousMonth,
+        expenses: previousExpenses,
       },
       close,
       entries: currentEntries,

@@ -848,6 +848,13 @@ describe("FinancialService", () => {
     const reversalId = "66666666-6666-4666-8666-666666666666";
     repositories.listEntries.mockResolvedValue([
       entry({
+        id: "99999999-1111-4111-8111-111111111111",
+        categoryId: defaultExpenseCategory.id,
+        categoryName: "Alimentação",
+        actualAmount: "35.00",
+        actualDate: "2026-10-31",
+      }),
+      entry({
         id: incomeId,
         kind: "INCOME",
         categoryId: defaultCategory.id,
@@ -909,6 +916,16 @@ describe("FinancialService", () => {
 
     const result = await service.getMonthlyOverview("2026-11");
 
+    expect(result.previousExpenseBreakdown).toEqual({
+      month: "2026-10",
+      expenses: [
+        {
+          categoryId: defaultExpenseCategory.id,
+          categoryName: "Alimentação",
+          amount: "35.00",
+        },
+      ],
+    });
     expect(result.categoryBreakdown).toEqual({
       income: [
         {
