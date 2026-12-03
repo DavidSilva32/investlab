@@ -6,6 +6,7 @@ import {
   render as renderBase,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -104,6 +105,70 @@ function jsonResponse(body: unknown, ok = true) {
 }
 
 describe("CompanyComparison", () => {
+  it("keeps partial comparisons rendering with a bad date and a warning from a later company", async () => {
+    const first = company("PETR3", "33000167000101");
+    const second = company("VALE3", "33000167000102");
+    const response = {
+      sector: "Petróleo e Gás",
+      sectorMetadataAsOf: null,
+      companies: [
+        {
+          ...first,
+          valuation: {
+            pe: metric(8, null, {
+              marketDataDate: "data inválida",
+              periodStart: "2025-02-30",
+            }),
+            pb: metric(Infinity),
+          },
+        },
+        {
+          ...second,
+          valuation: {
+            pe: metric(10, null, {
+              comparisonStatus: "not_comparable",
+              comparisonReason: "Datas de mercado diferentes.",
+            }),
+            pb: metric(null),
+          },
+        },
+      ],
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(response)));
+    render(<CompanyComparison initialTicker="PETR3" />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Selecionar VALE3" }));
+    await user.click(
+      screen.getByRole("button", { name: "Comparar selecionadas" }),
+    );
+
+    expect(await screen.findByText("8x")).toBeTruthy();
+    expect(screen.getByText("10x")).toBeTruthy();
+    const quoteRow = screen
+      .getByRole("rowheader", { name: "P/L" })
+      .closest("tr")!;
+    expect(within(quoteRow).getAllByText("Valor individual")).toHaveLength(2);
+    expect(
+      within(quoteRow).getByText(/data da cotação não informada/),
+    ).toBeTruthy();
+    expect(within(quoteRow).queryByText(/LTM de null/)).toBeNull();
+    expect(
+      screen.getByText(
+        /Sem comparação direta entre empresas: Datas de mercado diferentes/,
+      ),
+    ).toBeTruthy();
+    const bookRow = screen
+      .getByRole("rowheader", { name: "P/VP" })
+      .closest("tr")!;
+    expect(within(bookRow).getAllByText("Indisponível")).toHaveLength(2);
+    expect(
+      within(bookRow).getAllByText(
+        "Não há valor confiável para este indicador.",
+      ),
+    ).toHaveLength(2);
+    expect(within(bookRow).queryByText(/∞/)).toBeNull();
+  });
+
   it("polls refresh status and recalculates once every selected company is complete", async () => {
     vi.useFakeTimers();
     const makeCompany = (ticker: string, status: "running" | "completed") => ({
