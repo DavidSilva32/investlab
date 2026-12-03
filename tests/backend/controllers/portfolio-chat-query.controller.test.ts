@@ -249,6 +249,8 @@ describe("authenticated chat read queries", () => {
         dailyGrossCents: "550",
         monthObservedRateScenarioGrossCents: "1045",
         monthProjectionGrossCents: "12114",
+        projectionUsesOnlyLatestRate: publishedRate !== null,
+        projectedMonthCount: 20,
         month: "2026-12",
         officialMonthCount: 2,
         todayRateStatus: "unpublished",
@@ -260,7 +262,12 @@ describe("authenticated chat read queries", () => {
         cdiPercentage: 110,
         month: "2026-12",
       });
-      const { message, clarification } = await response.json();
+      const { message, clarification, reserveYield } = await response.json();
+      expect(reserveYield).toMatchObject({
+        dailyGrossCents: "550",
+        monthProjectionGrossCents: "12114",
+        projectionUsesOnlyLatestRate: publishedRate !== null,
+      });
       expect(clarification).toBeUndefined();
       expect(message).toContain("5,50");
       if (publishedRate) expect(message).toContain("0,054321% ao dia");

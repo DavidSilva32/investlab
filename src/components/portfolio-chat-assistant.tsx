@@ -39,6 +39,8 @@ import {
   PortfolioChatMicrophone,
   type PortfolioChatMicrophoneHandle,
 } from "@/components/portfolio-chat-microphone";
+import { ReserveYieldResult } from "@/components/reserve-yield-result";
+import type { ReserveYieldDisplay } from "@/lib/reserve-yield-display";
 import { reserveObjectiveId } from "@/lib/portfolio-objectives";
 import { formatCurrency } from "@/lib/utils";
 import { formatCurrencyCents } from "@/lib/portfolio-money";
@@ -106,6 +108,7 @@ type PortfolioChatQueryResponse = {
   items?: PortfolioChatListedPosition[];
   clarification?: "cdi_percentage";
   financeContext?: PortfolioChatFinanceContext;
+  reserveYield?: ReserveYieldDisplay;
 };
 type PortfolioChatQueryMatch = PortfolioChatMatch & {
   intent:
@@ -139,6 +142,7 @@ type ChatMessage = {
   content: string;
   destinationBreakdown?: PortfolioDestinationValue[];
   portfolioTotal?: number;
+  reserveYield?: ReserveYieldDisplay;
 };
 const emptyObjectives: ObjectiveSummary[] = [];
 
@@ -458,6 +462,7 @@ function AssistantConversation({
       content: string,
       destinationBreakdown?: PortfolioDestinationValue[],
       portfolioTotal?: number,
+      reserveYield?: ReserveYieldDisplay,
     ) => {
       if (role === "user") {
         financeContext.current = null;
@@ -473,6 +478,7 @@ function AssistantConversation({
           content,
           ...(destinationBreakdown?.length ? { destinationBreakdown } : {}),
           ...(portfolioTotal !== undefined ? { portfolioTotal } : {}),
+          ...(reserveYield ? { reserveYield } : {}),
         },
       ]);
     },
@@ -535,7 +541,13 @@ function AssistantConversation({
           );
           return;
         }
-        addMessage("assistant", data.message);
+        addMessage(
+          "assistant",
+          data.message,
+          undefined,
+          undefined,
+          data.reserveYield,
+        );
         if (match.intent === "finance-compare") {
           financeContext.current = data.financeContext ?? null;
         }
@@ -1071,7 +1083,11 @@ function AssistantConversation({
                     >
                       {message.role === "assistant" ? (
                         <AssistantMessage className="motion-content-reveal">
-                          {message.content}
+                          {message.reserveYield ? (
+                            <ReserveYieldResult result={message.reserveYield} />
+                          ) : (
+                            message.content
+                          )}
                           {message.portfolioTotal !== undefined && (
                             <PortfolioChatWealthChart
                               categories={message.destinationBreakdown ?? []}

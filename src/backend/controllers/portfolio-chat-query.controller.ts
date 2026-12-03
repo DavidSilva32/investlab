@@ -11,6 +11,7 @@ import {
 import { getDataOwnerId } from "@/infrastructure/auth/data-owner-context";
 import { logger } from "@/infrastructure/logging/logger";
 import { decimalToCents, formatCurrencyCents } from "@/lib/portfolio-money";
+import type { ReserveYieldDisplay } from "@/lib/reserve-yield-display";
 
 const monthSchema = z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/);
 const requestSchema = z.union([
@@ -148,8 +149,11 @@ function reserveAnswer(
     );
   }
   if (result.monthProjectionGrossCents !== null) {
+    const method = result.projectionUsesOnlyLatestRate
+      ? "usando o último CDI publicado em todos os dias úteis estimados"
+      : "mantendo a taxa mais recente nos dias úteis ainda não publicados";
     lines.push(
-      `• Projeção para o mês inteiro: ${formatCurrencyCents(result.monthProjectionGrossCents)} brutos, mantendo a taxa mais recente nos dias úteis ainda não publicados.`,
+      `• Projeção para o mês inteiro: ${formatCurrencyCents(result.monthProjectionGrossCents)} brutos, ${method}.`,
     );
   } else if (result.monthObservedRateScenarioGrossCents === null) {
     lines.push(`• Não há dados suficientes para calcular o total de ${month}.`);
@@ -373,6 +377,7 @@ export class PortfolioChatQueryController {
       const ownerId = authenticatedOwner();
       let message: string;
       let clarification: "cdi_percentage" | undefined;
+      let reserveYield: ReserveYieldDisplay | undefined;
       let financeContext: { month: string; compareMonth?: string } | undefined;
       if (input.intent === "reserve-yield") {
         const reserve = await emergencyReserveYieldService.getYield(
@@ -383,6 +388,22 @@ export class PortfolioChatQueryController {
           requestId,
         );
         message = reserveAnswer(reserve);
+        if (reserve.status === "available" || reserve.status === "partial") {
+          reserveYield = {
+            month: reserve.month,
+            dailyGrossCents: reserve.dailyGrossCents,
+            monthProjectionGrossCents: reserve.monthProjectionGrossCents,
+            monthObservedRateScenarioGrossCents:
+              reserve.monthObservedRateScenarioGrossCents,
+            projectionUsesOnlyLatestRate: reserve.projectionUsesOnlyLatestRate,
+            projectedMonthCount: reserve.projectedMonthCount,
+            balanceCents: reserve.balanceCents,
+            balanceDate: reserve.balanceDate,
+            cdiPercentage: reserve.cdiPercentage,
+            latestCdiDate: reserve.cdiSource.latestDate,
+            latestDailyRatePercent: reserve.cdiSource.latestDailyRatePercent,
+          };
+        }
         if (reserve.status === "missing_cdi_percentage") {
           clarification = "cdi_percentage";
         }
@@ -401,7 +422,12 @@ export class PortfolioChatQueryController {
         intent: input.intent,
         resultCount: 0,
       });
-      return Response.json({ message, clarification, financeContext });
+      return Response.json({
+        message,
+        clarification,
+        financeContext,
+        reserveYield,
+      });
     }
 
     const result = await portfolioChatQueryService.query(

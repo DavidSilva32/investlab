@@ -164,6 +164,7 @@ export class EmergencyReserveYieldService {
         | "unavailable",
       monthObservedRateScenarioGrossCents: null as string | null,
       monthProjectionGrossCents: null as string | null,
+      projectionUsesOnlyLatestRate: false,
       monthRealizedGrossCents: null,
       officialMonthCount: 0,
       officialMonthThrough: null as string | null,
@@ -218,12 +219,15 @@ export class EmergencyReserveYieldService {
     const combinedRates: string[] = [];
     const missingOfficialDates: string[] = [];
     let projectedMonthCount = 0;
+    let businessDayCount = 0;
     for (let date = monthStart; date <= monthEnd; date = addDays(date, 1)) {
+      const isBusinessDay = isProjectedCdiBusinessDay(date);
+      if (isBusinessDay) businessDayCount += 1;
       const officialRate = official.get(date);
       if (officialRate !== undefined) {
         officialRates.push(officialRate);
         combinedRates.push(officialRate);
-      } else if (isProjectedCdiBusinessDay(date)) {
+      } else if (isBusinessDay) {
         const shouldBePublished = date < asOf;
         if (shouldBePublished) {
           missingOfficialDates.push(date);
@@ -249,8 +253,14 @@ export class EmergencyReserveYieldService {
     const todayOfficial = recent?.find((row) => row.date === asOf);
     const contiguous =
       missingOfficialDates.length === 0 && requestedRows !== null;
-    const canProject =
-      selectedMonth === currentMonth && contiguous && latest !== undefined;
+    const projectionRate =
+      selectedMonth === currentMonth &&
+      latest &&
+      latest.date >= addDays(asOf, -7)
+        ? latest.dailyRatePercent
+        : null;
+    const canProject = projectionRate !== null;
+    const projectionUsesOnlyLatestRate = canProject && !contiguous;
     const limitations = [...assumptions];
     if (selectedMonth > currentMonth) {
       limitations.unshift(
@@ -262,6 +272,11 @@ export class EmergencyReserveYieldService {
         "Há dias úteis esperados sem CDI publicado na janela; não foram preenchidos como rendimento observado.",
       );
     }
+    if (projectionUsesOnlyLatestRate) {
+      limitations.unshift(
+        "A projeção simula todos os dias úteis com a última taxa publicada. As lacunas não viram taxas observadas.",
+      );
+    }
     if (requestedRows === null && selectedMonth <= currentMonth) {
       limitations.unshift(
         "Não foi possível consultar a série oficial do mês solicitado.",
@@ -270,7 +285,7 @@ export class EmergencyReserveYieldService {
     return {
       ...empty,
       status:
-        (selectedMonth === currentMonth && canProject) ||
+        (canProject && contiguous) ||
         (selectedMonth < currentMonth && contiguous && officialRates.length > 0)
           ? ("available" as const)
           : ("partial" as const),
@@ -296,10 +311,20 @@ export class EmergencyReserveYieldService {
             : "unpublished",
       monthObservedRateScenarioGrossCents:
         contiguous && officialRates.length > 0 ? apply(officialRates) : null,
-      monthProjectionGrossCents: canProject ? apply(combinedRates) : null,
+      monthProjectionGrossCents:
+        projectionRate === null
+          ? null
+          : projectionUsesOnlyLatestRate
+            ? apply(Array<string>(businessDayCount).fill(projectionRate))
+            : apply(combinedRates),
+      projectionUsesOnlyLatestRate,
       officialMonthCount: officialRates.length,
       officialMonthThrough: latestOfficialMonth,
-      projectedMonthCount: canProject ? projectedMonthCount : 0,
+      projectedMonthCount: projectionUsesOnlyLatestRate
+        ? businessDayCount
+        : canProject
+          ? projectedMonthCount
+          : 0,
       missingOfficialDates,
       limitations,
     };
