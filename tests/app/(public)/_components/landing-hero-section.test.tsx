@@ -24,7 +24,7 @@ describe("LandingHeroSection", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: "Organize seu dinheiro. Invista com mais clareza.",
+        name: "Entenda para onde foi seu dinheiro e quanto sobrou no mês.",
       }),
     ).toBeTruthy();
     expect(
@@ -43,7 +43,13 @@ describe("LandingHeroSection", () => {
         name: "Prévia fictícia da vida financeira no InvestLab",
       }),
     ).toBeTruthy();
+    expect(screen.getByText("Entradas registradas")).toBeTruthy();
+    expect(screen.getByText("Saídas registradas")).toBeTruthy();
+    expect(screen.getByText("Sobra registrada no mês")).toBeTruthy();
     expect(screen.getByText("R$ 800")).toBeTruthy();
+    expect(
+      screen.getByText("O que ainda falta pagar não entra nessa sobra."),
+    ).toBeTruthy();
     expect(screen.getByText("Cenário fictício")).toBeTruthy();
     expect(screen.getByText("75% da meta")).toBeTruthy();
   });
