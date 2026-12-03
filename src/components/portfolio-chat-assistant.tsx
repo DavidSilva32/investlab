@@ -439,8 +439,7 @@ function AssistantConversation({
   const [assetChoiceLimit, setAssetChoiceLimit] = useState(8);
   const [isPortfolioQueryPending, setIsPortfolioQueryPending] = useState(false);
   const [draft, setDraft] = useState("");
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
+  const draftRef = useRef("");
   const microphoneRef = useRef<PortfolioChatMicrophoneHandle>(null);
   const voiceSessionActiveRef = useRef(false);
   const [isVoiceSessionActive, setIsVoiceSessionActive] = useState(false);
@@ -907,6 +906,7 @@ function AssistantConversation({
     setPromptSuggestions([]);
     setAssetChoices([]);
     setAssetList([]);
+    draftRef.current = "";
     setDraft("");
   }
 
