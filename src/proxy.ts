@@ -26,6 +26,7 @@ const publicPaths = new Set([
   "/api/webhooks/asaas",
   "/api/cron/weekly-screener-sync/fundamentals",
   "/api/cron/weekly-screener-sync/market",
+  "/api/cron/weekly-screener-sync/stock-fundamentals",
 ]);
 
 function isPublicPath(pathname: string) {
