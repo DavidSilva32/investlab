@@ -207,6 +207,12 @@ describe("PortfolioChatAssistant", () => {
     await screen.findByText(/Informe um percentual do CDI maior que zero/);
     await askQuestion(user, "E se render a 105,5% do CDI?");
     await screen.findByText("Rendimento bruto estimado.");
+    await askQuestion(user, "Qual é o melhor investimento?");
+    await screen.findByRole("group", { name: "Perguntas rápidas" });
+    await askQuestion(user, "A 110% do CDI?");
+    expect(
+      await screen.findAllByText("Rendimento bruto estimado."),
+    ).toHaveLength(1);
     expect(calls).toEqual([
       { intent: "reserve-yield", month: "2026-10" },
       { intent: "reserve-yield", month: "2026-10", cdiPercentage: 105.5 },
