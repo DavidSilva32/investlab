@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Check, Clock3, LockKeyhole } from "lucide-react";
+import { ArrowRight, Check, Clock3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -27,11 +27,11 @@ export function LandingPlansSection() {
             Comece pelo período beta.
           </h2>
           <p className="mt-3 leading-7 text-muted-foreground">
-            O cadastro abre um teste de 30 dias. O plano pago ainda não pode ser
-            contratado.
+            Use o InvestLab com seus dados por 30 dias. Você não precisa
+            contratar uma assinatura para participar.
           </p>
         </div>
-        <div className="grid gap-5 md:grid-cols-2">
+        <div className="mx-auto max-w-xl">
           <Card className="relative overflow-hidden border-primary/30 shadow-lg shadow-primary/5">
             <div
               aria-hidden="true"
@@ -80,48 +80,9 @@ export function LandingPlansSection() {
               </Button>
             </CardContent>
           </Card>
-          <Card className="border-border/80 bg-card/70">
-            <CardHeader>
-              <div className="flex items-center justify-between gap-3">
-                <h3 className="font-semibold leading-none tracking-tight">
-                  Pro
-                </h3>
-                <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">
-                  Em planejamento
-                </span>
-              </div>
-              <CardDescription>
-                Preço de referência para avaliar a oferta.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <p className="text-3xl font-semibold tracking-tight text-foreground">
-                R$ 19,90
-                <span className="ml-1 text-base font-normal text-muted-foreground">
-                  / mês*
-                </span>
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                *Hipótese inicial, ainda sujeita a validação.
-              </p>
-              <div className="mt-5 rounded-xl border border-border bg-muted/40 p-4 text-sm leading-6 text-muted-foreground">
-                <p className="flex items-center gap-2 font-medium text-foreground">
-                  <LockKeyhole
-                    aria-hidden="true"
-                    className="size-4 text-primary"
-                  />
-                  Ainda sem contratação
-                </p>
-                <p className="mt-1">
-                  Não há pagamento nem cobrança ativa. O preço e os recursos do
-                  plano podem mudar antes do lançamento.
-                </p>
-              </div>
-              <Button className="mt-6 w-full" disabled variant="outline">
-                Indisponível no momento
-              </Button>
-            </CardContent>
-          </Card>
+          <p className="mt-4 text-center text-sm text-muted-foreground">
+            A assinatura paga ainda não está disponível.
+          </p>
         </div>
       </div>
     </section>

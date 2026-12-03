@@ -73,3 +73,21 @@ for (const width of [360, 1440]) {
     await expect(page.getByRole("tab", { name: "Posições" })).toBeVisible();
   });
 }
+
+test("the landing only advertises the available beta and links to its registration", async ({
+  page,
+}) => {
+  await page.goto("/apresentacao");
+  const access = page.getByRole("region", {
+    name: "Comece pelo período beta.",
+  });
+  await expect(access.getByText("Beta gratuito")).toBeVisible();
+  await expect(
+    access.getByText("A assinatura paga ainda não está disponível."),
+  ).toBeVisible();
+  await expect(access.getByText("R$ 19,90")).toHaveCount(0);
+  await page.getByRole("button", { name: "Rejeitar" }).click();
+  await access.getByRole("link", { name: "Criar conta beta gratuita" }).click();
+  await expect(page).toHaveURL(/\/cadastro$/);
+  await expect(page.getByText("Acesso beta gratuito")).toBeVisible();
+});
