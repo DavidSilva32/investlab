@@ -143,6 +143,7 @@ describe("TradingReconciliationReview", () => {
       name: /Vincular a: Transferência/,
     });
     expect(choices).toHaveLength(2);
+    expect(screen.getByText(/conflito entre possíveis vínculos/)).toBeTruthy();
     fireEvent.click(choices[1]);
     fireEvent.click(
       screen.getByRole("button", { name: "Salvar decisões de conciliação" }),
@@ -163,6 +164,74 @@ describe("TradingReconciliationReview", () => {
         },
       ],
     });
+  });
+
+  it("separates candidates, confirmed records, unmatched trades and explicit separations", () => {
+    const base = summary();
+    const confirmed = {
+      ...pair("confirmed-movement"),
+      tradeId: "confirmed-trade",
+      trade: { ...trade, ticker: "CONF3" },
+    };
+    const separate = {
+      ...pair("separate-movement"),
+      tradeId: "separate-trade",
+      trade: { ...trade, ticker: "SEPA3" },
+    };
+    render(
+      <TradingReconciliationReview
+        summary={{
+          ...base,
+          confirmed: [confirmed],
+          separated: [separate],
+          unmatched: [
+            {
+              tradeId: separate.tradeId,
+              trade: separate.trade,
+              reason: "Não listar nas duas seções",
+            },
+            {
+              tradeId: "unmatched-trade",
+              trade: { ...trade, ticker: "SEMP3" },
+              reason: "Data incompatível.",
+            },
+          ],
+        }}
+        onSummaryChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Confirmadas (1)")).toBeTruthy();
+    expect(screen.getByText("Sem par (1)")).toBeTruthy();
+    expect(screen.getByText("Mantidas separadas (1)")).toBeTruthy();
+    expect(screen.getByText(/Compra de CONF3/)).toBeTruthy();
+    expect(screen.getByText(/Compra de SEMP3/)).toBeTruthy();
+    expect(screen.getByText(/Compra de SEPA3/)).toBeTruthy();
+    expect(screen.getByText("Data incompatível.")).toBeTruthy();
+    expect(screen.queryByText("Não listar nas duas seções")).toBeNull();
+    expect(screen.getByText(/data de liquidação compatíveis/)).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /Vincular a:/ })).toHaveLength(
+      1,
+    );
+    expect(
+      screen.getByRole("button", { name: "Salvar decisões de conciliação" }),
+    ).toHaveProperty("disabled", true);
+  });
+
+  it("does not expose empty read-only categories", () => {
+    render(
+      <TradingReconciliationReview
+        summary={{
+          ...summary([]),
+          unmatched: [
+            { tradeId: "unmatched", trade, reason: "Quantidade diferente" },
+          ],
+        }}
+        onSummaryChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Sem par (1)")).toBeTruthy();
+    expect(screen.queryByText("Confirmadas (0)")).toBeNull();
+    expect(screen.queryByText("Mantidas separadas (0)")).toBeNull();
   });
 
   it("shows an empty review when there are no candidates or confirmed links", () => {
