@@ -301,6 +301,68 @@ describe("PortfolioChatAssistant", () => {
     ]);
   });
 
+  it("clarifies an ambiguous leftover without requesting data, and preserves month and account in follow-ups", async () => {
+    const user = userEvent.setup();
+    const calls: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        if (!String(input).includes("/api/portfolio/chat/query"))
+          return jsonResponse({ objectives: [] });
+        const body = JSON.parse(String(init?.body));
+        calls.push(body);
+        return jsonResponse({
+          message: `Sobra ${calls.length}`,
+          ...(calls.length !== 3
+            ? {
+                leftoverContext: {
+                  month: body.month,
+                  accountScope: body.accountScope,
+                  view: body.leftoverView,
+                },
+              }
+            : {}),
+        });
+      }),
+    );
+    renderAssistant();
+    await user.click(
+      screen.getByRole("button", { name: "Abrir assistente da carteira" }),
+    );
+    await askQuestion(user, "Quanto sobrou no Nubank em novembro de 2026?");
+    await screen.findByText(
+      /resultado registrado do mês.*saldo da conta.*sobra projetada/i,
+    );
+    expect(calls).toHaveLength(0);
+    await askQuestion(user, "O resultado registrado");
+    await screen.findByText("Sobra 1");
+    await askQuestion(user, "E em dezembro de 2026?");
+    await screen.findByText("Sobra 2");
+    await askQuestion(user, "E a sobra projetada, no geral?");
+    await screen.findByText("Sobra 3");
+    await askQuestion(user, "Quanto sobrou ontem?");
+    await screen.findByText(/Consigo consultar a sobra por um mês/i);
+    expect(calls).toEqual([
+      {
+        intent: "finance-leftover",
+        leftoverView: "recorded",
+        month: "2026-11",
+        accountScope: "nubank",
+      },
+      {
+        intent: "finance-leftover",
+        leftoverView: "recorded",
+        month: "2026-12",
+        accountScope: "nubank",
+      },
+      {
+        intent: "finance-leftover",
+        leftoverView: "projected",
+        month: "2026-12",
+      },
+    ]);
+  });
+
   it("keeps the context of monthly spending through comparison and breakdown, but not across topics", async () => {
     const user = userEvent.setup();
     const calls: Record<string, unknown>[] = [];

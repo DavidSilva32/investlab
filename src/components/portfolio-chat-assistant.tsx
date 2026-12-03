@@ -29,6 +29,11 @@ import {
   type PortfolioChatIntent,
   type PortfolioChatMatch,
 } from "@/lib/portfolio-chat-intent";
+import {
+  resolvePortfolioChatLeftover,
+  type PortfolioChatLeftoverContext,
+  type PortfolioChatLeftoverView,
+} from "@/lib/portfolio-chat-leftover";
 import { parsePortfolioChatReserveCdiReply } from "@/lib/portfolio-chat-reserve-cdi-reply";
 import { PortfolioChatManualPosition } from "@/components/portfolio-chat-manual-position";
 import {
@@ -109,6 +114,7 @@ type PortfolioChatQueryResponse = {
   clarification?: "cdi_percentage";
   financeContext?: PortfolioChatFinanceContext;
   reserveYield?: ReserveYieldDisplay;
+  leftoverContext?: PortfolioChatLeftoverContext;
 };
 type PortfolioChatQueryMatch = PortfolioChatMatch & {
   intent:
@@ -121,6 +127,12 @@ type PortfolioChatQueryMatch = PortfolioChatMatch & {
     | "portfolio-concentration"
     | "reconciliation-status";
 };
+type PortfolioChatLeftoverMatch = Omit<PortfolioChatMatch, "intent"> & {
+  intent: "finance-leftover";
+  leftoverView: PortfolioChatLeftoverView;
+  accountScope?: string;
+};
+
 function isRemotePortfolioChatMatch(
   match: PortfolioChatMatch,
 ): match is PortfolioChatQueryMatch {
@@ -444,6 +456,7 @@ function AssistantConversation({
   >([]);
   const pendingCdiMatch = useRef<PortfolioChatQueryMatch | null>(null);
   const financeContext = useRef<PortfolioChatFinanceContext | null>(null);
+  const leftoverContext = useRef<PortfolioChatLeftoverContext | null>(null);
   const [assetChoices, setAssetChoices] = useState<AssetChoice[]>([]);
   const [assetList, setAssetList] = useState<PortfolioChatListedPosition[]>([]);
   const [assetChoiceLimit, setAssetChoiceLimit] = useState(8);
@@ -466,6 +479,7 @@ function AssistantConversation({
     ) => {
       if (role === "user") {
         financeContext.current = null;
+        leftoverContext.current = null;
         pendingCdiMatch.current = null;
       }
       const id = messageSequence.current + 1;
@@ -490,7 +504,7 @@ function AssistantConversation({
     : emptyObjectives;
 
   const queryPortfolio = useCallback(
-    async (match: PortfolioChatQueryMatch) => {
+    async (match: PortfolioChatQueryMatch | PortfolioChatLeftoverMatch) => {
       setIsPortfolioQueryPending(true);
       pendingCdiMatch.current = null;
       setIntent(null);
@@ -524,6 +538,12 @@ function AssistantConversation({
             month: match.month,
             compareMonth: match.compareMonth,
             financeView: match.financeView,
+            ...(match.intent === "finance-leftover"
+              ? {
+                  leftoverView: match.leftoverView,
+                  accountScope: match.accountScope,
+                }
+              : {}),
             review: match.review,
             dimension: match.dimension,
             limit: match.limit,
@@ -548,6 +568,9 @@ function AssistantConversation({
           undefined,
           data.reserveYield,
         );
+        if (match.intent === "finance-leftover") {
+          leftoverContext.current = data.leftoverContext ?? null;
+        }
         if (match.intent === "finance-compare") {
           financeContext.current = data.financeContext ?? null;
         }
@@ -840,6 +863,10 @@ function AssistantConversation({
       }
     }
 
+    const leftover = resolvePortfolioChatLeftover(
+      message,
+      leftoverContext.current,
+    );
     const financeFollowup = resolvePortfolioChatFinanceFollowup(
       message,
       financeContext.current,
@@ -850,6 +877,35 @@ function AssistantConversation({
     setAssetList([]);
     setSelectedObjective(null);
     setPlanningHref(null);
+
+    if (leftover) {
+      if (leftover.unsupportedPeriod) {
+        leftoverContext.current = {
+          accountScope: leftover.accountScope,
+          view: leftover.view,
+        };
+        addMessage(
+          "assistant",
+          "Consigo consultar a sobra por um mês de cada vez. Qual mês você quer usar?",
+        );
+      } else if (!leftover.view) {
+        leftoverContext.current = leftover;
+        addMessage(
+          "assistant",
+          "Quando você diz quanto sobrou, quer ver (1) o resultado registrado do mês, (2) o saldo da conta ou (3) a sobra projetada para planejar?",
+        );
+      } else {
+        void queryPortfolio({
+          intent: "finance-leftover",
+          objectiveId: null,
+          objectiveAmbiguous: false,
+          month: leftover.month,
+          accountScope: leftover.accountScope,
+          leftoverView: leftover.view,
+        });
+      }
+      return true;
+    }
 
     if (financeFollowup && isRemotePortfolioChatMatch(financeFollowup)) {
       void queryPortfolio(financeFollowup);
@@ -918,6 +974,7 @@ function AssistantConversation({
     setPendingMessage(null);
     pendingCdiMatch.current = null;
     financeContext.current = null;
+    leftoverContext.current = null;
     setSuggestionSource("");
     setPromptSuggestions([]);
     setAssetChoices([]);
