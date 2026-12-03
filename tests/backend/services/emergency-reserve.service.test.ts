@@ -24,7 +24,6 @@ vi.mock("@/backend/repositories/portfolio-objectives.repository", () => ({
 
 import { ApplicationError } from "@/backend/errors/application-error";
 import { EmergencyReserveService } from "@/backend/services/emergency-reserve.service";
-import { reserveObjectiveId } from "@/lib/portfolio-objectives";
 
 describe("EmergencyReserveService", () => {
   beforeEach(() => {
@@ -92,7 +91,8 @@ describe("EmergencyReserveService", () => {
     ]);
     mocks.listLatestBalanceReferences.mockResolvedValue([
       {
-        objectiveId: reserveObjectiveId,
+        objectiveId: "owner-specific-reserve",
+        objectiveKind: "RESERVE",
         amountCents: "100000",
         observedDate: "2026-11-14",
       },
@@ -126,12 +126,14 @@ describe("EmergencyReserveService", () => {
   it("uses the latest reserve observation for coverage", async () => {
     mocks.listLatestBalanceReferences.mockResolvedValue([
       {
-        objectiveId: reserveObjectiveId,
+        objectiveId: "owner-specific-reserve",
+        objectiveKind: "RESERVE",
         amountCents: "1200000",
         observedDate: "2026-11-14",
       },
       {
         objectiveId: "other-goal",
+        objectiveKind: "CUSTOM",
         amountCents: "9900000",
         observedDate: "2026-11-14",
       },
@@ -166,7 +168,8 @@ describe("EmergencyReserveService", () => {
   it("returns contribution context when an observed reserve balance exists", async () => {
     mocks.listLatestBalanceReferences.mockResolvedValue([
       {
-        objectiveId: reserveObjectiveId,
+        objectiveId: "owner-specific-reserve",
+        objectiveKind: "RESERVE",
         amountCents: "1200000",
         observedDate: "2026-11-14",
       },

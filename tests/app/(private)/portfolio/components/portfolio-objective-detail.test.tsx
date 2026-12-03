@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PortfolioObjectiveDetail } from "@/app/(private)/portfolio/_components/portfolio-objective-detail";
 import type { PortfolioObjective } from "@/app/(private)/portfolio/_components/portfolio-objective-card";
-import { reserveObjectiveId } from "@/lib/portfolio-objectives";
+
+const ownerReserveId = "be4f311c-aaec-445c-8bcf-d528b166e174";
 
 Object.defineProperty(globalThis, "ResizeObserver", {
   configurable: true,
@@ -71,7 +72,7 @@ describe("PortfolioObjectiveDetail", () => {
       <PortfolioObjectiveDetail
         objective={{
           ...objective,
-          id: reserveObjectiveId,
+          id: ownerReserveId,
           kind: "RESERVE",
           name: "Reserva",
           targetAmount: null,
@@ -105,7 +106,7 @@ describe("PortfolioObjectiveDetail", () => {
       <PortfolioObjectiveDetail
         objective={{
           ...objective,
-          id: reserveObjectiveId,
+          id: ownerReserveId,
           kind: "RESERVE",
           name: "Reserva",
           targetAmount: 55800,
@@ -136,7 +137,7 @@ describe("PortfolioObjectiveDetail", () => {
       <PortfolioObjectiveDetail
         objective={{
           ...objective,
-          id: reserveObjectiveId,
+          id: ownerReserveId,
           kind: "RESERVE",
           name: "Reserva",
           balanceTracking: {

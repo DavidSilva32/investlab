@@ -6,7 +6,8 @@ import {
   PortfolioObjectiveCard,
   type PortfolioObjective,
 } from "@/app/(private)/portfolio/_components/portfolio-objective-card";
-import { reserveObjectiveId } from "@/lib/portfolio-objectives";
+
+const ownerReserveId = "be4f311c-aaec-445c-8bcf-d528b166e174";
 
 const objective: PortfolioObjective = {
   id: "trip",
@@ -69,7 +70,7 @@ describe("PortfolioObjectiveCard", () => {
   it("keeps Reserve read-only in the personal-goal actions menu", () => {
     const reserve = {
       ...objective,
-      id: reserveObjectiveId,
+      id: ownerReserveId,
       kind: "RESERVE",
       name: "Reserva",
     };
@@ -98,7 +99,7 @@ describe("PortfolioObjectiveCard", () => {
       <PortfolioObjectiveCard
         objective={{
           ...objective,
-          id: reserveObjectiveId,
+          id: ownerReserveId,
           kind: "RESERVE",
           name: "Reserva",
           targetAmount: 55800,
@@ -199,7 +200,7 @@ describe("PortfolioObjectiveCard", () => {
       <PortfolioObjectiveCard
         objective={{
           ...objective,
-          id: reserveObjectiveId,
+          id: ownerReserveId,
           kind: "RESERVE",
           name: "Reserva",
           targetAmount: null,

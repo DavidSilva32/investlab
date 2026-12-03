@@ -528,7 +528,7 @@ Os nomes e descrições acima são comparados em testes com as ferramentas que o
           kind: { type: "string", enum: ["RESERVE", "CUSTOM"] },
           purpose: {
             type: "string",
-            enum: ["PERSONAL_GOAL", "LONG_TERM_INVESTMENT"],
+            enum: ["RESERVE", "PERSONAL_GOAL", "LONG_TERM_INVESTMENT"],
             nullable: true,
           },
           name: { type: "string" },

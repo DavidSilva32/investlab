@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "portfolio_objectives_owner_reserve_uidx" ON "portfolio_objectives" USING btree ("userId") WHERE "kind" = 'RESERVE';

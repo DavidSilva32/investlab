@@ -1229,6 +1229,9 @@ export const portfolioObjectives = pgTable(
       table.kind,
       table.createdAt,
     ),
+    uniqueIndex("portfolio_objectives_owner_reserve_uidx")
+      .on(table.userId)
+      .where(sql`"kind" = 'RESERVE'`),
   ],
 );
 export const portfolioObjectivePositions = pgTable(

@@ -7,7 +7,6 @@ import { DatePickerField } from "@/components/ui/date-picker-field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { decimalToCents } from "@/lib/portfolio-money";
-import { reserveObjectiveId } from "@/lib/portfolio-objectives";
 import {
   formatAmountInput,
   getCurrencyInputSelection,
@@ -48,11 +47,11 @@ function decimalFromCents(cents: string | undefined) {
 export function PortfolioObjectiveBalanceTracking({
   objectiveId,
   objectiveName,
+  isReserve = false,
   tracking,
   saving,
   onSave,
 }: Props) {
-  const isReserve = objectiveId === reserveObjectiveId;
   const editorKey = JSON.stringify([
     objectiveId,
     tracking?.observedAmountCents,

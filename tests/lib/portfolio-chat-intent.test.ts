@@ -11,10 +11,11 @@ import {
   resolvePortfolioChatFinanceFollowup,
   recognizePortfolioChatMessage,
 } from "@/lib/portfolio-chat-intent";
-import { reserveObjectiveId } from "@/lib/portfolio-objectives";
+
+const ownerReserveId = "be4f311c-aaec-445c-8bcf-d528b166e174";
 
 const objectives = [
-  { id: reserveObjectiveId, name: "Reserva de emergência", kind: "RESERVE" },
+  { id: ownerReserveId, name: "Reserva de emergência", kind: "RESERVE" },
   { id: "travel", name: "Viagem", purpose: "PERSONAL_GOAL" },
   { id: "house", name: "Casa nova", purpose: "PERSONAL_GOAL" },
   {
@@ -213,7 +214,7 @@ describe("recognizePortfolioChatMessage", () => {
     ]) {
       expect(recognizePortfolioChatMessage(message, objectives)).toMatchObject({
         intent: "objective-value",
-        objectiveId: reserveObjectiveId,
+        objectiveId: ownerReserveId,
         objectiveAmbiguous: false,
       });
     }
@@ -225,7 +226,7 @@ describe("recognizePortfolioChatMessage", () => {
     ]) {
       expect(recognizePortfolioChatMessage(message, objectives)).toMatchObject({
         intent: "objective-value",
-        objectiveId: reserveObjectiveId,
+        objectiveId: ownerReserveId,
         objectiveAmbiguous: false,
       });
     }

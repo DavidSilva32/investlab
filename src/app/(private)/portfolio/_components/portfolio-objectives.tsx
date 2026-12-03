@@ -12,7 +12,6 @@ import { PortfolioObjectivesOverview } from "@/app/(private)/portfolio/_componen
 import { EmergencyReserveEditor } from "@/app/(private)/portfolio/_components/emergency-reserve-editor";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { reserveObjectiveId } from "@/lib/portfolio-objectives";
 import { apiRequest } from "@/lib/api-client";
 import { queryKeys } from "@/lib/query-keys";
 type ObjectivesData = { objectives: PortfolioObjective[] };
@@ -76,21 +75,18 @@ export function PortfolioObjectives({
   }
 
   function navigateToObjective(objectiveId: string | null, screen?: string) {
-    onNavigationChange(
-      objectiveId === reserveObjectiveId ? "reserve" : objectiveId,
-      screen ?? null,
-    );
+    onNavigationChange(objectiveId, screen ?? null);
   }
 
   const editObjectiveId = view.kind === "edit" ? view.objectiveId : null;
-  const activeObjectiveId =
-    view.kind === "detail" || view.kind === "edit"
-      ? view.objectiveId
-      : view.kind === "reserve-settings"
-        ? reserveObjectiveId
-        : null;
   const activeObjective =
-    data?.objectives.find((item) => item.id === activeObjectiveId) ?? null;
+    view.kind === "detail"
+      ? (data?.objectives.find((item) =>
+          view.objectiveId === "reserve"
+            ? item.kind === "RESERVE"
+            : item.id === view.objectiveId,
+        ) ?? null)
+      : null;
   async function saveObjective(values: {
     name: string;
     purpose: "PERSONAL_GOAL" | "LONG_TERM_INVESTMENT" | null;
@@ -206,8 +202,8 @@ export function PortfolioObjectives({
         nextView.kind === "detail" ? nextView.objectiveId : null,
       );
     } else if (view.kind === "reserve-settings") {
-      setView({ kind: "detail", objectiveId: reserveObjectiveId });
-      navigateToObjective(reserveObjectiveId);
+      setView({ kind: "detail", objectiveId: "reserve" });
+      navigateToObjective("reserve");
     } else {
       setView({ kind: "overview" });
     }
@@ -270,8 +266,10 @@ export function PortfolioObjectives({
             deleting={saving}
             deleteObjectiveId={deleteObjectiveId}
             onOpen={(objective) => {
-              setView({ kind: "detail", objectiveId: objective.id });
-              navigateToObjective(objective.id);
+              const objectiveId =
+                objective.kind === "RESERVE" ? "reserve" : objective.id;
+              setView({ kind: "detail", objectiveId });
+              navigateToObjective(objectiveId);
             }}
             onEdit={(objective) =>
               setView({
@@ -333,7 +331,7 @@ export function PortfolioObjectives({
               }
               onConfigureReserve={() => {
                 setView({ kind: "reserve-settings" });
-                navigateToObjective(reserveObjectiveId, "reserve-settings");
+                navigateToObjective("reserve", "reserve-settings");
               }}
               balanceSaving={saving}
               onSaveBalance={saveObservedBalance}
@@ -377,10 +375,7 @@ function getViewFromNavigation(navigation: {
   if (navigation.objectiveId) {
     return {
       kind: "detail",
-      objectiveId:
-        navigation.objectiveId === "reserve"
-          ? reserveObjectiveId
-          : navigation.objectiveId,
+      objectiveId: navigation.objectiveId,
     };
   }
   return { kind: "overview" };

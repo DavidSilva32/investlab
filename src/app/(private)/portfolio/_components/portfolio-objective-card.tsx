@@ -13,7 +13,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Progress } from "@/components/ui/progress";
 import { formatCurrency } from "@/lib/utils";
-import { reserveObjectiveId } from "@/lib/portfolio-objectives";
 import type { ObjectiveBalanceTrackingData } from "./portfolio-objective-balance-tracking";
 
 export type PortfolioObjective = {
@@ -53,8 +52,7 @@ export function PortfolioObjectiveCard({
   onDeleteOpenChange,
   onDelete,
 }: Props) {
-  const isReserve =
-    objective.kind === "RESERVE" || objective.id === reserveObjectiveId;
+  const isReserve = objective.kind === "RESERVE";
   const progress = objective.progressPercent;
   const purpose = isReserve
     ? "reserve"

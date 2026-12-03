@@ -1,5 +1,5 @@
 import { getTableName } from "drizzle-orm";
-import { getTableConfig } from "drizzle-orm/pg-core";
+import { getTableConfig, PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 import * as databaseSchema from "@/infrastructure/database/schema";
 
@@ -87,14 +87,24 @@ describe("database schema", () => {
     expect(movementItems.eventFingerprint.notNull).toBe(true);
   });
 
-  it("stores portfolio objectives with single-objective position assignments", () => {
+  it("limits each owner to one reserve and preserves the legacy assignment table", () => {
     expect(getTableName(portfolioObjectives)).toBe("portfolio_objectives");
     expect(getTableName(portfolioObjectivePositions)).toBe(
       "portfolio_objective_positions",
     );
 
     const objectiveConfig = getTableConfig(portfolioObjectives);
-    expect(objectiveConfig.indexes).toHaveLength(1);
+    const reserveIndex = objectiveConfig.indexes.find(
+      (index) =>
+        index.config.name === "portfolio_objectives_owner_reserve_uidx",
+    )?.config;
+    expect(reserveIndex).toMatchObject({
+      unique: true,
+      columns: [{ name: "userId" }],
+    });
+    expect(new PgDialect().sqlToQuery(reserveIndex!.where!)).toMatchObject({
+      sql: `"kind" = 'RESERVE'`,
+    });
     expect(
       objectiveConfig.columns.find((column) => column.name === "name")?.notNull,
     ).toBe(true);
