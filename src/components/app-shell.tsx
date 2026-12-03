@@ -34,6 +34,8 @@ import {
   Sheet,
   SheetClose,
   SheetContent,
+  SheetDescription,
+  SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
 
@@ -135,10 +137,17 @@ function Navigation({
     pathname.startsWith("/admin") ||
     pathname === "/apresentacao" ||
     pathname === "/configuracoes";
-  const [adminOpen, setAdminOpen] = useState(isAdministrationRoute);
-  const [investmentOpen, setInvestmentOpen] = useState(
-    investmentNavigation.some((item) => pathname.startsWith(item.href)),
-  );
+  const [adminDisclosure, setAdminDisclosure] = useState({
+    pathname,
+    open: false,
+  });
+  if (adminDisclosure.pathname !== pathname) {
+    setAdminDisclosure({ pathname, open: false });
+  }
+  const adminOpen =
+    isAdministrationRoute ||
+    (adminDisclosure.pathname === pathname && adminDisclosure.open);
+  const [investmentOpen, setInvestmentOpen] = useState(true);
 
   const renderLinks = (items: typeof navigation) =>
     items.map(({ href, label, Icon }) => {
@@ -169,13 +178,8 @@ function Navigation({
     open: boolean,
     setOpen: (open: boolean) => void,
   ) => {
-    const active = items.some((item) => pathname.startsWith(item.href));
     return (
-      <Collapsible
-        open={open || active}
-        onOpenChange={setOpen}
-        className="mt-1"
-      >
+      <Collapsible open={open} onOpenChange={setOpen} className="mt-1">
         <CollapsibleTrigger asChild>
           <Button
             type="button"
@@ -186,7 +190,7 @@ function Navigation({
             {title}
             <ChevronDown
               aria-hidden="true"
-              className={`size-4 transition-transform motion-reduce:transition-none ${open || active ? "rotate-180" : ""}`}
+              className={`size-4 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
             />
           </Button>
         </CollapsibleTrigger>
@@ -209,8 +213,8 @@ function Navigation({
       {renderLinks(learningNavigation)}
       {isAdmin && (
         <Collapsible
-          open={adminOpen || isAdministrationRoute}
-          onOpenChange={setAdminOpen}
+          open={adminOpen}
+          onOpenChange={(open) => setAdminDisclosure({ pathname, open })}
           className="mt-1"
         >
           <CollapsibleTrigger asChild>
@@ -226,7 +230,7 @@ function Navigation({
               </span>
               <ChevronDown
                 aria-hidden="true"
-                className={`size-4 transition-transform ${adminOpen || isAdministrationRoute ? "rotate-180" : ""}`}
+                className={`size-4 transition-transform ${adminOpen ? "rotate-180" : ""}`}
               />
             </Button>
           </CollapsibleTrigger>
@@ -330,7 +334,11 @@ export function AppShell({
                   <Menu aria-hidden="true" className="size-5" />
                 </Button>
               </SheetTrigger>
-              <SheetContent className="bg-sidebar-background text-sidebar-foreground [&_.text-brand]:text-sidebar-brand [&_.text-foreground]:text-sidebar-foreground">
+              <SheetContent className="overflow-y-auto bg-sidebar-background text-sidebar-foreground [&_.text-brand]:text-sidebar-brand [&_.text-foreground]:text-sidebar-foreground">
+                <SheetTitle className="sr-only">Menu principal</SheetTitle>
+                <SheetDescription className="sr-only">
+                  Acesse as áreas do InvestLab.
+                </SheetDescription>
                 <Brand />
                 <div className="mt-9">
                   <Navigation pathname={pathname} user={user} closeOnSelect />

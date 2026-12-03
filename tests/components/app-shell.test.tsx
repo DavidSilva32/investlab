@@ -170,6 +170,66 @@ describe("AppShell", () => {
     ).toBeNull();
   });
 
+  it("starts Investimentos expanded and keeps keyboard collapse on an active route", async () => {
+    const user = userEvent.setup();
+    navigation.pathname = "/financas";
+    const view = renderShell();
+    const disclosure = screen.getByRole("button", { name: "Investimentos" });
+    expect(disclosure.getAttribute("aria-expanded")).toBe("true");
+    expect(
+      screen
+        .getByRole("link", { name: "Carteira" })
+        .hasAttribute("aria-current"),
+    ).toBe(false);
+
+    navigation.pathname = "/analises/filtros";
+    const rerender = () =>
+      view.rerender(
+        <ShellUserProvider user={regularUser}>
+          <AppShell title="Análises">
+            <p>Conteúdo</p>
+          </AppShell>
+        </ShellUserProvider>,
+      );
+    rerender();
+    expect(
+      screen
+        .getByRole("link", { name: "Análises" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+    disclosure.focus();
+    await user.keyboard("{Enter}");
+    expect(disclosure.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("link", { name: "Análises" })).toBeNull();
+    rerender();
+    expect(disclosure.getAttribute("aria-expanded")).toBe("false");
+    await user.keyboard(" ");
+    expect(disclosure.getAttribute("aria-expanded")).toBe("true");
+    expect(
+      screen
+        .getByRole("link", { name: "Análises" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+  });
+
+  it("closes the mobile menu after choosing an investment link", async () => {
+    navigation.pathname = "/financas";
+    const user = userEvent.setup();
+    renderShell();
+    await user.click(screen.getByRole("button", { name: "Abrir menu" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog)
+        .getByRole("button", { name: "Investimentos" })
+        .getAttribute("aria-expanded"),
+    ).toBe("true");
+    expect(
+      within(dialog).queryByRole("button", { name: "Administração" }),
+    ).toBeNull();
+    await user.click(within(dialog).getByRole("link", { name: "Carteira" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("keeps Finanças active on nested cash-flow routes in desktop and mobile navigation", () => {
     navigation.pathname = "/financas/lancamentos";
     renderShell();
@@ -233,6 +293,38 @@ describe("AppShell", () => {
     expect(
       screen.getByRole("link", { name: "Pessoas e acessos" }),
     ).toBeTruthy();
+  });
+
+  it("keeps a manual admin expansion within the current route and collapses when leaving", async () => {
+    const user = userEvent.setup();
+    navigation.pathname = "/carteira";
+    const view = renderShell(admin);
+    const disclosure = screen.getByRole("button", { name: "Administração" });
+    const rerender = () =>
+      view.rerender(
+        <ShellUserProvider user={admin}>
+          <AppShell title="Conteúdo">
+            <p>Conteúdo</p>
+          </AppShell>
+        </ShellUserProvider>,
+      );
+    await user.click(disclosure);
+    expect(disclosure.getAttribute("aria-expanded")).toBe("true");
+    rerender();
+    expect(disclosure.getAttribute("aria-expanded")).toBe("true");
+    navigation.pathname = "/admin/usuarios";
+    rerender();
+    expect(
+      screen
+        .getByRole("link", { name: "Pessoas e acessos" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+    navigation.pathname = "/financas";
+    rerender();
+    expect(disclosure.getAttribute("aria-expanded")).toBe("false");
+    navigation.pathname = "/carteira";
+    rerender();
+    expect(disclosure.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("closes the mobile menu after choosing the users page", async () => {
