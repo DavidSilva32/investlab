@@ -208,6 +208,43 @@ describe("PortfolioChatAssistant", () => {
     ).toBeNull();
   });
 
+  it("shows reserve metrics instead of the long fallback text", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: RequestInfo | URL) =>
+        String(url).includes("/api/portfolio/chat/query")
+          ? jsonResponse({
+              message: "Explicação comprida",
+              reserveYield: {
+                month: "2026-12",
+                dailyGrossCents: "289",
+                monthProjectionGrossCents: "5912",
+                monthObservedRateScenarioGrossCents: null,
+                projectionUsesOnlyLatestRate: true,
+                projectedMonthCount: 22,
+                balanceCents: "580000",
+                balanceDate: "2026-11-29",
+                cdiPercentage: 100,
+                latestCdiDate: "2026-12-01",
+                latestDailyRatePercent: "0.05",
+              },
+            })
+          : jsonResponse({ objectives: [] }),
+      ),
+    );
+    renderAssistant();
+    await user.click(
+      screen.getByRole("button", { name: "Abrir assistente da carteira" }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Rendimento da reserva" }),
+    );
+    expect(await screen.findByText("Projeção do mês")).toBeTruthy();
+    expect(screen.getByText(/59,12/)).toBeTruthy();
+    expect(screen.queryByText("Explicação comprida")).toBeNull();
+  });
+
   it("clarifies the CDI percentage without losing the selected month", async () => {
     const user = userEvent.setup();
     const calls: Record<string, unknown>[] = [];

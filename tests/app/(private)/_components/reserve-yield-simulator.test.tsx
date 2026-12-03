@@ -71,6 +71,39 @@ describe("ReserveYieldSimulator", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("shows the projected amount as a metric when the response includes structured data", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        Response.json({
+          message: "Texto de compatibilidade",
+          reserveYield: {
+            month: "2026-12",
+            dailyGrossCents: "505",
+            monthProjectionGrossCents: "11169",
+            monthObservedRateScenarioGrossCents: null,
+            projectionUsesOnlyLatestRate: true,
+            projectedMonthCount: 22,
+            balanceCents: "1000000",
+            balanceDate: "2026-11-30",
+            cdiPercentage: 101,
+            latestCdiDate: "2026-12-01",
+            latestDailyRatePercent: "0.05",
+          },
+        }),
+      ),
+    );
+    render(<ReserveYieldSimulator hasBalance />);
+    fireEvent.click(screen.getByText("Simular rendimento da reserva"));
+    fireEvent.change(screen.getByLabelText("Percentual do CDI"), {
+      target: { value: "101" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Simular" }));
+    expect(await screen.findByText("Projeção do mês")).toBeTruthy();
+    expect(screen.getByText(/111,69/)).toBeTruthy();
+    expect(screen.queryByText("Texto de compatibilidade")).toBeNull();
+  });
+
   it("shows a retryable error without a fabricated result", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
     render(<ReserveYieldSimulator hasBalance />);

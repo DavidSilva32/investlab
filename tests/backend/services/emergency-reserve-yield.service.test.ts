@@ -111,7 +111,7 @@ describe("EmergencyReserveYieldService", () => {
     });
   });
 
-  it("never projects through gaps in already elapsed business days", async () => {
+  it("projects a hypothetical full month without treating gaps as observed", async () => {
     const { service } = build("2026-12-03", [official("2026-12-01")]);
     await expect(
       forOwner(() => service.getYield({ cdiPercentage: 100 })),
@@ -120,7 +120,21 @@ describe("EmergencyReserveYieldService", () => {
       dailyGrossCents: "500",
       missingOfficialDates: ["2026-12-02"],
       monthObservedRateScenarioGrossCents: null,
+      monthProjectionGrossCents: "11058",
+      projectionUsesOnlyLatestRate: true,
+      projectedMonthCount: 22,
+    });
+  });
+
+  it("does not forecast with a stale official observation", async () => {
+    const { service } = build("2026-12-12", [official("2026-12-02")]);
+    await expect(
+      forOwner(() => service.getYield({ cdiPercentage: 100 })),
+    ).resolves.toMatchObject({
+      dailyGrossCents: "500",
       monthProjectionGrossCents: null,
+      projectionUsesOnlyLatestRate: false,
+      projectedMonthCount: 0,
     });
   });
 
@@ -219,7 +233,8 @@ describe("reserve yield data availability and market dates", () => {
     expect(result).toMatchObject({
       todayGrossCents: "0",
       todayRateStatus: "estimated_market_holiday",
-      monthProjectionGrossCents: null,
+      monthProjectionGrossCents: "11058",
+      projectionUsesOnlyLatestRate: true,
     });
     expect(isProjectedCdiBusinessDay("2023-11-20")).toBe(true);
   });
