@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UserEvent } from "@testing-library/user-event";
@@ -176,6 +177,37 @@ afterEach(() => {
 });
 
 describe("PortfolioChatAssistant", () => {
+  it.each([
+    ["Rendimento da reserva", "reserve-yield"],
+    ["Comparar gastos", "finance-compare"],
+    ["Pendências na B3", "reconciliation-status"],
+  ])("opens %s as the existing %s query", async (label, intent) => {
+    const user = userEvent.setup();
+    const calls: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        if (!String(input).includes("/api/portfolio/chat/query"))
+          return jsonResponse({ objectives: [] });
+        calls.push(JSON.parse(String(init?.body)));
+        return jsonResponse({ message: "Resposta de teste do assistente." });
+      }),
+    );
+    renderAssistant();
+    await user.click(
+      screen.getByRole("button", { name: "Abrir assistente da carteira" }),
+    );
+    const welcome = screen.getByRole("group", {
+      name: "Sugestões para começar",
+    });
+    await user.click(within(welcome).getByRole("button", { name: label }));
+    await screen.findByText("Resposta de teste do assistente.");
+    expect(calls).toEqual([expect.objectContaining({ intent })]);
+    expect(
+      screen.queryByRole("group", { name: "Sugestões para começar" }),
+    ).toBeNull();
+  });
+
   it("clarifies the CDI percentage without losing the selected month", async () => {
     const user = userEvent.setup();
     const calls: Record<string, unknown>[] = [];

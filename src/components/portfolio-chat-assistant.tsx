@@ -169,6 +169,27 @@ function isPlanningObjective(objective: ObjectiveSummary) {
   return getObjectiveCategory(objective) !== "RESERVE";
 }
 
+const openingPrompts = {
+  reserve: {
+    id: "reserve-yield",
+    label: "Quanto rende minha reserva de emergência?",
+    shortcut: "Rendimento da reserva",
+    Icon: Wallet,
+  },
+  spending: {
+    id: "finance-compare",
+    label: "Comparar meus gastos deste mês com o anterior",
+    shortcut: "Comparar gastos",
+    Icon: ChartNoAxesCombined,
+  },
+  reconciliation: {
+    id: "reconciliation-status",
+    label: "Quais compras ainda não bateram com a B3?",
+    shortcut: "Pendências na B3",
+    Icon: Target,
+  },
+} as const;
+
 const prompts = [
   {
     id: "objective-value",
@@ -190,16 +211,8 @@ const prompts = [
     label: "Quanto tenho de patrimônio conhecido?",
     Icon: Wallet,
   },
-  {
-    id: "reserve-yield",
-    label: "Quanto rende minha reserva de emergência?",
-    Icon: Wallet,
-  },
-  {
-    id: "finance-compare",
-    label: "Comparar meus gastos deste mês com o anterior",
-    Icon: ChartNoAxesCombined,
-  },
+  openingPrompts.reserve,
+  openingPrompts.spending,
   {
     id: "objective-review",
     label: "Quais metas estão sem saldo informado?",
@@ -210,11 +223,7 @@ const prompts = [
     label: "Onde meu dinheiro está mais concentrado na carteira?",
     Icon: ChartNoAxesCombined,
   },
-  {
-    id: "reconciliation-status",
-    label: "Quais compras ainda não bateram com a B3?",
-    Icon: Wallet,
-  },
+  openingPrompts.reconciliation,
 ] as const;
 const allPromptSuggestions: PortfolioChatIntent[] = [
   ...prompts.map(({ id }) => id),
@@ -430,8 +439,7 @@ function AssistantConversation({
   const [assetChoiceLimit, setAssetChoiceLimit] = useState(8);
   const [isPortfolioQueryPending, setIsPortfolioQueryPending] = useState(false);
   const [draft, setDraft] = useState("");
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
+  const draftRef = useRef("");
   const microphoneRef = useRef<PortfolioChatMicrophoneHandle>(null);
   const voiceSessionActiveRef = useRef(false);
   const [isVoiceSessionActive, setIsVoiceSessionActive] = useState(false);
@@ -898,6 +906,7 @@ function AssistantConversation({
     setPromptSuggestions([]);
     setAssetChoices([]);
     setAssetList([]);
+    draftRef.current = "";
     setDraft("");
   }
 
@@ -969,6 +978,35 @@ function AssistantConversation({
                       messageId="quick-prompts"
                       className="mt-auto"
                     >
+                      <div className="mb-3 w-full space-y-2 sm:pl-9">
+                        <p className="text-xs font-medium text-muted-foreground">
+                          Experimente uma pergunta
+                        </p>
+                        <div
+                          role="group"
+                          aria-label="Sugestões para começar"
+                          className="flex flex-wrap gap-2"
+                        >
+                          {Object.values(openingPrompts).map(
+                            ({ id, label, shortcut, Icon }) => (
+                              <Button
+                                key={id}
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="h-auto min-h-11 max-w-full rounded-xl border-primary/20 px-2.5 py-1.5 text-left text-xs break-words whitespace-normal"
+                                onClick={() => askQuickQuestion(label)}
+                              >
+                                <Icon
+                                  aria-hidden="true"
+                                  className="shrink-0 text-primary"
+                                />
+                                {shortcut}
+                              </Button>
+                            ),
+                          )}
+                        </div>
+                      </div>
                       <div
                         className="ml-9 flex flex-wrap gap-1.5"
                         role="group"
