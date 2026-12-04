@@ -303,6 +303,8 @@ export function FinancialEntriesTable({
       label: "",
       width: "48px",
       className: "text-center",
+      stackedCellClassName:
+        "col-start-1 row-start-1 justify-self-start md:justify-self-auto",
       sortable: false,
       header: (
         <div className="flex justify-center">
@@ -343,6 +345,7 @@ export function FinancialEntriesTable({
     },
     {
       id: "due",
+      stackedLabel: "Data",
       label: "Data",
       width: "110px",
       value: (row) => row.due,
@@ -351,15 +354,19 @@ export function FinancialEntriesTable({
     },
     {
       id: "description",
+      stackedCellClassName: "col-span-2 row-start-2",
       label: "Lançamento",
-      width: "minmax(180px, 1fr)",
+      width: "180px",
       value: (row) => row.description,
       render: (row) => (
-        <span className="block truncate font-medium">{row.description}</span>
+        <span className="block font-medium wrap-anywhere md:truncate">
+          {row.description}
+        </span>
       ),
     },
     {
       id: "category",
+      stackedLabel: "Categoria",
       label: "Categoria",
       width: "160px",
       value: (row) => row.categoryName,
@@ -368,15 +375,19 @@ export function FinancialEntriesTable({
         const name = row.categoryName;
         const Icon = getFinancialCategoryIcon(name);
         return (
-          <span className="inline-flex items-center gap-2">
-            <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
-            <span className="truncate">{name}</span>
+          <span className="inline-flex max-w-full min-w-0 items-start gap-1.5 md:items-center md:gap-2">
+            <Icon
+              aria-hidden="true"
+              className="size-4 shrink-0 text-muted-foreground"
+            />
+            <span className="min-w-0 wrap-anywhere md:truncate">{name}</span>
           </span>
         );
       },
     },
     {
       id: "source",
+      stackedLabel: "Origem",
       label: "Origem",
       width: "115px",
       value: (row) => row.source,
@@ -389,6 +400,7 @@ export function FinancialEntriesTable({
     },
     {
       id: "kind",
+      stackedLabel: "Tipo",
       label: "Tipo",
       width: "110px",
       value: (row) => row.kind,
@@ -420,6 +432,8 @@ export function FinancialEntriesTable({
     },
     {
       id: "amount",
+      stackedLabel: "Previsto",
+      stackedCellClassName: "font-medium md:font-normal",
       label: "Previsto",
       width: "130px",
       value: (row) => (row.amount === null ? null : Number(row.amount)),
@@ -428,6 +442,7 @@ export function FinancialEntriesTable({
     },
     {
       id: "state",
+      stackedLabel: "Situação",
       label: "Situação",
       width: "120px",
       value: (row) => row.state,
@@ -440,6 +455,8 @@ export function FinancialEntriesTable({
     },
     {
       id: "realized",
+      stackedLabel: "Realizado",
+      stackedCellClassName: "font-medium md:font-normal",
       label: "Realizado",
       width: "150px",
       value: (row) => (row.realAmount === null ? null : Number(row.realAmount)),
@@ -458,6 +475,8 @@ export function FinancialEntriesTable({
     },
     {
       id: "actions",
+      stackedCellClassName:
+        "col-start-2 row-start-1 justify-self-end md:justify-self-auto",
       label: "",
       width: "90px",
       sortable: false,
@@ -509,6 +528,7 @@ export function FinancialEntriesTable({
     <>
       <PortfolioTable
         columns={columns}
+        stackOnMobile
         rows={rows}
         emptyMessage="Nenhum lançamento ou vencimento neste mês."
         initialSort={{ id: "due", direction: "asc" }}

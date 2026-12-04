@@ -37,6 +37,8 @@ type PortfolioTableColumnBase<Row> = {
   label: string;
   header?: ReactNode;
   className?: string;
+  stackedCellClassName?: string;
+  stackedLabel?: string;
   width: string;
   searchValue?: (row: Row) => string | number | null;
   filterOptions?: PortfolioTableFilterOption[];
@@ -75,6 +77,7 @@ type PortfolioTableProps<Row extends { id: string }> = {
   initialSort: Sort;
   toolbar?: ReactNode;
   toolbarSummary?: string;
+  stackOnMobile?: boolean;
 };
 
 const collator = new Intl.Collator("pt-BR", {
@@ -91,6 +94,7 @@ export function PortfolioTable<Row extends { id: string }>({
   initialSort,
   toolbar,
   toolbarSummary,
+  stackOnMobile = false,
 }: PortfolioTableProps<Row>) {
   const pageSizeSelectId = `portfolio-table-page-size-${useId()}`;
   const [sort, setSort] = useState(initialSort);
@@ -138,10 +142,15 @@ export function PortfolioTable<Row extends { id: string }>({
     });
   }, [appliedFilters, columns, rows]);
   const sortedRows = useMemo(() => {
-    if (!activeSortColumn) return [...filteredRows];
+    const sortColumn =
+      columns.find(
+        (column) => column.id === sort.id && isSortableColumn(column),
+      ) ?? columns.find(isSortableColumn);
+    const sortValue = sortColumn?.value;
+    if (!sortValue) return [...filteredRows];
     return [...filteredRows].sort((left, right) => {
-      const leftValue = activeSortColumn.value(left);
-      const rightValue = activeSortColumn.value(right);
+      const leftValue = sortValue(left);
+      const rightValue = sortValue(right);
       if (leftValue === rightValue) return 0;
       if (leftValue === null) return 1;
       if (rightValue === null) return -1;
@@ -151,7 +160,7 @@ export function PortfolioTable<Row extends { id: string }>({
           : collator.compare(String(leftValue), String(rightValue));
       return sort.direction === "asc" ? result : -result;
     });
-  }, [activeSortColumn, filteredRows, sort]);
+  }, [columns, filteredRows, sort]);
 
   const clearFilters = () => {
     setAppliedFilters([]);
@@ -252,14 +261,67 @@ export function PortfolioTable<Row extends { id: string }>({
           {filterControls}
         </div>
       ) : null}
-      <Table className="min-w-262.5 table-fixed">
-        <colgroup>
+      {stackOnMobile && activeSortColumn ? (
+        <div className="flex items-center gap-2 px-3 py-2 md:hidden">
+          <Select
+            value={activeSortColumn.id}
+            onValueChange={(id) => toggleSort(id)}
+          >
+            <SelectTrigger
+              aria-label="Ordenar por"
+              className="h-9 min-w-0 flex-1"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {sortableColumns.map((column) => (
+                <SelectItem key={column.id} value={column.id}>
+                  {column.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={() => toggleSort(activeSortColumn.id)}
+            aria-label={
+              sort.direction === "asc"
+                ? "Mudar para ordem decrescente"
+                : "Mudar para ordem crescente"
+            }
+          >
+            {sort.direction === "asc" ? (
+              <ArrowUp aria-hidden="true" />
+            ) : (
+              <ArrowDown aria-hidden="true" />
+            )}
+          </Button>
+        </div>
+      ) : null}
+      <Table
+        role={stackOnMobile ? "table" : undefined}
+        className={cn(
+          "min-w-262.5 table-fixed",
+          stackOnMobile && "block min-w-0 md:table md:min-w-262.5",
+        )}
+      >
+        <colgroup
+          className={stackOnMobile ? "hidden md:table-column-group" : undefined}
+        >
           {columns.map((column) => (
             <col key={column.id} style={{ width: column.width }} />
           ))}
         </colgroup>
-        <TableHeader>
-          <TableRow>
+        <TableHeader
+          role={stackOnMobile ? "rowgroup" : undefined}
+          className={stackOnMobile ? "block md:table-header-group" : undefined}
+        >
+          <TableRow
+            role={stackOnMobile ? "row" : undefined}
+            className={stackOnMobile ? "block md:table-row" : undefined}
+          >
             {columns.map((column) => {
               const active = activeSortColumn?.id === column.id;
               const Icon = active
@@ -271,9 +333,35 @@ export function PortfolioTable<Row extends { id: string }>({
                 return (
                   <TableHead
                     key={column.id}
-                    className={cn(column.className, "px-3")}
+                    role={stackOnMobile ? "columnheader" : undefined}
+                    className={cn(
+                      column.className,
+                      "px-3",
+                      stackOnMobile &&
+                        (column.header
+                          ? "flex h-auto items-center py-2.5 md:table-cell md:h-11 md:py-0"
+                          : "hidden md:table-cell"),
+                    )}
                   >
-                    {column.header ?? (
+                    {stackOnMobile && column.header ? (
+                      <span className="sr-only">Seleção de lançamentos</span>
+                    ) : null}
+                    {column.header ? (
+                      <div
+                        className={
+                          stackOnMobile
+                            ? "flex items-center gap-2 md:block"
+                            : undefined
+                        }
+                      >
+                        {column.header}
+                        {stackOnMobile ? (
+                          <span className="text-xs text-muted-foreground md:hidden">
+                            Selecionar todos
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : (
                       <span
                         className={cn(
                           "block py-1 font-normal",
@@ -290,7 +378,12 @@ export function PortfolioTable<Row extends { id: string }>({
               return (
                 <TableHead
                   key={column.id}
-                  className={cn(column.className, "px-3")}
+                  role={stackOnMobile ? "columnheader" : undefined}
+                  className={cn(
+                    column.className,
+                    "px-3",
+                    stackOnMobile && "hidden md:table-cell",
+                  )}
                   aria-sort={
                     active
                       ? sort.direction === "asc"
@@ -317,29 +410,70 @@ export function PortfolioTable<Row extends { id: string }>({
             })}
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody
+          role={stackOnMobile ? "rowgroup" : undefined}
+          className={stackOnMobile ? "block md:table-row-group" : undefined}
+        >
           {pageRows.map((row) => (
-            <TableRow key={row.id}>
+            <TableRow
+              key={row.id}
+              role={stackOnMobile ? "row" : undefined}
+              className={
+                stackOnMobile
+                  ? "grid min-w-0 grid-cols-2 items-start gap-x-3 gap-y-2 px-3 py-3 md:table-row md:p-0"
+                  : undefined
+              }
+            >
               {columns.map((column) => (
                 <TableCell
                   key={column.id}
-                  className={cn(column.className, "px-3")}
+                  role={stackOnMobile ? "cell" : undefined}
+                  className={cn(
+                    column.className,
+                    "px-3",
+                    stackOnMobile &&
+                      "block min-w-0 p-0 wrap-anywhere md:table-cell md:wrap-normal md:px-3 md:py-3",
+                    stackOnMobile && column.stackedCellClassName,
+                  )}
                 >
+                  {stackOnMobile && column.stackedLabel ? (
+                    <span className="block text-xs text-muted-foreground md:hidden">
+                      {column.stackedLabel}{" "}
+                    </span>
+                  ) : null}
                   {column.render(row)}
                 </TableCell>
               ))}
             </TableRow>
           ))}
         </TableBody>
-        <TableFooter>
-          <TableRow>
-            <TableCell colSpan={columns.length} className="px-3 py-3">
+        <TableFooter
+          role={stackOnMobile ? "rowgroup" : undefined}
+          className={stackOnMobile ? "block md:table-footer-group" : undefined}
+        >
+          <TableRow
+            role={stackOnMobile ? "row" : undefined}
+            className={stackOnMobile ? "block md:table-row" : undefined}
+          >
+            <TableCell
+              colSpan={columns.length}
+              role={stackOnMobile ? "cell" : undefined}
+              className={cn(
+                "px-3 py-3",
+                stackOnMobile && "block md:table-cell",
+              )}
+            >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p aria-live="polite" className="text-sm text-muted-foreground">
                   Mostrando {firstRow}–{lastRow} de {sortedRows.length}
                 </p>
-                <div className="flex flex-wrap items-center justify-end gap-3">
-                  <div className="flex items-center gap-2">
+                <div
+                  className={cn(
+                    "flex flex-wrap items-center justify-end gap-3",
+                    stackOnMobile && "w-full justify-start sm:w-auto",
+                  )}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
                     <label
                       htmlFor={pageSizeSelectId}
                       className="whitespace-nowrap text-sm text-muted-foreground"
@@ -381,7 +515,13 @@ export function PortfolioTable<Row extends { id: string }>({
                       disabled={currentPage === 0}
                     >
                       <ChevronLeft aria-hidden="true" className="size-4" />
-                      Anterior
+                      <span
+                        className={
+                          stackOnMobile ? "hidden sm:inline" : undefined
+                        }
+                      >
+                        Anterior
+                      </span>
                     </Button>
                     <span className="min-w-16 text-center text-sm tabular-nums text-muted-foreground">
                       Página {currentPage + 1} de {pageCount}
@@ -396,7 +536,13 @@ export function PortfolioTable<Row extends { id: string }>({
                       }
                       disabled={currentPage >= pageCount - 1}
                     >
-                      Próxima
+                      <span
+                        className={
+                          stackOnMobile ? "hidden sm:inline" : undefined
+                        }
+                      >
+                        Próxima
+                      </span>
                       <ChevronRight aria-hidden="true" className="size-4" />
                     </Button>
                   </div>
