@@ -232,9 +232,9 @@ describe("PriceHistoryChart", () => {
       />,
     );
 
-    const retry = screen.getByRole("button", { name: "Aguarde 8s" });
-    expect((retry as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(retry);
+    expect(
+      screen.queryByRole("button", { name: /tentar novamente|aguarde/i }),
+    ).toBeNull();
     expect(onRetry).not.toHaveBeenCalled();
   });
 
@@ -250,7 +250,7 @@ describe("PriceHistoryChart", () => {
     );
 
     expect(screen.getByRole("status").textContent).toContain(
-      "A fonte de cotações está temporariamente indisponível.",
+      "Não há histórico novo agora.",
     );
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
     expect(onRetry).toHaveBeenCalledOnce();
@@ -310,14 +310,14 @@ describe("PriceHistoryChart", () => {
     );
 
     expect(screen.getByRole("status").textContent).toMatch(
-      /provedor limitou consultas recentes/i,
+      /não há histórico novo agora/i,
     );
     expect(screen.getByRole("status").textContent).not.toContain(
       "histórico suficiente",
     );
-    const retry = screen.getByRole("button", { name: "Aguarde 8s" });
-    expect((retry as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(retry);
+    expect(
+      screen.queryByRole("button", { name: /tentar novamente|aguarde/i }),
+    ).toBeNull();
     expect(onRetry).not.toHaveBeenCalled();
   });
 

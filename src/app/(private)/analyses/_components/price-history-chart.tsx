@@ -14,10 +14,10 @@ const failureMessages: Record<
   NonNullable<StockAnalysis["historyFailure"]>["reason"],
   string
 > = {
-  rate_limited: "O provedor limitou consultas recentes.",
+  rate_limited: "Não há histórico novo agora.",
   authentication: "A autenticação da fonte de cotações falhou.",
   timeout: "A consulta de histórico demorou mais que o esperado.",
-  provider_error: "A fonte de cotações está temporariamente indisponível.",
+  provider_error: "Não há histórico novo agora.",
   http_error: "A fonte de cotações recusou a consulta.",
   invalid_response: "A fonte retornou dados de histórico inválidos.",
 };
@@ -112,26 +112,24 @@ export function PriceHistoryChart({
             </p>
           </div>
         </div>
-        {(status === "unavailable" || status === "partial") && onRetry && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="shrink-0"
-            disabled={retrying || retryAfterSeconds > 0}
-            onClick={onRetry}
-          >
-            <RefreshCw
-              className={`size-4 ${retrying ? "motion-safe:animate-spin" : ""}`}
-              aria-hidden="true"
-            />
-            {retrying
-              ? "Atualizando…"
-              : retryAfterSeconds > 0
-                ? `Aguarde ${retryAfterSeconds}s`
-                : "Tentar novamente"}
-          </Button>
-        )}
+        {(status === "unavailable" || status === "partial") &&
+          onRetry &&
+          retryAfterSeconds === 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="shrink-0"
+              disabled={retrying}
+              onClick={onRetry}
+            >
+              <RefreshCw
+                className={`size-4 ${retrying ? "motion-safe:animate-spin" : ""}`}
+                aria-hidden="true"
+              />
+              {retrying ? "Atualizando…" : "Tentar novamente"}
+            </Button>
+          )}
       </div>
     );
 
@@ -212,26 +210,24 @@ export function PriceHistoryChart({
                   ? failureMessages[failure.reason]
                   : "O histórico não pôde ser atualizado."}
           </p>
-          {(status === "unavailable" || retryError) && onRetry && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="shrink-0"
-              disabled={retrying || retryAfterSeconds > 0}
-              onClick={onRetry}
-            >
-              <RefreshCw
-                className={`size-4 ${retrying ? "motion-safe:animate-spin" : ""}`}
-                aria-hidden="true"
-              />
-              {retrying
-                ? "Atualizando…"
-                : retryAfterSeconds > 0
-                  ? `Aguarde ${retryAfterSeconds}s`
-                  : "Tentar novamente"}
-            </Button>
-          )}
+          {(status === "unavailable" || retryError) &&
+            onRetry &&
+            retryAfterSeconds === 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="shrink-0"
+                disabled={retrying}
+                onClick={onRetry}
+              >
+                <RefreshCw
+                  className={`size-4 ${retrying ? "motion-safe:animate-spin" : ""}`}
+                  aria-hidden="true"
+                />
+                {retrying ? "Atualizando…" : "Tentar novamente"}
+              </Button>
+            )}
         </div>
       )}
     </div>

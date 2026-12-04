@@ -606,6 +606,10 @@ export function CompanyComparison({
     },
   ];
 
+  const hasComparableData = rows.some((company) =>
+    metricRows.some((metric) => hasMetricValue(metric.get(company))),
+  );
+
   return (
     <div className="space-y-5">
       <header className="space-y-1">
@@ -655,24 +659,21 @@ export function CompanyComparison({
             <div className="min-w-32 text-sm text-muted-foreground md:text-right">
               {displayedSelection.length} de 5 empresas selecionadas
             </div>
-            <Button
-              type="button"
-              onClick={compare}
-              disabled={
-                loading ||
-                isRefreshing ||
-                displayedSelection.length < 2 ||
-                retryRemaining > 0
-              }
-            >
-              {loading
-                ? "Comparando…"
-                : isRefreshing
-                  ? "Atualizando dados…"
-                  : retryRemaining > 0
-                    ? `Tente novamente em ${retryRemaining}s`
+            {retryRemaining === 0 && (
+              <Button
+                type="button"
+                onClick={compare}
+                disabled={
+                  loading || isRefreshing || displayedSelection.length < 2
+                }
+              >
+                {loading
+                  ? "Comparando…"
+                  : isRefreshing
+                    ? "Atualizando dados…"
                     : "Comparar selecionadas"}
-            </Button>
+              </Button>
+            )}
           </div>
           {loading && (
             <div
@@ -733,7 +734,7 @@ export function CompanyComparison({
         </Card>
       )}
 
-      {failedCompanies.length > 0 && (
+      {failedCompanies.length > 0 && hasComparableData && (
         <Card className="border-status-warning/40 bg-status-warning/5">
           <CardContent
             className="py-3 text-sm"
@@ -745,14 +746,19 @@ export function CompanyComparison({
               {failedCompanies.map((company) => company.ticker).join(", ")}.
             </p>
             <p className="mt-1 text-muted-foreground">
-              Os dados anteriores permanecem visíveis. Você pode tentar de novo
-              quando o intervalo de espera terminar.
+              Os dados disponíveis permanecem visíveis.
             </p>
           </CardContent>
         </Card>
       )}
 
-      {result && rows.length > 0 && (
+      {result && !isRefreshing && !hasComparableData && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Não há dados para comparar estas empresas agora.
+        </p>
+      )}
+
+      {result && hasComparableData && (
         <Card>
           <CardHeader className="pb-0">
             <p className="text-sm text-muted-foreground">

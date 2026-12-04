@@ -402,7 +402,7 @@ describe("StockAnalysisDashboard", () => {
     expect(screen.queryByText(/Invalid Date/)).toBeNull();
   });
 
-  it("keeps the latest saved date and countdown visible after a refresh failure", async () => {
+  it("keeps the latest saved date visible without a countdown after a refresh failure", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-10-20T12:00:00.000Z"));
     vi.stubGlobal(
@@ -431,10 +431,10 @@ describe("StockAnalysisDashboard", () => {
       screen.getByText(/Exibindo os dados salvos em 19\/10\/2026/),
     ).toBeTruthy();
     expect(
-      screen
-        .getByRole("button", { name: "Tente novamente em 4s" })
-        .hasAttribute("disabled"),
-    ).toBe(true);
+      screen.queryByRole("button", {
+        name: /tentar novamente|tente novamente em/i,
+      }),
+    ).toBeNull();
   });
 
   it("explains that fundamentals are still being fetched when the cache is empty", async () => {
@@ -504,13 +504,9 @@ describe("StockAnalysisDashboard", () => {
     expect(screen.getByText(/R\$\s*30,00/)).toBeTruthy();
   });
 
-  it.each([
-    ["30", "30s"],
-    ["90", "2 min"],
-    ["78076", "22 h"],
-  ])(
-    "keeps Retry-After of %s seconds on a blocked analysis and shows %s",
-    async (seconds, label) => {
+  it.each(["30", "90", "78076"])(
+    "keeps Retry-After of %s seconds internal and retains the search",
+    async (seconds) => {
       const fetcher = vi
         .fn()
         .mockResolvedValue(
@@ -523,13 +519,92 @@ describe("StockAnalysisDashboard", () => {
       vi.stubGlobal("fetch", fetcher);
       render(<StockAnalysisDashboard initialTicker="PETR4" />);
       expect(
-        await screen.findByRole("button", {
-          name: `Tente novamente em ${label}`,
+        await screen.findByText(
+          "Não há dados para analisar esta empresa agora.",
+        ),
+      ).toBeTruthy();
+      expect(screen.getByRole("combobox")).toBeTruthy();
+      expect(
+        screen.queryByRole("button", {
+          name: /tentar novamente|tente novamente em/i,
         }),
-      ).toHaveProperty("disabled", true);
+      ).toBeNull();
       expect(fetcher).toHaveBeenCalledTimes(1);
     },
   );
+
+  it("lets the user choose a different action after an unavailable search result", async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/search?"))
+        return jsonResponse({
+          results: [
+            { ticker: "PETR4", name: "Petrobras" },
+            { ticker: "VALE3", name: "Vale" },
+          ],
+        });
+      if (url.endsWith("/PETR4"))
+        return jsonResponse({ message: "Limite: aguarde 4 horas." }, 429, {
+          "retry-after": "14400",
+        });
+      return jsonResponse({
+        ...analysis,
+        ticker: "VALE3",
+        companyName: "Vale",
+      });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    render(<StockAnalysisDashboard />);
+    const search = screen.getByRole("combobox");
+    fireEvent.change(search, { target: { value: "Petrobras" } });
+    fireEvent.click(
+      await screen.findByRole("option", { name: /PETR4.*Petrobras/ }),
+    );
+    expect(
+      await screen.findByText("Não há dados para analisar esta empresa agora."),
+    ).toBeTruthy();
+    expect(toast.dismiss).toHaveBeenCalledWith("stock-analysis-load");
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(screen.queryByRole("heading", { name: "PETR4" })).toBeNull();
+    fireEvent.change(search, { target: { value: "Vale" } });
+    fireEvent.click(await screen.findByRole("option", { name: /VALE3.*Vale/ }));
+    expect(await screen.findByRole("heading", { name: "VALE3" })).toBeTruthy();
+    expect(
+      fetcher.mock.calls.filter(([url]) => String(url).endsWith("/PETR4")),
+    ).toHaveLength(1);
+  });
+
+  it("offers a normal retry after a non-rate-limit error on initial load", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          jsonResponse({ message: "Não foi possível consultar a ação." }, 502),
+        ),
+    );
+    render(<StockAnalysisDashboard initialTicker="PETR4" />);
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Não foi possível consultar a ação.",
+    );
+    expect(
+      screen.getByRole("button", { name: "Tentar novamente" }),
+    ).toHaveProperty("disabled", false);
+  });
+
+  it("shows useful saved financial data when the company name is absent", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          jsonResponse({ ...analysis, companyName: null, price: null }),
+        ),
+    );
+    render(<StockAnalysisDashboard initialTicker="PETR4" />);
+    expect(await screen.findByText("Empresa não informada")).toBeTruthy();
+    expect(screen.getByText("18,4%")).toBeTruthy();
+  });
 
   it.each([78076, undefined])(
     "keeps the saved analysis visible when quote wait is %s",
@@ -570,9 +645,7 @@ describe("StockAnalysisDashboard", () => {
         .setup()
         .click(await screen.findByRole("option", { name: /PETR4.*Petrobras/ }));
       expect(
-        await screen.findByText(
-          "A fonte limitou novas cotações. Mostramos apenas os dados disponíveis.",
-        ),
+        await screen.findByText("Não há cotação nova para esta ação."),
       ).toBeTruthy();
       expect(screen.getByText("18,4%")).toBeTruthy();
       expect(screen.queryByText(/R\$\s*30,00/)).toBeNull();
@@ -585,8 +658,10 @@ describe("StockAnalysisDashboard", () => {
       );
       if (retryAfterSeconds) {
         expect(
-          screen.getByRole("button", { name: "Tente novamente em 22 h" }),
-        ).toHaveProperty("disabled", true);
+          screen.queryByRole("button", {
+            name: /atualizar cotação|tente novamente em/i,
+          }),
+        ).toBeNull();
         fireEvent.change(input, { target: { value: "PETR" } });
         await userEvent
           .setup()
@@ -598,6 +673,7 @@ describe("StockAnalysisDashboard", () => {
         next = {
           ...next,
           price: 30,
+          priceUpdatedAt: analysis.priceUpdatedAt,
           marketRateLimited: false,
           historyStatus: "available",
           fundamentalsRefresh: {
@@ -665,8 +741,10 @@ describe("StockAnalysisDashboard", () => {
       await screen.findByText("18,4%", {}, { timeout: 6000 }),
     ).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "Tente novamente em 6 h" }),
-    ).toHaveProperty("disabled", true);
+      screen.queryByRole("button", {
+        name: /atualizar cotação|tente novamente em/i,
+      }),
+    ).toBeNull();
     expect(
       fetcher.mock.calls.filter(([input]) => String(input) === url),
     ).toHaveLength(1);
@@ -711,8 +789,11 @@ describe("StockAnalysisDashboard", () => {
     vi.stubGlobal("fetch", fetcher);
     render(<StockAnalysisDashboard initialTicker="PETR4" />);
     expect(
+      await screen.findByText("Buscando os dados financeiros da CVM."),
+    ).toBeTruthy();
+    expect(
       await screen.findByText(
-        "Não foi possível atualizar os dados financeiros agora.",
+        "Não há dados para analisar esta empresa agora.",
         {},
         { timeout: 6000 },
       ),
@@ -722,6 +803,9 @@ describe("StockAnalysisDashboard", () => {
         ([url]) => String(url) === "/api/analyses/stocks/PETR4",
       ),
     ).toHaveLength(1);
+    expect(requested).toBe(2);
+    expect(screen.getByRole("combobox")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "PETR4" })).toBeNull();
   });
 
   it("does not start a CVM refresh for a rate limited ticker without a CNPJ", async () => {
@@ -741,7 +825,7 @@ describe("StockAnalysisDashboard", () => {
     );
     vi.stubGlobal("fetch", fetcher);
     render(<StockAnalysisDashboard initialTicker="PETR4" />);
-    await screen.findByText(/A fonte limitou novas cotações/);
+    await screen.findByText(/Não há cotação nova para esta ação./);
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
@@ -775,7 +859,7 @@ describe("StockAnalysisDashboard", () => {
     const heading = await screen.findByRole("heading", {
       name: "O que os dados mostram",
     });
-    const notice = screen.getByText(/A fonte limitou novas cotações/);
+    const notice = screen.getByText(/Não há cotação nova para esta ação./);
     expect(
       heading.compareDocumentPosition(notice) &
         Node.DOCUMENT_POSITION_FOLLOWING,
@@ -851,10 +935,19 @@ describe("StockAnalysisDashboard", () => {
       fireEvent.click(
         await screen.findByRole("option", { name: /BBSE3.*BB Seguridade/ }),
       );
-      await screen.findByRole("heading", { name: "BBSE3" });
-      expect(
-        screen.getAllByText(/A fonte limitou novas cotações/),
-      ).toHaveLength(1);
+      if (shouldConfirm) {
+        await screen.findByRole("heading", { name: "BBSE3" });
+        expect(
+          screen.getAllByText("Não há cotação nova para esta ação."),
+        ).toHaveLength(1);
+      } else {
+        expect(
+          await screen.findByText(
+            "Não há dados para analisar esta empresa agora.",
+          ),
+        ).toBeTruthy();
+        expect(screen.queryByRole("heading", { name: "BBSE3" })).toBeNull();
+      }
       if (shouldConfirm) {
         expect(toast.success).toHaveBeenCalledWith(
           "Dados disponíveis de BBSE3 carregados.",
@@ -901,10 +994,13 @@ describe("StockAnalysisDashboard", () => {
       );
       vi.stubGlobal("fetch", fetcher);
       render(<StockAnalysisDashboard initialTicker="PETR4" />);
-      const expected = marketRateLimited
-        ? "A fonte limitou novas cotações e ainda não há dados suficientes para esta análise."
-        : "Ainda não há dados suficientes para analisar esta empresa.";
-      expect(await screen.findByText(new RegExp(expected))).toBeTruthy();
+      expect(
+        await screen.findByText(
+          "Não há dados para analisar esta empresa agora.",
+        ),
+      ).toBeTruthy();
+      expect(screen.queryByRole("heading", { name: "PETR4" })).toBeNull();
+      expect(screen.getByRole("combobox")).toBeTruthy();
       expect(screen.queryByText("Cotação histórica")).toBeNull();
       expect(screen.queryByText("Ver dados detalhados")).toBeNull();
       expect(screen.queryByText("O que os dados mostram")).toBeNull();
@@ -930,8 +1026,10 @@ describe("StockAnalysisDashboard", () => {
       screen.getByText("Valores financeiros desatualizados."),
     ).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "Tente novamente em 22 h" }),
-    ).toHaveProperty("disabled", true);
+      screen.queryByRole("button", {
+        name: /atualizar cotação|tente novamente em/i,
+      }),
+    ).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Tentar novamente" }),
     ).toBeNull();
@@ -1707,36 +1805,29 @@ describe("StockAnalysisDashboard", () => {
     },
   );
 
-  it("honors Retry-After, counts down, then enables retry", async () => {
+  it("does not automatically retry an unavailable full analysis when its quote cooldown expires", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-10-20T12:00:00.000Z"));
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        jsonResponse({ message: "temporarily unavailable" }, 429, {
-          "retry-after": "1",
-        }),
-      ),
+    const fetcher = vi.fn().mockResolvedValue(
+      jsonResponse({ message: "temporarily unavailable" }, 429, {
+        "retry-after": "1",
+      }),
     );
-    render(<StockAnalysisDashboard initialTicker={"PETR4"} />);
+    vi.stubGlobal("fetch", fetcher);
+    render(<StockAnalysisDashboard initialTicker="PETR4" />);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    const retry = screen.getByRole("button", {
-      name: /tente novamente em 1s/i,
-    });
-    expect(retry.getAttribute("disabled")).not.toBeNull();
-    await act(async () => {
       await vi.advanceTimersByTimeAsync(1000);
-      await Promise.resolve();
     });
     expect(
-      screen
-        .getByRole("button", { name: "Tentar novamente" })
-        .hasAttribute("disabled"),
-    ).toBe(false);
+      screen.getByText("Não há dados para analisar esta empresa agora."),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", {
+        name: /tentar novamente|tente novamente em/i,
+      }),
+    ).toBeNull();
+    expect(fetcher).toHaveBeenCalledOnce();
   });
 
   it("honors the history provider Retry-After independently of the analysis request", async () => {
@@ -1761,10 +1852,8 @@ describe("StockAnalysisDashboard", () => {
     });
 
     expect(
-      screen
-        .getByRole("button", { name: "Aguarde 1s" })
-        .hasAttribute("disabled"),
-    ).toBe(true);
+      screen.queryByRole("button", { name: /tentar novamente|aguarde/i }),
+    ).toBeNull();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1000);
       await Promise.resolve();
@@ -1777,13 +1866,13 @@ describe("StockAnalysisDashboard", () => {
   });
 
   it.each([
-    ["seconds", "1", "Aguarde 1s"],
-    ["HTTP date", "Sat, 10 Oct 2026 12:00:01 GMT", "Aguarde 1s"],
-    ["missing header", null, "Tentar novamente"],
-    ["invalid header", "invalid", "Tentar novamente"],
+    ["seconds", "1", false],
+    ["HTTP date", "Sat, 10 Oct 2026 12:00:01 GMT", false],
+    ["missing header", null, true],
+    ["invalid header", "invalid", true],
   ])(
     "honors Retry-After from a direct history HTTP 429 (%s)",
-    async (_label, retryAfter, expectedButton) => {
+    async (_label, retryAfter, retryVisible) => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date("2026-10-10T12:00:00.000Z"));
       const fetchMock = vi
@@ -1815,7 +1904,10 @@ describe("StockAnalysisDashboard", () => {
         await Promise.resolve();
         await Promise.resolve();
       });
-      expect(screen.getByRole("button", { name: expectedButton })).toBeTruthy();
+      expect(
+        screen.queryByRole("button", { name: "Tentar novamente" }) !== null,
+      ).toBe(retryVisible);
+      expect(screen.queryByRole("button", { name: /aguarde/i })).toBeNull();
       expect(fetchMock).toHaveBeenCalledTimes(2);
     },
   );
@@ -1861,11 +1953,9 @@ it("handles missing company and price data with no available history interval", 
     await Promise.resolve();
   });
 
-  expect(screen.getByText("Empresa não informada")).toBeTruthy();
+  expect(screen.queryByText("Empresa não informada")).toBeNull();
   expect(
-    screen.getByText(
-      /Ainda não há dados suficientes para analisar esta empresa/,
-    ),
+    screen.getByText(/Não há dados para analisar esta empresa agora./),
   ).toBeTruthy();
   expect(screen.queryByLabelText("Variação do dia não informada")).toBeNull();
   expect(screen.queryByText("—")).toBeNull();
@@ -2129,14 +2219,9 @@ it("separates accumulated and isolated ITR periods and handles missing quote tim
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(response)));
   render(<StockAnalysisDashboard initialTicker="PETR4" />);
 
-  await screen.findByRole("button", { name: "Data da cotação" });
-  await userEvent
-    .setup()
-    .click(screen.getByRole("button", { name: "Data da cotação" }));
-  expect(
-    (await screen.findByRole("dialog", { name: "Data da cotação" }))
-      .textContent,
-  ).toContain("Data da cotação não informada");
+  await screen.findByRole("heading", { name: "PETR4" });
+  expect(screen.queryByRole("button", { name: "Data da cotação" })).toBeNull();
+  expect(screen.queryByText(/R\$\s*30,00/)).toBeNull();
   await userEvent.setup().click(
     screen.getByRole("button", {
       name: /ver dados detalhados/i,
