@@ -38,6 +38,7 @@ import type { PortfolioView } from "./portfolio-navigation";
 type Overview = {
   positions: PortfolioPosition[];
   insights: PortfolioInsights;
+  valuationDate?: string;
   movements: Parameters<typeof MovementDetails>[0]["movements"];
   referenceRates: Parameters<typeof ReferenceRates>[0]["rates"];
   nextContributionGuidance: ContributionGuidance;
@@ -192,6 +193,7 @@ export function PortfolioClient({
             }}
             positions={overview.positions}
             insights={overview.insights}
+            valuationDate={overview.valuationDate}
             classDistribution={
               classification.status === "loaded"
                 ? classification.classDistribution

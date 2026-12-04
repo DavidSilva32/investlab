@@ -1,4 +1,5 @@
 import { decimalToCents, formatCurrencyCents } from "@/lib/portfolio-money";
+import { TotalCalculation } from "@/components/total-calculation";
 import { Card, CardContent } from "@/components/ui/card";
 
 type CategoryAmount = {
@@ -16,6 +17,9 @@ const monthFormatter = new Intl.DateTimeFormat("pt-BR", {
 function displayMonth(value: string) {
   return monthFormatter.format(new Date(`${value}-01T00:00:00Z`));
 }
+
+const displayAmount = (value: string | null) =>
+  value === null ? "Sem registro" : formatCurrencyCents(decimalToCents(value));
 
 const magnitude = (value: bigint) => (value < 0n ? -value : value);
 
@@ -77,53 +81,65 @@ export function FinancialMonthlyClose({
               {monthInProgress ? "Resumo parcial" : "Resumo dos registros"}
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
-              {[
-                {
-                  title: "Realizado",
-                  income: summary.realizedIncome,
-                  expenses: summary.realizedExpenses,
-                  result: summary.recordedBalance,
-                },
-                {
-                  title: "Previsão registrada",
-                  income: summary.expectedIncome,
-                  expenses: summary.expectedExpenses,
-                  result: summary.expectedBalance,
-                },
-              ].map((section) => (
-                <section
-                  key={section.title}
-                  className="rounded-lg border bg-muted/20 p-3"
-                >
-                  <h3 className="font-medium">{section.title}</h3>
-                  <dl className="mt-2 space-y-1.5">
-                    {[
-                      ["Entradas", section.income],
-                      ["Saídas", section.expenses],
-                      ["Diferença", section.result],
-                    ].map(([label, value]) => (
-                      <div
-                        key={label}
-                        className="flex flex-wrap items-baseline justify-between gap-x-2"
-                      >
-                        <dt className="text-muted-foreground">{label}</dt>
-                        <dd className="font-medium tabular-nums">
-                          {value === null
-                            ? "Sem registro"
-                            : formatCurrencyCents(decimalToCents(value))}
-                        </dd>
-                      </div>
-                    ))}
+              <section className="min-w-0 rounded-lg border bg-muted/20 p-3">
+                <h3 className="font-medium">Realizado</h3>
+                <p className="mt-1 text-xs text-muted-foreground">Diferença</p>
+                <p className="break-words text-2xl font-semibold tabular-nums">
+                  {displayAmount(summary.recordedBalance)}
+                </p>
+                <TotalCalculation label="Diferença realizada">
+                  <dl className="space-y-1">
+                    <div className="flex flex-wrap justify-between gap-x-2">
+                      <dt>Entradas</dt>
+                      <dd className="font-medium tabular-nums">
+                        {displayAmount(summary.realizedIncome)}
+                      </dd>
+                    </div>
+                    <div className="flex flex-wrap justify-between gap-x-2">
+                      <dt>Saídas</dt>
+                      <dd className="font-medium tabular-nums">
+                        {displayAmount(summary.realizedExpenses)}
+                      </dd>
+                    </div>
                   </dl>
-                </section>
-              ))}
+                  <p className="text-xs text-muted-foreground">
+                    Entradas menos saídas de {displayMonth(month)}. A diferença
+                    é o fluxo do período, não o saldo disponível em uma conta.
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Transferências identificadas, compras do cartão e estornos
+                    pendentes ficam de fora. Estornos vinculados reduzem a
+                    despesa.
+                  </p>
+                  {missingRealized && (
+                    <p className="text-xs text-muted-foreground">
+                      Faltam registros de entradas ou saídas. O resultado não é
+                      calculado tratando ausência de dados como zero.
+                    </p>
+                  )}
+                </TotalCalculation>
+              </section>
+              <section className="min-w-0 rounded-lg border bg-muted/20 p-3">
+                <h3 className="font-medium">Previsão registrada</h3>
+                <dl className="mt-2 space-y-1.5">
+                  {[
+                    ["Entradas", summary.expectedIncome],
+                    ["Saídas", summary.expectedExpenses],
+                    ["Diferença", summary.expectedBalance],
+                  ].map(([label, value]) => (
+                    <div
+                      key={label}
+                      className="flex flex-wrap items-baseline justify-between gap-x-2"
+                    >
+                      <dt className="text-muted-foreground">{label}</dt>
+                      <dd className="font-medium tabular-nums">
+                        {displayAmount(value)}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
             </div>
-            {missingRealized && (
-              <p className="text-muted-foreground">
-                Faltam registros de entradas ou saídas realizadas. O resultado
-                não é calculado tratando ausência de dados como zero.
-              </p>
-            )}
             <section className="border-t pt-3">
               <h3 className="font-medium">O que mudou nas despesas</h3>
               {previous && (
@@ -153,10 +169,6 @@ export function FinancialMonthlyClose({
                 </p>
               )}
             </section>
-            <p className="border-t pt-3 text-xs text-muted-foreground">
-              A diferença é o fluxo do período, não o saldo disponível em uma
-              conta. O resumo não inclui compras do cartão de crédito.
-            </p>
           </div>
         </details>
       </CardContent>
