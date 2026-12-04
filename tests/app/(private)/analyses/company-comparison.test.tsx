@@ -105,6 +105,47 @@ function jsonResponse(body: unknown, ok = true) {
 }
 
 describe("CompanyComparison", () => {
+  it("keeps the selection without rendering an empty comparison table", async () => {
+    const absent = metric(null, "Dados de mercado não carregaram.");
+    const companies = [
+      company("PETR3", "33000167000101"),
+      company("VALE3", "33000167000102"),
+    ].map((item) => ({
+      ...item,
+      fundamentals: { roe: absent, netMargin: absent },
+      valuation: { pe: absent, pb: absent },
+      fundamentalsRefresh: {
+        status: "failed",
+        retryAfter: null,
+        errorCode: "provider_error",
+      },
+    }));
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        jsonResponse({ sector: null, sectorMetadataAsOf: null, companies }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    render(<CompanyComparison initialTicker="PETR3" />);
+    fireEvent.click(screen.getByRole("button", { name: "Selecionar VALE3" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Comparar selecionadas" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "Não há dados para comparar estas empresas agora.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByText("Indisponível", { exact: true })).toBeNull();
+    expect(
+      screen.getByRole("region", { name: "Pesquisar empresas" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remover VALE3" })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it("keeps partial comparisons rendering with a bad date and a warning from a later company", async () => {
     const first = company("PETR3", "33000167000101");
     const second = company("VALE3", "33000167000102");
@@ -431,17 +472,21 @@ describe("CompanyComparison", () => {
       await Promise.resolve();
       await vi.advanceTimersByTimeAsync(0);
     });
-    const retry = screen.getByRole("button", {
-      name: /Tente novamente em \d+s/,
-    });
-    expect(retry).toHaveProperty("disabled", true);
+    expect(
+      screen.queryByRole("button", {
+        name: /comparar selecionadas|tente novamente em/i,
+      }),
+    ).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1_000);
     });
     expect(
-      screen.getByRole("button", { name: /Tente novamente em \d+s/ }),
-    ).toHaveProperty("disabled", true);
+      screen.queryByRole("button", {
+        name: /comparar selecionadas|tente novamente em/i,
+      }),
+    ).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("seeds a consulted ticker and compares in selection order with individual links", async () => {

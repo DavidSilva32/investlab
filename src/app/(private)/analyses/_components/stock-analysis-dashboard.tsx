@@ -181,13 +181,6 @@ function secondsUntilRetry(seconds: number, startedAt: number, now: number) {
     : 0;
 }
 
-function formatAnalysisWait(seconds: number) {
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = Math.ceil(seconds / 60);
-  if (minutes < 60) return `${minutes} min`;
-  return `${Math.ceil(minutes / 60)} h`;
-}
-
 function retryAfterSeconds(value: string | null) {
   if (!value) return 0;
   const seconds = Number(value);
@@ -399,9 +392,15 @@ export function StockAnalysisDashboard({
         : marketAnalysis,
     [analysisTicker, cvmSnapshot, marketAnalysis],
   );
+  const analysisRateLimited =
+    analysisQuery.error instanceof ApiError &&
+    analysisQuery.error.status === 429;
+  const unavailableMessage = "Não há dados para analisar esta empresa agora.";
   const error =
     !analysis && analysisQuery.error instanceof Error
-      ? analysisQuery.error.message
+      ? analysisRateLimited
+        ? unavailableMessage
+        : analysisQuery.error.message
       : null;
   const showErrorInline = notifiedTicker !== selectedTicker;
   const loading = Boolean(selectedTicker) && analysisQuery.isPending;
@@ -532,10 +531,16 @@ export function StockAnalysisDashboard({
     const queryError = analysisQuery.error;
     if (!queryError) return;
     if (pendingNotification.current === selectedTicker) {
-      toast.error(queryError.message, { id: "stock-analysis-load" });
+      if (analysisRateLimited) toast.dismiss("stock-analysis-load");
+      else toast.error(queryError.message, { id: "stock-analysis-load" });
       pendingNotification.current = null;
     }
-  }, [analysisQuery.error, analysisQuery.errorUpdatedAt, selectedTicker]);
+  }, [
+    analysisQuery.error,
+    analysisQuery.errorUpdatedAt,
+    analysisRateLimited,
+    selectedTicker,
+  ]);
 
   useEffect(() => {
     if (
@@ -724,17 +729,11 @@ export function StockAnalysisDashboard({
   const showInterimOrAnnual =
     annual.length > 0 || interim.length > 0 || discreteQuarters.length > 0;
   const hasContent =
-    hasPrice ||
+    (hasPrice && Boolean(quoteDate)) ||
     hasHistory ||
     showInterimOrAnnual ||
     visibleIndicators.length > 0;
   const hasFinancialData = annual.length > 0 || visibleIndicators.length > 0;
-
-  const canConfirmContent =
-    (hasPrice && Boolean(quoteDate)) ||
-    hasHistory ||
-    hasFinancialData ||
-    showInterimOrAnnual;
 
   useEffect(() => {
     const loadedAnalysis = analysisQuery.data;
@@ -745,7 +744,7 @@ export function StockAnalysisDashboard({
       ...(loadedAnalysis.logoUrl ? { logoUrl: loadedAnalysis.logoUrl } : {}),
     });
     if (pendingNotification.current === loadedAnalysis.ticker) {
-      if (!canConfirmContent) {
+      if (!hasContent) {
         toast.dismiss("stock-analysis-load");
         pendingNotification.current = null;
         return;
@@ -760,7 +759,7 @@ export function StockAnalysisDashboard({
       );
       pendingNotification.current = null;
     }
-  }, [analysisQuery.data, canConfirmContent]);
+  }, [analysisQuery.data, hasContent]);
 
   const search = (
     <AnalysisStockSearch ticker={selectedTicker} onSelect={selectTicker} />
@@ -770,6 +769,15 @@ export function StockAnalysisDashboard({
       <div className="space-y-4">
         {search}
         <AnalysisSkeleton ticker={selectedTicker} />
+      </div>
+    );
+  if (analysisRateLimited && error)
+    return (
+      <div className="space-y-4">
+        {search}
+        <p role="status" className="text-sm text-muted-foreground">
+          {unavailableMessage}
+        </p>
       </div>
     );
   if (error)
@@ -792,13 +800,10 @@ export function StockAnalysisDashboard({
             <Button
               type="button"
               variant="outline"
-              disabled={retryRemaining > 0}
               onClick={() => void load(selectedTicker)}
             >
               <RefreshCw className="size-4" aria-hidden="true" />
-              {retryRemaining > 0
-                ? `Tente novamente em ${formatAnalysisWait(retryRemaining)}`
-                : "Tentar novamente"}
+              Tentar novamente
             </Button>
           </CardContent>
         </Card>
@@ -860,6 +865,21 @@ export function StockAnalysisDashboard({
             </div>
           </CardContent>
         </Card>
+      </div>
+    );
+
+  if (!hasContent)
+    return (
+      <div className="space-y-4">
+        {search}
+        <p role="status" className="text-sm text-muted-foreground">
+          {analysis.fundamentalsRefresh?.status !== "completed" &&
+          analysis.fundamentalsRefresh &&
+          !(analysis.marketRateLimited && !analysis.cnpj) &&
+          !fundamentalsRefreshFailed
+            ? "Buscando os dados financeiros da CVM."
+            : unavailableMessage}
+        </p>
       </div>
     );
 
@@ -936,8 +956,11 @@ export function StockAnalysisDashboard({
       }
       retrying={historyRetryQuery.isFetching}
       retryError={historyRetryQuery.error instanceof Error}
-      retryAfterSeconds={historyRetryRemaining}
-      onRetry={analysis.marketRateLimited ? undefined : retryHistoryManually}
+      onRetry={
+        analysis.marketRateLimited || historyRetryRemaining > 0
+          ? undefined
+          : retryHistoryManually
+      }
     />
   );
   const shouldShowHistoryStatus =
@@ -969,7 +992,7 @@ export function StockAnalysisDashboard({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 sm:ml-auto">
-            {hasPrice && (
+            {hasPrice && quoteDate && (
               <div className="text-left sm:text-right">
                 <p className="text-3xl font-semibold tracking-tight tabular-nums">
                   {money.format(price)}
@@ -995,11 +1018,9 @@ export function StockAnalysisDashboard({
                     : `${analysis.changePercent > 0 ? "+" : ""}${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(analysis.changePercent)}%`}
                   <span className="sr-only">no dia</span>
                 </p>
-                {quoteDate && (
-                  <p className="text-xs text-muted-foreground">
-                    Cotação em {quoteDate}
-                  </p>
-                )}
+                <p className="text-xs text-muted-foreground">
+                  Cotação em {quoteDate}
+                </p>
                 {analysis.priceIsStale && (
                   <p className="text-xs font-medium text-status-warning">
                     Cotação desatualizada
@@ -1008,7 +1029,7 @@ export function StockAnalysisDashboard({
               </div>
             )}
             <TooltipProvider>
-              {hasPrice && (
+              {hasPrice && quoteDate && (
                 <Popover>
                   <PopoverTrigger asChild>
                     <Button
@@ -1028,9 +1049,7 @@ export function StockAnalysisDashboard({
                     aria-label="Data da cotação"
                     className="w-auto max-w-xs text-sm motion-reduce:animate-none"
                   >
-                    {quoteDate
-                      ? `${analysis.priceIsStale ? "Última cotação observada; não representa cotação atual" : "Cotação observada"} em ${quoteDate}`
-                      : "Data da cotação não informada"}
+                    {`${analysis.priceIsStale ? "Última cotação observada; não representa cotação atual" : "Cotação observada"} em ${quoteDate}`}
                   </PopoverContent>
                 </Popover>
               )}
@@ -1053,18 +1072,6 @@ export function StockAnalysisDashboard({
           </div>
         </CardContent>
       </Card>
-      {!hasContent &&
-        (!analysis.fundamentalsRefresh ||
-          analysis.fundamentalsRefresh.status === "completed") &&
-        !analysis.marketRateLimited && (
-          <p
-            role="status"
-            className="rounded-lg border p-4 text-sm text-muted-foreground"
-          >
-            Ainda não há dados suficientes para analisar esta empresa. Você pode
-            buscar outra ação.
-          </p>
-        )}
       {hasHistory && (
         <Card>
           <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -1159,21 +1166,17 @@ export function StockAnalysisDashboard({
           role="status"
           className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm"
         >
-          <p>
-            {hasContent
-              ? "A fonte limitou novas cotações. Mostramos apenas os dados disponíveis."
-              : "A fonte limitou novas cotações e ainda não há dados suficientes para esta análise."}
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={marketRetryRemaining > 0 || analysisQuery.isFetching}
-            onClick={() => void load(analysis.ticker)}
-          >
-            {marketRetryRemaining > 0
-              ? `Tente novamente em ${formatAnalysisWait(marketRetryRemaining)}`
-              : "Atualizar cotação"}
-          </Button>
+          <p>Não há cotação nova para esta ação.</p>
+          {marketRetryRemaining === 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={analysisQuery.isFetching}
+              onClick={() => void load(analysis.ticker)}
+            >
+              Atualizar cotação
+            </Button>
+          )}
         </div>
       )}
       {analysis.fundamentalsRefresh &&
@@ -1225,19 +1228,16 @@ export function StockAnalysisDashboard({
                   </>
                 )}
               </div>
-              {fundamentalsRefreshFailed && (
+              {fundamentalsRefreshFailed && fundamentalsRetryAfter === 0 && (
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={fundamentalsRetryAfter > 0}
                   onClick={() =>
                     void requestFundamentalsRefresh(analysis.ticker)
                   }
                 >
                   <RefreshCw className="size-4" aria-hidden="true" />
-                  {fundamentalsRetryAfter > 0
-                    ? `Tente novamente em ${fundamentalsRetryAfter}s`
-                    : "Tentar novamente"}
+                  Tentar novamente
                 </Button>
               )}
             </CardContent>
