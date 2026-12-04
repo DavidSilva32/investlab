@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { getCurrentRequestId } from "@/infrastructure/logging/request-context";
+import {
+  getCurrentLogContext,
+  getCurrentRequestId,
+} from "@/infrastructure/logging/request-context";
 import { logger } from "@/infrastructure/logging/logger";
 import { getAuthenticatedUser } from "@/infrastructure/auth/authorization";
 import { privacyCenterService } from "@/backend/services/privacy-center.service";
@@ -21,6 +24,23 @@ export function getApiRequestId(request?: Request) {
   const requestId = request?.headers.get("x-request-id");
   if (requestId && /^[a-zA-Z0-9._-]{1,128}$/.test(requestId)) return requestId;
   return getCurrentRequestId() ?? randomUUID();
+}
+
+export function withApiRequestLogContext<T>(
+  request: Request | undefined,
+  requestId: string,
+  operation: () => T,
+) {
+  const inherited = getCurrentLogContext();
+  const suppliedByClient = request?.headers.get("x-request-id") === requestId;
+  const serverRequestId =
+    !suppliedByClient &&
+    (inherited?.requestId !== requestId ||
+      inherited?.serverRequestId === requestId)
+      ? requestId
+      : undefined;
+
+  return logger.withContext({ requestId, serverRequestId }, operation);
 }
 
 function isOwnerScopedPrivateApi(route: string) {
@@ -130,10 +150,11 @@ export function withApiRequestLogging<Arguments extends unknown[]>(
     const requestId = getApiRequestId(request);
     const startedAt = Date.now();
 
-    return logger.withContext({ requestId }, async () => {
+    return withApiRequestLogContext(request, requestId, async () => {
       logger.info("api_request_started", {
         method,
-        route,
+        // This is a code-defined route template, not the requested pathname.
+        routeTemplate: route,
         module: route.split("/")[2] ?? "unknown",
       });
 
@@ -239,7 +260,7 @@ export function withApiRequestLogging<Arguments extends unknown[]>(
         response.headers.set("x-request-id", requestId);
         logger.info("api_request_completed", {
           method,
-          route,
+          routeTemplate: route,
           module: route.split("/")[2] ?? "unknown",
           status: response.status,
           durationMs: Date.now() - startedAt,
@@ -248,7 +269,7 @@ export function withApiRequestLogging<Arguments extends unknown[]>(
       } catch (error) {
         logger.error("api_request_failed", {
           method,
-          route,
+          routeTemplate: route,
           module: route.split("/")[2] ?? "unknown",
           errorType: error instanceof Error ? error.name : "UnknownError",
           durationMs: Date.now() - startedAt,

@@ -70,21 +70,80 @@ describe("withApiRequestLogging", () => {
     const logs = info.mock.calls.map(([line]) => JSON.parse(line));
 
     expect(response.headers.get("x-request-id")).toBe("trace-123");
+    expect(logs[0].requestId).toBe(logs[1].requestId);
+    expect(JSON.stringify(logs)).not.toMatch(/trace-123|BBDC4/);
     expect(logs).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           event: "api_request_started",
-          requestId: "trace-123",
+          requestId: expect.stringMatching(/^trace-[0-9a-f]{24}$/),
           method: "GET",
           route: "/api/analyses/stocks/[ticker]",
         }),
         expect.objectContaining({
           event: "api_request_completed",
-          requestId: "trace-123",
+          requestId: expect.stringMatching(/^trace-[0-9a-f]{24}$/),
           module: "analyses",
           status: 200,
         }),
       ]),
+    );
+  });
+
+  it("fingerprints a caller-supplied UUID but logs a generated UUID for support", async () => {
+    const consoleInfo = vi
+      .spyOn(console, "info")
+      .mockImplementation(() => undefined);
+    const handler = withApiRequestLogging(
+      "POST",
+      "/api/auth/logout",
+      async (_request: Request) => Response.json({ ok: true }),
+    );
+    const customerTrace = "64df639f-7a46-4a0e-8a50-26f8985ffdf5";
+    const custom = await handler(
+      new Request("https://investlab.test/api/auth/logout", {
+        headers: { "x-request-id": customerTrace },
+      }),
+    );
+    const generated = await handler(
+      new Request("https://investlab.test/api/auth/logout"),
+    );
+    const logs = consoleInfo.mock.calls.map(([line]) => JSON.parse(line));
+
+    expect(custom.headers.get("x-request-id")).toBe(customerTrace);
+    expect(logs[0].requestId).toMatch(/^trace-[0-9a-f]{24}$/);
+    expect(logs[0].requestId).toBe(logs[1].requestId);
+    expect(JSON.stringify(logs)).not.toContain(customerTrace);
+    expect(logs[2].requestId).toBe(generated.headers.get("x-request-id"));
+    expect(logs[3].requestId).toBe(logs[2].requestId);
+  });
+
+  it("keeps the provenance of inherited request IDs across nested handlers", async () => {
+    const consoleInfo = vi
+      .spyOn(console, "info")
+      .mockImplementation(() => undefined);
+    const inner = withApiRequestLogging("GET", "", async () =>
+      Response.json({ ok: true }),
+    );
+    const outer = withApiRequestLogging("GET", "", async (_request: Request) =>
+      inner(),
+    );
+    const customTrace = "64df639f-7a46-4a0e-8a50-26f8985ffdf5";
+    const custom = await outer(
+      new Request("https://investlab.test/api", {
+        headers: { "x-request-id": customTrace },
+      }),
+    );
+    const generated = await outer(new Request("https://investlab.test/api"));
+    const logs = consoleInfo.mock.calls.map(([line]) => JSON.parse(line));
+
+    expect(custom.headers.get("x-request-id")).toBe(customTrace);
+    expect(logs.slice(0, 4).map((entry) => entry.requestId)).toEqual(
+      Array(4).fill(expect.stringMatching(/^trace-[0-9a-f]{24}$/)),
+    );
+    expect(logs[0].requestId).toBe(logs[3].requestId);
+    expect(logs.slice(4).map((entry) => entry.requestId)).toEqual(
+      Array(4).fill(generated.headers.get("x-request-id")),
     );
   });
 

@@ -1,6 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
-import { getApiRequestId } from "@/infrastructure/logging/api-request";
+import {
+  getApiRequestId,
+  withApiRequestLogContext,
+} from "@/infrastructure/logging/api-request";
 import { logger } from "@/infrastructure/logging/logger";
 
 const publicPaths = new Set([
@@ -52,10 +55,9 @@ export function proxy(request: NextRequest) {
   if (authenticated || isPublicPath(pathname)) return NextResponse.next();
   if (pathname.startsWith("/api/")) {
     const requestId = getApiRequestId(request);
-    logger.withContext({ requestId }, () =>
+    withApiRequestLogContext(request, requestId, () =>
       logger.warn("api_request_rejected", {
         method: request.method,
-        route: pathname,
         reason: "unauthenticated",
       }),
     );
