@@ -4,6 +4,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import { FundamentalsGrid } from "@/app/(private)/analyses/_components/fundamentals-grid";
 
 describe("FundamentalsGrid", () => {
+  it("explains an empty annual report without showing empty values", () => {
+    render(<FundamentalsGrid periods={[]} type="DFP" />);
+    expect(
+      screen.getByText("Não há resultados anuais disponíveis."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("heading")).toBeNull();
+  });
+
   afterEach(cleanup);
   it("renders annual values without compacting the exact amounts", () => {
     render(
