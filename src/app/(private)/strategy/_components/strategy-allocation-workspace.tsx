@@ -65,7 +65,6 @@ import {
   StrategyAllocationChart,
   type StrategyCompositionRow,
 } from "./strategy-allocation-chart";
-import { NextContributionStockOpportunities } from "./next-contribution-stock-opportunities";
 
 export type StrategyClassValue = {
   id: string;
@@ -201,6 +200,22 @@ export function StrategyAllocationWorkspace({
   const [simulation, setSimulation] =
     useState<StrategyContributionPreview | null>(null);
   const [amountError, setAmountError] = useState<string | null>(null);
+  const [simulationError, setSimulationError] = useState<string | null>(null);
+  const simulationVersion = useRef(0);
+  const resultHeading = useRef<HTMLHeadingElement>(null);
+
+  useLayoutEffect(() => {
+    if (!simulation) return;
+    const heading = resultHeading.current!;
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ behavior: "instant", block: "start" });
+  }, [simulation]);
+
+  function invalidateSimulation() {
+    simulationVersion.current += 1;
+    setSimulation(null);
+    setSimulationError(null);
+  }
 
   useLayoutEffect(() => {
     const input = amountInputRef.current;
@@ -290,7 +305,7 @@ export function StrategyAllocationWorkspace({
   ) {
     setDraft((current) => ({ ...current, [id]: value }));
     setDraftChanged(true);
-    setSimulation(null);
+    invalidateSimulation();
   }
 
   async function save(allocationPercentages: StrategyAllocationPercentages) {
@@ -363,11 +378,14 @@ export function StrategyAllocationWorkspace({
   }
 
   async function simulate() {
+    invalidateSimulation();
+    const version = simulationVersion.current;
     const amount = parseStrategyContributionAmount(contributionAmount);
     if (!targetPercentages || amount === null || amount > 1_000_000_000_000) {
       setAmountError(
         "Informe um aporte maior que zero, com até duas casas decimais.",
       );
+      amountInputRef.current!.focus();
       return;
     }
     setAmountError(null);
@@ -382,15 +400,17 @@ export function StrategyAllocationWorkspace({
         }),
       });
       const body: unknown = await response.json();
+      if (version !== simulationVersion.current) return;
       if (!response.ok) {
-        toast.error(
+        setSimulationError(
           getApiMessage(body, "Não foi possível simular este aporte."),
         );
         return;
       }
       setSimulation(body as StrategyContributionPreview);
     } catch {
-      toast.error("Não foi possível simular este aporte.");
+      if (version === simulationVersion.current)
+        setSimulationError("Não foi possível simular este aporte.");
     } finally {
       setSimulating(false);
     }
@@ -407,7 +427,7 @@ export function StrategyAllocationWorkspace({
     );
     setContributionAmount(formatAmountInput(value));
     setAmountError(null);
-    setSimulation(null);
+    invalidateSimulation();
   }
 
   return (
@@ -613,7 +633,7 @@ export function StrategyAllocationWorkspace({
                         )!;
                         setDraft(distributed);
                         setDraftChanged(true);
-                        setSimulation(null);
+                        invalidateSimulation();
                       }}
                     >
                       Distribuir restante
@@ -675,7 +695,14 @@ export function StrategyAllocationWorkspace({
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <form
+            className="flex flex-col gap-3 sm:flex-row sm:items-end"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void simulate();
+            }}
+            aria-busy={simulating}
+          >
             <div className="w-full space-y-2 sm:max-w-xs">
               <Label htmlFor="strategy-contribution">Valor disponível</Label>
               <Input
@@ -700,6 +727,7 @@ export function StrategyAllocationWorkspace({
               {amountError && (
                 <p
                   id="strategy-amount-error"
+                  role="alert"
                   className="text-sm text-destructive"
                 >
                   {amountError}
@@ -707,27 +735,39 @@ export function StrategyAllocationWorkspace({
               )}
             </div>
             <Button
+              type="submit"
               variant="secondary"
-              onClick={() => void simulate()}
               disabled={
                 !targetPercentages || !strategySleeveComplete || simulating
               }
             >
               {simulating ? "Calculando…" : "Simular aporte"}
             </Button>
-          </div>
+          </form>
+          {simulationError && (
+            <p role="alert" className="text-sm text-destructive">
+              {simulationError}
+            </p>
+          )}
           {!strategySleeveComplete && (
             <p className="text-sm text-muted-foreground">
               Corrija a informação indicada acima para simular a distribuição do
               aporte.
             </p>
           )}
-          <NextContributionStockOpportunities />
           {simulation && (
-            <div
+            <section
               className="motion-content-reveal space-y-4 rounded-lg border bg-muted/20 p-4 sm:p-5"
-              aria-live="polite"
+              aria-labelledby="strategy-simulation-result"
             >
+              <h3
+                id="strategy-simulation-result"
+                ref={resultHeading}
+                tabIndex={-1}
+                className="scroll-mt-24 text-base font-semibold focus:outline-none"
+              >
+                Resultado da simulação
+              </h3>
               <ol
                 aria-label="Sequência do aporte"
                 className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center"
@@ -923,7 +963,7 @@ export function StrategyAllocationWorkspace({
                   O aporte foi destinado à Reserva.
                 </p>
               )}
-            </div>
+            </section>
           )}
           <div className="flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
