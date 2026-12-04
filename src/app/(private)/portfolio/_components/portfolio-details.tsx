@@ -105,33 +105,47 @@ const positionColumns = (
     value: (row) => row.product,
     searchValue: (row) =>
       [row.product, row.indexer, row.sourceType].filter(Boolean).join(" "),
-    render: (row) => (
-      <div className="flex items-center gap-2 sm:gap-3">
-        <span className="shrink-0 scale-90 sm:scale-100">
-          <AssetLogo ticker={row.assetCode} name={row.product} size="lg" />
-        </span>
-        <div className="min-w-0">
-          <span className="font-medium">{row.product}</span>
-          {row.sourceType && (
-            <span className="block text-xs text-muted-foreground">
-              Tipo informado pela B3: {row.sourceType}
-            </span>
-          )}
-          {row.indexer && (
-            <span className="block text-xs text-muted-foreground">
-              {row.indexer}
-            </span>
-          )}
-          {row.source === "MANUAL" &&
-            row.informationalCdiPercentage != null && (
+    render: (row) => {
+      const analysisTicker = analysisTickersByPositionId.get(row.id);
+      return (
+        <div className="flex items-center gap-2 sm:gap-3">
+          <span className="shrink-0 scale-90 sm:scale-100">
+            <AssetLogo ticker={row.assetCode} name={row.product} size="lg" />
+          </span>
+          <div className="min-w-0">
+            <span className="font-medium">{row.product}</span>
+            {analysisTicker && (
+              <Link
+                href={`/analises?ticker=${encodeURIComponent(analysisTicker)}`}
+                prefetch={false}
+                aria-label={`Analisar ação ${analysisTicker}`}
+                className="flex min-h-11 w-fit items-center gap-1.5 rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <BarChart3 aria-hidden="true" className="size-4 shrink-0" />
+                Analisar
+              </Link>
+            )}
+            {row.sourceType && (
               <span className="block text-xs text-muted-foreground">
-                Premissa informativa: {Number(row.informationalCdiPercentage)}%
-                do CDI. Não usada para calcular rendimento.
+                Tipo informado pela B3: {row.sourceType}
               </span>
             )}
+            {row.indexer && (
+              <span className="block text-xs text-muted-foreground">
+                {row.indexer}
+              </span>
+            )}
+            {row.source === "MANUAL" &&
+              row.informationalCdiPercentage != null && (
+                <span className="block text-xs text-muted-foreground">
+                  Premissa informativa: {Number(row.informationalCdiPercentage)}
+                  % do CDI. Não usada para calcular rendimento.
+                </span>
+              )}
+          </div>
         </div>
-      </div>
-    ),
+      );
+    },
   },
   {
     id: "instrumentKind",
@@ -358,7 +372,6 @@ const positionColumns = (
     render: (row) => {
       const isDiCdb =
         /^CDB\b/i.test(row.product) && /^(DI|CDI)$/i.test(row.indexer ?? "");
-      const analysisTicker = analysisTickersByPositionId.get(row.id);
       if (row.source !== "MANUAL" && row.source !== "B3") return null;
 
       return (
@@ -376,16 +389,6 @@ const positionColumns = (
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {analysisTicker && (
-                <DropdownMenuItem asChild>
-                  <Link
-                    href={`/analises?ticker=${encodeURIComponent(analysisTicker)}`}
-                  >
-                    <BarChart3 aria-hidden="true" />
-                    Analisar ação
-                  </Link>
-                </DropdownMenuItem>
-              )}
               {isDiCdb && row.assetCode && (
                 <DropdownMenuItem onSelect={() => onAdjustRate(row)}>
                   <Settings2 aria-hidden="true" />

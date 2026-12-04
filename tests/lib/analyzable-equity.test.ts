@@ -76,6 +76,39 @@ describe("getAnalyzableEquityTicker", () => {
     expect(getAnalyzableEquityTicker({ ...candidate, ...position })).toBeNull();
   });
 
+  it("accepts the B3 stock label as evidence with a Brazilian classification", () => {
+    expect(
+      getAnalyzableEquityTicker({
+        ...candidate,
+        sourceType: "Ações",
+        instrumentKind: "EQUITY",
+        classification: { ...candidate.classification, subClass: null },
+      }),
+    ).toBe("BBSE3");
+  });
+
+  it.each([
+    { instrumentKind: "ETF" as const },
+    { instrumentKind: "FII" as const },
+    { instrumentKind: "FIXED_INCOME" as const },
+    { sourceType: "BDR" },
+    { sourceType: "FII" },
+    { product: "Fundo de índice", sourceType: "ETF" },
+  ])(
+    "rejects source evidence for an unsupported investment: %j",
+    (evidence) => {
+      expect(
+        getAnalyzableEquityTicker({ ...candidate, ...evidence }),
+      ).toBeNull();
+    },
+  );
+
+  it("honors a positive domestic stock classification when the reported type is generic", () => {
+    expect(
+      getAnalyzableEquityTicker({ ...candidate, instrumentKind: "UNKNOWN" }),
+    ).toBe("BBSE3");
+  });
+
   it("rejects invalid ticker formats", () => {
     expect(
       getAnalyzableEquityTicker({ ...candidate, assetCode: "PETR4.SA" }),

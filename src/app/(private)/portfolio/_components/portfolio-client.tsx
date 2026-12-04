@@ -79,6 +79,8 @@ export function PortfolioClient({
       const ticker = getAnalyzableEquityTicker({
         product: position.product,
         assetCode: position.assetCode,
+        sourceType: position.sourceType,
+        instrumentKind: position.instrumentKind,
         classification: position.classification,
       });
       if (ticker) tickers.set(position.id, ticker);
