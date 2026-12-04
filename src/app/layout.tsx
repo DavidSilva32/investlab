@@ -4,6 +4,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { CookieConsentManager } from "@/components/cookie-consent-manager";
 import { Toaster } from "@/components/ui/sonner";
 import { QueryProvider } from "@/components/query-provider";
+import { NetworkConnectionNotice } from "@/components/network-connection-notice";
 import { application } from "@/lib/application";
 import "./globals.css";
 
@@ -33,6 +34,7 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           <QueryProvider>
+            <NetworkConnectionNotice />
             {children}
             <CookieConsentManager />
             <Toaster />

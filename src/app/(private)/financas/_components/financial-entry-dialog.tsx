@@ -5,6 +5,7 @@ import { CalendarClock, ChevronDown, CircleHelp } from "lucide-react";
 import { toast } from "sonner";
 import { apiRequest } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
+import { NetworkConnectionNotice } from "@/components/network-connection-notice";
 import { DatePickerField } from "@/components/ui/date-picker-field";
 import {
   Collapsible,
@@ -397,6 +398,7 @@ export function FinancialEntryDialog({
             Anote um gasto ou recebimento. Você pode planejar ou repetir depois.
           </DialogDescription>
         </DialogHeader>
+        <NetworkConnectionNotice withinDialog />
         <form
           noValidate
           onSubmit={(event) => void save(event)}
