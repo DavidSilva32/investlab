@@ -55,8 +55,9 @@ import { FundamentalsEvolution } from "./fundamentals-evolution";
 import { FundamentalsGrid } from "./fundamentals-grid";
 import { PriceHistoryChart } from "./price-history-chart";
 import { StockAnalysisReading } from "./stock-analysis-reading";
-import { StockCriteriaSummary } from "./stock-criteria-summary";
 import { FundamentalIndicatorCard } from "./fundamental-indicator-card";
+import { evaluateStockCriteria } from "@/lib/stock-criteria-evaluation";
+import { useStockCriteriaPreferences } from "@/lib/stock-criteria-preferences";
 import { classifyCvmSector } from "@/lib/cvm-sector-classification";
 import {
   annualAnalysisPeriods,
@@ -298,6 +299,7 @@ export function StockAnalysisDashboard({
     return () => window.clearTimeout(timer);
   }, []);
 
+  const stockCriteriaPreferences = useStockCriteriaPreferences();
   const historyRetryQuery = useQuery({
     queryKey: queryKeys.analyses.stockHistory(selectedTicker.toUpperCase()),
     enabled: false,
@@ -744,6 +746,37 @@ export function StockAnalysisDashboard({
       Number.isFinite(indicator.value) &&
       !(indicator.key === "netMargin" && sector !== "non_financial"),
   );
+  const roe = visibleIndicators.find((indicator) => indicator.key === "roe");
+  const roePeriod = sectionsWithData.find(
+    (period) =>
+      period.referenceDate === roe?.referenceDate &&
+      period.sourceDocument === roe?.sourceDocument &&
+      period.equity !== null,
+  );
+  const indicatorIsStale = (key: StockAnalysis["indicators"][number]["key"]) =>
+    Boolean(analysis.fundamentalsIsStale) ||
+    ((key === "pe" || key === "pb") && Boolean(analysis.priceIsStale));
+  const criteria = evaluateStockCriteria({
+    instrument: analysis.instrumentType ?? "unknown",
+    sector: analysis.issuerSector ?? null,
+    indicators: visibleIndicators.filter(({ key }) => !indicatorIsStale(key)),
+    equity: roePeriod?.equity ? Number(roePeriod.equity) : null,
+    equityReferenceDate: roePeriod?.referenceDate ?? null,
+    preferences: stockCriteriaPreferences,
+  });
+  const indicatorCriterion = (
+    key: StockAnalysis["indicators"][number]["key"],
+  ) => {
+    const result =
+      key === "roe"
+        ? criteria.qualityCriteria.roe
+        : key === "netMargin"
+          ? undefined
+          : criteria.valuationCriteria[key];
+    return result?.status === "meets" || result?.status === "fails"
+      ? result
+      : undefined;
+  };
   const price = analysis.price;
   const hasPrice = price !== null && Number.isFinite(price) && price > 0;
   const quoteDate =
@@ -762,8 +795,6 @@ export function StockAnalysisDashboard({
     sectionsWithData.length > 0 ||
     visibleIndicators.length > 0;
   const hasFinancialData = annual.length > 0 || visibleIndicators.length > 0;
-  const hasMissingIndicators =
-    visibleIndicators.length < analysis.indicators.length;
   const showInterimOrAnnual =
     annual.length > 0 || interim.length > 0 || discreteQuarters.length > 0;
   const selectedIntervalLabel = historyIntervals.find(
@@ -785,6 +816,38 @@ export function StockAnalysisDashboard({
       : priceChange > 0
         ? "text-status-success"
         : "text-status-danger";
+
+  const priceHistoryChart = (
+    <PriceHistoryChart
+      points={points}
+      status={
+        historyRetryQuery.data?.historyStatus ??
+        (historyRetryQuery.isError
+          ? "unavailable"
+          : historyRetryQuery.isFetching
+            ? "loading"
+            : (analysis.historyStatus ??
+              (history.length > 0 ? "available" : "unavailable")))
+      }
+      failure={
+        historyRetryQuery.isError
+          ? historyFailure
+          : (historyRetryQuery.data?.historyStatus ??
+                analysis.historyStatus) === "partial"
+            ? undefined
+            : historyFailure
+      }
+      retrying={historyRetryQuery.isFetching}
+      retryError={historyRetryQuery.error instanceof Error}
+      retryAfterSeconds={historyRetryRemaining}
+      onRetry={analysis.marketRateLimited ? undefined : retryHistoryManually}
+    />
+  );
+  const shouldShowHistoryStatus =
+    !analysis.marketRateLimited &&
+    (Boolean(historyFailure) ||
+      historyRetryQuery.isFetching ||
+      historyRetryQuery.isError);
 
   return (
     <div className="space-y-4">
@@ -905,6 +968,58 @@ export function StockAnalysisDashboard({
             buscar outra ação.
           </p>
         )}
+      {hasHistory && (
+        <Card>
+          <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <CardTitle>Cotação histórica</CardTitle>
+              {priceChange !== null && (
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={`Variação do preço no período · ${selectedIntervalLabel}`}
+                        className={`mt-1 rounded-sm text-sm font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${priceChangeTone}`}
+                      >
+                        {pricePercent.format(priceChange)}
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent className="motion-reduce:animate-none">
+                      Variação do preço no período · {selectedIntervalLabel}.
+                      Não inclui dividendos.
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              )}
+            </div>
+            {intervals.length > 0 && (
+              <div
+                className="flex flex-wrap gap-2 sm:justify-end"
+                role="group"
+                aria-label="Intervalo do histórico"
+              >
+                {intervals.map((interval) => (
+                  <Button
+                    key={interval.days}
+                    type="button"
+                    size="sm"
+                    variant={
+                      interval.days === selectedDays ? "default" : "outline"
+                    }
+                    aria-pressed={interval.days === selectedDays}
+                    onClick={() => setDays(interval.days)}
+                  >
+                    {interval.label}
+                  </Button>
+                ))}
+              </div>
+            )}
+          </CardHeader>
+          <CardContent>{priceHistoryChart}</CardContent>
+        </Card>
+      )}
+      {!hasHistory && shouldShowHistoryStatus && priceHistoryChart}
       {hasFinancialData && (
         <Card>
           <CardHeader className="pb-3">
@@ -924,11 +1039,8 @@ export function StockAnalysisDashboard({
                     <FundamentalIndicatorCard
                       key={indicator.key}
                       indicator={indicator}
-                      stale={
-                        Boolean(analysis.fundamentalsIsStale) ||
-                        ((indicator.key === "pe" || indicator.key === "pb") &&
-                          Boolean(analysis.priceIsStale))
-                      }
+                      criterion={indicatorCriterion(indicator.key)}
+                      stale={indicatorIsStale(indicator.key)}
                     />
                   ))}
                 </div>
@@ -1036,96 +1148,6 @@ export function StockAnalysisDashboard({
             </CardContent>
           </Card>
         )}
-      {(!analysis.marketRateLimited || hasHistory) &&
-        (hasContent ||
-          historyRetryQuery.isFetching ||
-          historyRetryQuery.isError) && (
-          <Card>
-            <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-                <CardTitle>Cotação histórica</CardTitle>
-                {hasHistory && (
-                  <TooltipProvider>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          type="button"
-                          aria-label={`Variação do preço no período · ${selectedIntervalLabel}`}
-                          className={`mt-1 rounded-sm text-sm font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${priceChangeTone}`}
-                        >
-                          {priceChange === null
-                            ? "Indisponível"
-                            : pricePercent.format(priceChange)}
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent className="motion-reduce:animate-none">
-                        Variação do preço no período · {selectedIntervalLabel}.
-                        Não inclui dividendos.
-                      </TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
-                )}
-              </div>
-              {intervals.length > 0 && (
-                <div
-                  className="flex flex-wrap gap-2 sm:justify-end"
-                  role="group"
-                  aria-label="Intervalo do histórico"
-                >
-                  {intervals.map((interval) => (
-                    <Button
-                      key={interval.days}
-                      type="button"
-                      size="sm"
-                      variant={
-                        interval.days === selectedDays ? "default" : "outline"
-                      }
-                      aria-pressed={interval.days === selectedDays}
-                      onClick={() => setDays(interval.days)}
-                    >
-                      {interval.label}
-                    </Button>
-                  ))}
-                </div>
-              )}
-            </CardHeader>
-            <CardContent>
-              <PriceHistoryChart
-                points={points}
-                status={
-                  historyRetryQuery.data?.historyStatus ??
-                  (historyRetryQuery.isError
-                    ? "unavailable"
-                    : historyRetryQuery.isFetching
-                      ? "loading"
-                      : (analysis.historyStatus ??
-                        (history.length > 0 ? "available" : "unavailable")))
-                }
-                failure={
-                  historyRetryQuery.isError
-                    ? historyFailure
-                    : (historyRetryQuery.data?.historyStatus ??
-                          analysis.historyStatus) === "partial"
-                      ? undefined
-                      : historyFailure
-                }
-                retrying={historyRetryQuery.isFetching}
-                retryError={historyRetryQuery.error instanceof Error}
-                retryAfterSeconds={historyRetryRemaining}
-                onRetry={
-                  analysis.marketRateLimited ? undefined : retryHistoryManually
-                }
-              />
-            </CardContent>
-          </Card>
-        )}
-      {hasFinancialData &&
-        !analysis.marketRateLimited &&
-        hasMissingIndicators && (
-          <p className="text-sm text-muted-foreground">
-            Alguns indicadores não têm dados suficientes.
-          </p>
-        )}
       {annual.length > 1 && (
         <Card>
           <CardHeader>
@@ -1140,29 +1162,6 @@ export function StockAnalysisDashboard({
             <FundamentalsEvolution periods={analysis.fundamentals} />
           </CardContent>
         </Card>
-      )}
-      {hasContent && (
-        <Collapsible key={analysis.ticker}>
-          <Card>
-            <CardHeader className="pb-3">
-              <CollapsibleTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="w-full justify-between gap-2"
-                >
-                  Ferramentas avançadas
-                  <ChevronDown aria-hidden="true" className="size-4" />
-                </Button>
-              </CollapsibleTrigger>
-            </CardHeader>
-            <CollapsibleContent>
-              <CardContent className="pb-4">
-                <StockCriteriaSummary analysis={analysis} />
-              </CardContent>
-            </CollapsibleContent>
-          </Card>
-        </Collapsible>
       )}
       {showInterimOrAnnual && (
         <Collapsible>

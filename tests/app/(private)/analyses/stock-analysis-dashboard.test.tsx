@@ -641,7 +641,6 @@ describe("StockAnalysisDashboard", () => {
     );
     vi.stubGlobal("fetch", fetcher);
     render(<StockAnalysisDashboard initialTicker="PETR4" />);
-    const user = userEvent.setup();
     const heading = await screen.findByRole("heading", {
       name: "O que os dados mostram",
     });
@@ -658,12 +657,10 @@ describe("StockAnalysisDashboard", () => {
     expect(screen.getByText("18,4%")).toBeTruthy();
     expect(screen.getByText("12,5%")).toBeTruthy();
     expect(fetcher).toHaveBeenCalledOnce();
-    await user.click(
-      screen.getByRole("button", { name: "Ferramentas avançadas" }),
-    );
-    expect(await screen.findByText("Completar P/L e P/VP")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Limites" })).toBeTruthy();
-    expect(fetcher.mock.calls.map(([url]) => String(url))).toContain(
+    expect(
+      screen.queryByRole("button", { name: "Ferramentas avançadas" }),
+    ).toBeNull();
+    expect(fetcher.mock.calls.map(([url]) => String(url))).not.toContain(
       "/api/analyses/stocks/PETR4/manual-inputs",
     );
   });
@@ -930,6 +927,14 @@ describe("StockAnalysisDashboard", () => {
     render(<StockAnalysisDashboard initialTicker={"PETR4"} />);
 
     const chart = await screen.findByTestId("price-chart");
+    const chartTitle = screen.getByText("Cotação histórica");
+    const summary = screen.getByRole("heading", {
+      name: "O que os dados mostram",
+    });
+    expect(
+      chartTitle.compareDocumentPosition(summary) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(chart.dataset.points).toBe("2025-09-20,2026-08-25,2026-09-19");
     expect(screen.getByRole("button", { name: "1 ano" })).toBeTruthy();
     expect(
@@ -963,8 +968,8 @@ describe("StockAnalysisDashboard", () => {
       screen.queryByText("Faltam dados compatíveis de receita e lucro."),
     ).toBeNull();
     expect(
-      screen.getByText("Alguns indicadores não têm dados suficientes."),
-    ).toBeTruthy();
+      screen.queryByText("Alguns indicadores não têm dados suficientes."),
+    ).toBeNull();
     await userEvent.setup().click(
       screen.getByRole("button", {
         name: /ver dados detalhados/i,
@@ -1080,17 +1085,63 @@ describe("StockAnalysisDashboard", () => {
     ).toBeNull();
   });
 
-  it("uses the unavailable state when history is empty and the provider omits its status", async () => {
+  it("omits a blank chart when history is empty without an actionable failure", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(jsonResponse({ ...analysis, history: [] })),
     );
     render(<StockAnalysisDashboard initialTicker="PETR4" />);
 
+    await screen.findByRole("heading", { name: "PETR4" });
+    expect(screen.queryByText("Cotação histórica")).toBeNull();
     expect(
-      await screen.findByText("Histórico temporariamente indisponível"),
-    ).toBeTruthy();
+      screen.queryByText("Histórico temporariamente indisponível"),
+    ).toBeNull();
   });
+
+  it.each([false, true])(
+    "uses criterion colors only for current market and financial data (stale=%s)",
+    async (stale) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+          jsonResponse({
+            ...analysis,
+            instrumentType: "stock",
+            issuerSector: "Petróleo e Gás",
+            priceIsStale: stale,
+            indicators: analysis.indicators.map((indicator) =>
+              indicator.key === "pe"
+                ? {
+                    ...indicator,
+                    periodBasis: "annual",
+                    marketDataDate: analysis.priceUpdatedAt,
+                  }
+                : indicator.key === "pb"
+                  ? {
+                      ...indicator,
+                      value: 3,
+                      marketDataDate: analysis.priceUpdatedAt,
+                    }
+                  : indicator,
+            ),
+          }),
+        ),
+      );
+      render(<StockAnalysisDashboard initialTicker="PETR4" />);
+      await screen.findByRole("heading", { name: "O que os dados mostram" });
+      expect(
+        screen.getByRole("listitem", {
+          name: stale ? /^P\/L: .*Desatualizado/ : /^P\/L: .*Dentro do limite/,
+        }),
+      ).toBeTruthy();
+      expect(
+        screen.getByRole("listitem", {
+          name: stale ? /^P\/VP: .*Desatualizado/ : /^P\/VP: .*Fora do limite/,
+        }),
+      ).toBeTruthy();
+    },
+  );
 
   it("shows zero change neutrally", async () => {
     vi.stubGlobal(
@@ -1111,7 +1162,7 @@ describe("StockAnalysisDashboard", () => {
     ).toContain("text-muted-foreground");
   });
 
-  it("marks a zero starting price as unavailable", async () => {
+  it("omits the variation badge when starting price is zero", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
@@ -1126,15 +1177,13 @@ describe("StockAnalysisDashboard", () => {
       ),
     );
     render(<StockAnalysisDashboard initialTicker="ITUB4" />);
+    await screen.findByRole("heading", { name: "ITUB4" });
     expect(
-      await screen.findByRole("button", {
+      screen.queryByRole("button", {
         name: "Variação do preço no período · 1 ano",
       }),
-    ).toBeTruthy();
-    const priceChange = screen.getByRole("button", {
-      name: "Variação do preço no período · 1 ano",
-    }).parentElement;
-    expect(within(priceChange!).getByText("Indisponível")).toBeTruthy();
+    ).toBeNull();
+    expect(screen.queryByText("Indisponível", { exact: true })).toBeNull();
   });
 
   it("offers five years only when the history covers that period", async () => {
