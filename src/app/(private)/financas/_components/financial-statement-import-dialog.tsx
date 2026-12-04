@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FileSpreadsheet } from "lucide-react";
+import { CheckCircle2, FileSpreadsheet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -26,6 +27,10 @@ import {
   IMPORT_UPLOAD_TOO_LARGE,
 } from "@/lib/import-upload";
 import { apiRequest } from "@/lib/api-client";
+import type {
+  StatementImportReceipt,
+  StatementImportReview,
+} from "@/lib/financial-statement-import-receipt";
 import { toast } from "sonner";
 import { FinancialCategoryPicker } from "@/app/(private)/financas/_components/financial-category-picker";
 import type { ParsedStatementRow } from "@/backend/services/financial-statement-import-parser";
@@ -199,13 +204,24 @@ export function FinancialStatementImportDialog({
   onOpenChange,
   categories,
   onImported,
+  onReview,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   categories: Category[];
   onImported: () => void;
+  onReview: (review: StatementImportReview) => void;
 }) {
   const requestGeneration = useRef(0);
+  const receiptHeading = useRef<HTMLHeadingElement>(null);
+  const [receipt, setReceipt] = useState<StatementImportReceipt | null>(null);
+  const reviewMonth = Object.keys(receipt?.entriesByMonth ?? {})
+    .sort()
+    .at(-1);
+
+  useEffect(() => {
+    if (receipt) receiptHeading.current?.focus();
+  }, [receipt]);
   const [file, setFile] = useState<File | null>(null);
   const [sizeError, setSizeError] = useState(false);
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
@@ -350,6 +366,7 @@ export function FinancialStatementImportDialog({
   const activeCategories = categories.filter((category) => category.active);
   const reset = () => {
     requestGeneration.current += 1;
+    setReceipt(null);
     setFile(null);
     setSizeError(false);
     setPreview(null);
@@ -427,7 +444,7 @@ export function FinancialStatementImportDialog({
     const generation = ++requestGeneration.current;
     setLoading(true);
     try {
-      const result = await apiRequest<{ message?: string }>(
+      const result = await apiRequest<StatementImportReceipt>(
         "/api/financial-statement-import/confirm",
         {
           method: "POST",
@@ -458,10 +475,9 @@ export function FinancialStatementImportDialog({
         selectedPreview !== preview
       )
         return;
-      toast.success(result.message || "Importação concluída.");
       onImported();
-      onOpenChange(false);
       reset();
+      setReceipt(result);
     } catch (caught) {
       if (
         generation !== requestGeneration.current ||
@@ -542,14 +558,73 @@ export function FinancialStatementImportDialog({
       ],
     });
   };
+  function handleOpenChange(next: boolean) {
+    onOpenChange(next);
+    reset();
+  }
+  if (receipt)
+    return (
+      <Dialog open={open} onOpenChange={handleOpenChange}>
+        <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-md">
+          <DialogHeader>
+            <CheckCircle2 aria-hidden="true" className="size-6 text-primary" />
+            <DialogTitle ref={receiptHeading} tabIndex={-1}>
+              Importação concluída
+            </DialogTitle>
+            <DialogDescription>
+              Resumo do que aconteceu com os lançamentos do extrato.
+            </DialogDescription>
+          </DialogHeader>
+          <dl className="divide-y rounded-lg border px-4 text-sm">
+            <div className="flex items-center justify-between gap-4 py-3">
+              <dt>Novos lançamentos</dt>
+              <dd className="text-xl font-semibold tabular-nums">
+                {receipt.importedCount}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-4 py-3">
+              <dt>Já existiam ou foram associados</dt>
+              <dd className="font-semibold tabular-nums">
+                {receipt.alreadyImportedCount + receipt.duplicateCount}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-4 py-3">
+              <dt>Dos novos, para revisar</dt>
+              <dd className="font-semibold tabular-nums">
+                {receipt.pendingReviewCount}
+              </dd>
+            </div>
+          </dl>
+          <DialogFooter>
+            {reviewMonth ? (
+              <Button
+                type="button"
+                className="min-h-11"
+                onClick={() => {
+                  onReview({
+                    month: reviewMonth,
+                    entriesByMonth: receipt.entriesByMonth,
+                  });
+                  handleOpenChange(false);
+                }}
+              >
+                Conferir lançamentos
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                className="min-h-11"
+                onClick={() => handleOpenChange(false)}
+              >
+                Fechar
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        onOpenChange(next);
-        reset();
-      }}
-    >
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="box-border max-h-[min(92dvh,56rem)] w-[calc(100vw-2rem)] min-w-0 max-w-6xl overflow-x-hidden overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Importar extrato</DialogTitle>

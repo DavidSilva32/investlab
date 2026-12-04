@@ -191,6 +191,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -275,6 +276,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -320,6 +322,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -381,6 +384,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -447,6 +451,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -507,6 +512,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -566,6 +572,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -652,6 +659,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -723,6 +731,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -769,6 +778,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -822,14 +832,18 @@ describe("FinancialStatementImportDialog", () => {
     vi.stubGlobal("fetch", fetchMock);
     api.request.mockResolvedValue({
       importedCount: 1,
-      alreadyImportedCount: 0,
-      possibleDuplicateCount: 0,
+      alreadyImportedCount: 1,
+      duplicateCount: 2,
+      pendingReviewCount: 1,
+      entriesByMonth: { "2026-11": ["entry-1"] },
     });
+    const onReview = vi.fn();
     render(
       <FinancialStatementImportDialog
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={onReview}
         onImported={() => {}}
       />,
     );
@@ -873,6 +887,29 @@ describe("FinancialStatementImportDialog", () => {
     };
     expect(confirmation.rows[0]?.actualDate).toBe("2026-11-15");
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    const heading = await screen.findByRole("heading", {
+      name: "Importação concluída",
+    });
+    expect(document.activeElement).toBe(heading);
+    expect(
+      screen.getByText("Já existiam ou foram associados").nextElementSibling
+        ?.textContent,
+    ).toBe("3");
+    expect(
+      screen.getByText("Dos novos, para revisar").nextElementSibling
+        ?.textContent,
+    ).toBe("1");
+    expect(
+      screen.queryByRole("button", { name: "Confirmar importação" }),
+    ).toBeNull();
+    await user.click(
+      screen.getByRole("button", { name: "Conferir lançamentos" }),
+    );
+    expect(onReview).toHaveBeenCalledWith({
+      month: "2026-11",
+      entriesByMonth: { "2026-11": ["entry-1"] },
+    });
+    expect(api.request).toHaveBeenCalledTimes(1);
   });
 
   it("ignores a duplicate only after matching the selected account", async () => {
@@ -911,6 +948,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -984,6 +1022,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -1047,6 +1086,7 @@ describe("FinancialStatementImportDialog", () => {
           open
           onOpenChange={() => {}}
           categories={categories}
+          onReview={vi.fn()}
           onImported={() => {}}
         />,
       );
@@ -1127,6 +1167,7 @@ describe("FinancialStatementImportDialog", () => {
           open
           onOpenChange={() => {}}
           categories={categories}
+          onReview={vi.fn()}
           onImported={() => {}}
         />,
       );
@@ -1208,6 +1249,7 @@ describe("FinancialStatementImportDialog", () => {
           open
           onOpenChange={() => {}}
           categories={categories}
+          onReview={vi.fn()}
           onImported={() => {}}
         />,
       );
@@ -1292,6 +1334,7 @@ describe("FinancialStatementImportDialog", () => {
           open
           onOpenChange={() => {}}
           categories={categories}
+          onReview={vi.fn()}
           onImported={() => {}}
         />,
       );
@@ -1349,6 +1392,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -1411,6 +1455,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -1446,6 +1491,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -1559,6 +1605,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -1606,6 +1653,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={onOpenChange}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -1681,6 +1729,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -1768,6 +1817,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={onOpenChange}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -1806,6 +1856,7 @@ describe("FinancialStatementImportDialog", () => {
         open={false}
         onOpenChange={onOpenChange}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -1824,6 +1875,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -1886,6 +1938,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -1931,6 +1984,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -1975,6 +2029,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={onOpenChange}
         categories={categories}
+        onReview={vi.fn()}
         onImported={onImported}
       />,
     );
@@ -2071,6 +2126,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -2180,6 +2236,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -2203,6 +2260,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -2218,6 +2276,7 @@ describe("FinancialStatementImportDialog", () => {
       onOpenChange: () => {},
       categories,
       onImported: () => {},
+      onReview: vi.fn(),
     };
     const { rerender } = render(
       <FinancialStatementImportDialog open {...props} />,
@@ -2252,6 +2311,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -2333,6 +2393,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -2415,6 +2476,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -2482,6 +2544,7 @@ describe("FinancialStatementImportDialog", () => {
         open
         onOpenChange={() => {}}
         categories={categories}
+        onReview={vi.fn()}
         onImported={() => {}}
       />,
     );
@@ -2519,6 +2582,7 @@ describe("limite de upload do extrato", () => {
         open
         onOpenChange={vi.fn()}
         categories={categories}
+        onReview={vi.fn()}
         onImported={vi.fn()}
       />,
     );
@@ -2548,6 +2612,7 @@ describe("limite de upload do extrato", () => {
         open
         onOpenChange={vi.fn()}
         categories={categories}
+        onReview={vi.fn()}
         onImported={vi.fn()}
       />,
     );

@@ -358,6 +358,147 @@ describe("FinancialOverview", () => {
     ).toBeTruthy();
   });
 
+  it.each([true, false])(
+    "shows actual import results and filters the recorded month (%s)",
+    async (hasNew) => {
+      vi.setSystemTime(new Date("2027-01-03T14:00:00Z"));
+      const entry = (id: string, actualDate: string, description: string) => ({
+        id,
+        kind: "EXPENSE",
+        description,
+        categoryId,
+        categoryName: "Moradia",
+        expectedDate: null,
+        expectedAmount: null,
+        actualDate,
+        actualAmount: "12.00",
+      });
+      const entries = [
+        entry("nov", "2026-11-14", "Compra novembro"),
+        entry("dec", "2026-12-14", "Compra dezembro"),
+        entry("other", "2026-12-15", "Não veio do arquivo"),
+      ];
+      const confirm = vi.fn().mockResolvedValue({
+        importedCount: hasNew ? 2 : 0,
+        alreadyImportedCount: 3,
+        duplicateCount: 1,
+        pendingReviewCount: 0,
+        entriesByMonth: hasNew
+          ? { "2026-10": ["removed"], "2026-11": ["nov"], "2026-12": ["dec"] }
+          : {},
+      });
+      api.request.mockImplementation((url: string) => {
+        if (url === "/api/financial-statement-import/confirm") return confirm();
+        if (url.startsWith("/api/finance-overview")) {
+          const period = url.split("=")[1];
+          return Promise.resolve({
+            ...overview,
+            categories: [
+              {
+                id: categoryId,
+                name: "Moradia",
+                kind: "EXPENSE",
+                active: true,
+              },
+            ],
+            entries: entries.filter((item) =>
+              item.actualDate.startsWith(period),
+            ),
+          });
+        }
+        if (url.startsWith("/api/portfolio/monthly-review"))
+          return Promise.resolve(noPortfolioHistory);
+        return Promise.resolve({ recurrences: [] });
+      });
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            hash: "a".repeat(64),
+            rows: [
+              {
+                sourceRow: 2,
+                kind: "EXPENSE",
+                description: "Simulação",
+                actualDate: "2026-12-14",
+                amount: 12,
+                errors: [],
+                categoryId,
+                possibleDuplicate: false,
+              },
+            ],
+          }),
+        ),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      try {
+        renderFinance();
+        const user = userEvent.setup();
+        await user.click(
+          await screen.findByRole("button", { name: "Importar extrato" }),
+        );
+        fireEvent.change(
+          screen.getByLabelText("Selecionar extrato CSV, XLS ou XLSX"),
+          {
+            target: {
+              files: [
+                new File(["synthetic"], "teste.csv", { type: "text/csv" }),
+              ],
+            },
+          },
+        );
+        await user.click(
+          await screen.findByRole("button", { name: "Confirmar importação" }),
+        );
+        expect(
+          await screen.findByRole("heading", { name: "Importação concluída" }),
+        ).toBeTruthy();
+        expect(
+          screen.getByText("Já existiam ou foram associados").nextElementSibling
+            ?.textContent,
+        ).toBe("4");
+        if (hasNew) {
+          await user.click(
+            screen.getByRole("button", { name: "Conferir lançamentos" }),
+          );
+          expect(await screen.findByText("Compra dezembro")).toBeTruthy();
+          expect(screen.queryByText("Não veio do arquivo")).toBeNull();
+          const periodSelect = screen.getByLabelText("Mês da importação");
+          await user.selectOptions(periodSelect, "2026-11");
+          expect(await screen.findByText("Compra novembro")).toBeTruthy();
+          await user.selectOptions(
+            screen.getByLabelText("Mês da importação"),
+            "2026-10",
+          );
+          expect(
+            await screen.findByText(
+              "Nenhum lançamento desta importação está disponível neste mês.",
+            ),
+          ).toBeTruthy();
+          await user.selectOptions(
+            screen.getByLabelText("Mês da importação"),
+            "2026-12",
+          );
+          await screen.findByText("Compra dezembro");
+          await user.click(
+            screen.getByRole("button", { name: "Ver todos os lançamentos" }),
+          );
+          expect(await screen.findByText("Não veio do arquivo")).toBeTruthy();
+        } else {
+          expect(
+            screen.queryByRole("button", { name: "Conferir lançamentos" }),
+          ).toBeNull();
+          await user.click(screen.getByRole("button", { name: "Fechar" }));
+          expect(
+            screen.queryByRole("heading", { name: "Importação concluída" }),
+          ).toBeNull();
+        }
+        expect(confirm).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
   it("only changes the visible month when a search result is chosen", async () => {
     vi.setSystemTime(new Date("2027-01-03T14:00:00Z"));
     const example = {

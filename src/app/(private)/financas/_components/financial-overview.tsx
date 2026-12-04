@@ -30,6 +30,7 @@ import {
   newFinancialEntryValue,
 } from "@/lib/financial-entry-navigation";
 import { apiRequest } from "@/lib/api-client";
+import type { StatementImportReview } from "@/lib/financial-statement-import-receipt";
 import { queryKeys } from "@/lib/query-keys";
 import { formatCurrency } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -195,6 +196,8 @@ export function FinancialOverview() {
     id: string;
     month: string;
   } | null>(null);
+  const [importReview, setImportReview] =
+    useState<StatementImportReview | null>(null);
   const [focusedEntryId, setFocusedEntryId] = useState(targetEntry);
   const [selectionFromSearch, setSelectionFromSearch] = useState(false);
   const [targetRecurrence, setTargetRecurrence] = useState(
@@ -203,6 +206,7 @@ export function FinancialOverview() {
   const entriesHeading = useRef<HTMLHeadingElement>(null);
 
   function changeMonth(offset: number) {
+    setImportReview(null);
     setFocusedEntryId(null);
     setMonth((value) => monthShift(value, offset));
   }
@@ -258,17 +262,24 @@ export function FinancialOverview() {
       ),
   });
   const data = overview.data;
+  const allEntries = data?.entries ?? [];
   const savedEntryInMonth = focusedEntryId
     ? data?.entries.find((entry) => entry.id === focusedEntryId)
     : undefined;
+  const importedIds = importReview?.entriesByMonth[month];
+  const importedEntries = allEntries.filter((entry) =>
+    importedIds?.includes(entry.id),
+  );
   const overviewLoaded = overview.isSuccess;
   useEffect(() => {
-    if (focusedEntryId && overviewLoaded) entriesHeading.current?.focus();
-  }, [focusedEntryId, overviewLoaded, month]);
+    if ((focusedEntryId || importReview) && overviewLoaded)
+      entriesHeading.current?.focus();
+  }, [focusedEntryId, importReview, overviewLoaded, month]);
 
   function handleEntrySaved(saved: SavedFinancialEntry) {
     void invalidateFinances(client);
     setFocusedEntryId(null);
+    setImportReview(null);
     // Use a changed date when editing. Otherwise prefer the recorded date.
     const changedDate = editingEntry
       ? (saved?.actualDate !== editingEntry.actualDate && saved?.actualDate) ||
@@ -357,6 +368,7 @@ export function FinancialOverview() {
           onFocusResult={() => entriesHeading.current?.focus()}
           onSelect={(entry) => {
             setSavedLocation(null);
+            setImportReview(null);
             setSelectionFromSearch(true);
             setMonth(entry.date.slice(0, 7));
             setFocusedEntryId(entry.id);
@@ -449,7 +461,7 @@ export function FinancialOverview() {
             ))}
           </div>
           <FinancialMonthlyClose
-            key={month}
+            key={`close:${month}`}
             month={month}
             monthInProgress={month >= monthNow()}
             summary={overview.data.summary}
@@ -482,6 +494,40 @@ export function FinancialOverview() {
               >
                 Lançamentos e vencimentos
               </h3>
+              {importReview && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <p role="status" className="text-sm text-muted-foreground">
+                    Mostrando apenas o que entrou nesta importação.
+                  </p>
+                  <select
+                    aria-label="Mês da importação"
+                    className="min-h-11 rounded-md border border-input bg-background px-2 text-sm"
+                    value={month}
+                    onChange={(event) => setMonth(event.target.value)}
+                  >
+                    {Object.keys(importReview.entriesByMonth)
+                      .sort()
+                      .reverse()
+                      .map((period) => (
+                        <option key={period} value={period}>
+                          {monthLabel(period)}
+                        </option>
+                      ))}
+                  </select>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="min-h-11"
+                    onClick={() => {
+                      entriesHeading.current?.focus();
+                      setImportReview(null);
+                    }}
+                  >
+                    Ver todos os lançamentos
+                  </Button>
+                </div>
+              )}
               {focusedEntryId && (
                 <div className="flex flex-wrap items-center gap-2">
                   <p role="status" className="text-sm text-muted-foreground">
@@ -506,26 +552,60 @@ export function FinancialOverview() {
               )}
             </CardHeader>
             <CardContent className="min-w-0 overflow-x-auto pt-0">
-              <FinancialEntriesTable
-                key={focusedEntryId ? `${month}:${focusedEntryId}` : month}
-                entries={
-                  focusedEntryId
-                    ? savedEntryInMonth
-                      ? [savedEntryInMonth]
-                      : []
-                    : (data?.entries ?? [])
-                }
-                readOnly={!canEdit}
-                onSaved={() => void invalidateFinances(client)}
-                onEdit={(entry) => {
-                  setEditingEntry(entry);
-                  setEntryOpen(true);
-                }}
-              />
+              {importReview ? (
+                importedEntries.length ? (
+                  <ul
+                    className="divide-y"
+                    aria-label="Lançamentos desta importação"
+                  >
+                    {importedEntries.map((entry) => (
+                      <li
+                        key={entry.id}
+                        className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 text-sm"
+                      >
+                        <div className="min-w-0 flex-1 break-words">
+                          <p className="font-medium">{entry.description}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {entry.categoryName}
+                          </p>
+                        </div>
+                        <p className="font-semibold tabular-nums">
+                          {money(entry.actualAmount)}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="py-3 text-sm text-muted-foreground">
+                    Nenhum lançamento desta importação está disponível neste
+                    mês.
+                  </p>
+                )
+              ) : (
+                <FinancialEntriesTable
+                  key={focusedEntryId ? `${month}:${focusedEntryId}` : month}
+                  entries={
+                    focusedEntryId
+                      ? savedEntryInMonth
+                        ? [savedEntryInMonth]
+                        : []
+                      : allEntries
+                  }
+                  readOnly={!canEdit}
+                  onSaved={() => void invalidateFinances(client)}
+                  onEdit={(entry) => {
+                    setEditingEntry(entry);
+                    setEntryOpen(true);
+                  }}
+                />
+              )}
             </CardContent>
           </Card>
           <FinancialHistory months={data?.history.months ?? []} />
-          <FinancialCapacitySimulator key={month} month={month} />
+          <FinancialCapacitySimulator
+            key={`simulator:${month}`}
+            month={month}
+          />
         </>
       )}
       <EntryDialog
@@ -574,6 +654,12 @@ export function FinancialOverview() {
         onOpenChange={setStatementImportOpen}
         categories={overview.data?.categories ?? []}
         onImported={() => void invalidateFinances(client)}
+        onReview={(review) => {
+          setSavedLocation(null);
+          setFocusedEntryId(null);
+          setImportReview(review);
+          setMonth(review.month);
+        }}
       />
     </div>
   );

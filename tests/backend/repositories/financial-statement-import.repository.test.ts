@@ -419,7 +419,7 @@ describe("FinancialStatementImportRepository", () => {
           ],
         }),
       ),
-    ).resolves.toEqual({
+    ).resolves.toMatchObject({
       importedCount: 1,
       alreadyImportedCount: 0,
       duplicateCount: 0,
@@ -534,7 +534,7 @@ describe("FinancialStatementImportRepository", () => {
     );
     markDatesForReview.mockResolvedValue(undefined);
 
-    await runWithDataOwner("owner-a", () =>
+    const receipt = await runWithDataOwner("owner-a", () =>
       repository.confirm({
         fileHash: "f".repeat(64),
         rememberCategories: false,
@@ -554,6 +554,13 @@ describe("FinancialStatementImportRepository", () => {
     expect(insertedEntries[0]).toMatchObject({
       kind: "INCOME",
       reviewStatus: "REVERSAL_PENDING",
+    });
+    expect(receipt).toEqual({
+      importedCount: 1,
+      alreadyImportedCount: 0,
+      duplicateCount: 0,
+      pendingReviewCount: 1,
+      entriesByMonth: { "2026-11": ["entry-id"] },
     });
   });
 
@@ -670,7 +677,7 @@ describe("FinancialStatementImportRepository", () => {
           rows: [],
         }),
       ),
-    ).resolves.toEqual({
+    ).resolves.toMatchObject({
       importedCount: 0,
       alreadyImportedCount: 0,
       duplicateCount: 0,
@@ -864,7 +871,7 @@ describe("FinancialStatementImportRepository", () => {
           })),
         }),
       ),
-    ).resolves.toEqual({
+    ).resolves.toMatchObject({
       importedCount: 1,
       alreadyImportedCount: 0,
       duplicateCount: 2,
@@ -1011,7 +1018,7 @@ describe("FinancialStatementImportRepository", () => {
           ],
         }),
       ),
-    ).resolves.toEqual({
+    ).resolves.toMatchObject({
       importedCount: 1,
       alreadyImportedCount: 0,
       duplicateCount: 0,
@@ -1237,7 +1244,7 @@ describe("FinancialStatementImportRepository", () => {
           ],
         }),
       ),
-    ).resolves.toEqual({
+    ).resolves.toMatchObject({
       importedCount: 0,
       alreadyImportedCount: 1,
       duplicateCount: 0,
@@ -1310,7 +1317,7 @@ describe("FinancialStatementImportRepository", () => {
           ],
         }),
       ),
-    ).resolves.toEqual({
+    ).resolves.toMatchObject({
       importedCount: 0,
       alreadyImportedCount: 1,
       duplicateCount: 0,
@@ -1593,7 +1600,7 @@ describe("FinancialStatementImportRepository", () => {
           ],
         }),
       ),
-    ).resolves.toEqual({
+    ).resolves.toMatchObject({
       importedCount: 0,
       alreadyImportedCount: 0,
       duplicateCount: 1,
