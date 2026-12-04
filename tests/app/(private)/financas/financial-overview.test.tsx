@@ -406,6 +406,13 @@ describe("FinancialOverview", () => {
             ),
           });
         }
+        if (url === "/api/financial-entries/upcoming-bills")
+          return Promise.resolve({
+            overdue: [],
+            upcoming: [],
+            overdueSince: "2026-12-04",
+            through: "2027-01-10",
+          });
         if (url.startsWith("/api/portfolio/monthly-review"))
           return Promise.resolve(noPortfolioHistory);
         return Promise.resolve({ recurrences: [] });
@@ -457,6 +464,13 @@ describe("FinancialOverview", () => {
             ?.textContent,
         ).toBe("4");
         if (hasNew) {
+          const importMonth = screen.getByLabelText("Mês dos registros");
+          expect((importMonth as HTMLSelectElement).value).toBe("2026-12");
+          await user.selectOptions(importMonth, "2026-11");
+          expect(
+            await screen.findByText("Fora da janela de contas"),
+          ).toBeTruthy();
+          await user.selectOptions(importMonth, "2026-12");
           await user.click(
             screen.getByRole("button", { name: "Conferir lançamentos" }),
           );
