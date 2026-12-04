@@ -96,10 +96,12 @@ export function ScreenerDataSettings() {
       <CardHeader>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <CardTitle>Fundamentos e cadastro</CardTitle>
+            <CardTitle role="heading" aria-level={3}>
+              Dados das empresas (CVM)
+            </CardTitle>
             <CardDescription className="mt-1 max-w-2xl">
-              Mantém atualizados os emissores, tickers e demonstrativos anuais
-              da CVM usados nas análises.
+              Cadastro das empresas e demonstrativos oficiais, como balanços e
+              resultados. Não inclui preços de mercado.
             </CardDescription>
           </div>
         </div>

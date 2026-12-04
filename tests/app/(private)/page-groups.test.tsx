@@ -33,7 +33,7 @@ describe("secondary pages", () => {
       ),
     ).toContain("Análise individual");
     expect(renderWithQueryClient(await SettingsPage())).toContain(
-      "Fundamentos e cadastro",
+      "Dados das empresas (CVM)",
     );
   });
 
