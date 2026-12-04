@@ -1,6 +1,7 @@
 import {
   and,
   asc,
+  desc,
   eq,
   gte,
   inArray,
@@ -141,6 +142,63 @@ export class FinancialRepository {
         asc(financialEntries.expectedDate),
         asc(financialEntries.actualDate),
       );
+  }
+
+  async searchEntries(input: {
+    start: string;
+    end: string;
+    term: string;
+    categoryId?: string;
+    amount?: string;
+    offset: number;
+    limit: number;
+  }) {
+    const userId = requireDataOwnerId();
+    const date = sql<string>`coalesce(${financialEntries.actualDate}, ${financialEntries.expectedDate})`;
+    const amount = sql<
+      string | null
+    >`(case when ${financialEntries.actualDate} is not null then ${financialEntries.actualAmount} else ${financialEntries.expectedAmount} end)`;
+    const description = sql`translate(lower(normalize(${financialEntries.description}, NFC)), ${"áàâãäåéèêëíìîïóòôõöúùûüçñýÿ"}, ${"aaaaaaeeeeiiiiooooouuuucnyy"})`;
+    return getDatabaseClient()
+      .select({
+        id: financialEntries.id,
+        description: financialEntries.description,
+        date: sql<string>`${date}::text`,
+        amount: sql<string | null>`${amount}::text`,
+        category: sql<string>`coalesce(${financialCategoryPreferences.nameOverride}, ${financialCategories.name})`,
+        basis: sql<
+          "actual" | "expected"
+        >`case when ${financialEntries.actualDate} is not null then 'actual' else 'expected' end`,
+      })
+      .from(financialEntries)
+      .innerJoin(
+        financialCategories,
+        eq(financialCategories.id, financialEntries.categoryId),
+      )
+      .leftJoin(
+        financialCategoryPreferences,
+        and(
+          eq(financialCategoryPreferences.categoryId, financialCategories.id),
+          eq(financialCategoryPreferences.userId, userId),
+        ),
+      )
+      .where(
+        and(
+          eq(financialEntries.userId, userId),
+          ne(financialEntries.channel, "CARD"),
+          sql`${date} between ${input.start}::date and ${input.end}::date`,
+          sql`strpos(${description}, ${input.term}) > 0`,
+          input.categoryId
+            ? eq(financialEntries.categoryId, input.categoryId)
+            : undefined,
+          input.amount === undefined
+            ? undefined
+            : sql`${amount} = ${input.amount}::numeric`,
+        ),
+      )
+      .orderBy(desc(date), asc(financialEntries.id))
+      .limit(input.limit)
+      .offset(input.offset);
   }
 
   async findCategory(id: string) {
