@@ -121,6 +121,16 @@ function hasCachedPeriodProvenance(
   const start = period.periodStart;
   const end = period.periodEnd ?? period.referenceDate;
   const basis = period.periodBasis;
+  // CVM balance sheets (BPA/BPP) report a single date, unlike income
+  // statements. The provider stores these observations with no start
+  // and an unknown basis, not as annual or quarterly income flows.
+  const isBalanceObservation =
+    basis === "unknown" &&
+    start === null &&
+    period.revenue === null &&
+    period.netIncome === null &&
+    period.parentNetIncome === null &&
+    period.nonControllingNetIncome === null;
   if (
     !validIsoDate(period.referenceDate) ||
     !validIsoDate(end) ||
@@ -130,10 +140,12 @@ function hasCachedPeriodProvenance(
     period.referenceDate !== end ||
     !["last", "previous"].includes(period.exerciseOrder ?? "") ||
     (period.sourceDocument === "DFP" &&
-      (period.periodType !== "annual" || basis !== "annual")) ||
+      (period.periodType !== "annual" ||
+        (basis !== "annual" && !isBalanceObservation))) ||
     (period.sourceDocument === "ITR" &&
       (period.periodType !== "interim" ||
-        !["year_to_date", "quarterly"].includes(basis ?? "")))
+        (!["year_to_date", "quarterly"].includes(basis ?? "") &&
+          !isBalanceObservation)))
   )
     return false;
   if (

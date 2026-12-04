@@ -231,6 +231,123 @@ describe("StockAnalysisService fundamentals refresh leases", () => {
     expectNoMarketCalls();
   });
 
+  const balanceObservation = {
+    ...reportedPeriod,
+    periodStart: null,
+    periodBasis: "unknown" as const,
+    revenue: null,
+    netIncome: null,
+    parentNetIncome: null,
+    nonControllingNetIncome: null,
+    revenueVersion: null,
+    revenueAccountLabel: null,
+    netIncomeVersion: null,
+    netIncomeAccount: null,
+    netIncomeConcept: null,
+  };
+
+  it("shows saved fundamentals after CVM persists DFP and ITR balance-only observations alongside income statements", async () => {
+    const { service, provider, repository, state, expectNoMarketCalls } =
+      localFundamentals();
+    const fetchedAt = new Date();
+    const issuerPeriods = [
+      {
+        ...balanceObservation,
+        referenceDate: "2026-06-30",
+        periodEnd: "2026-06-30",
+        filingReferenceDate: "2026-08-03",
+        sourceDocument: "ITR" as const,
+        periodType: "interim" as const,
+      },
+      balanceObservation,
+      reportedPeriod,
+    ];
+    provider.getByTicker.mockResolvedValueOnce(issuerPeriods);
+    repository.getRefresh.mockResolvedValue(state("running"));
+    repository.completeRefresh.mockImplementationOnce(
+      async (_ticker, cnpj, sourceVersion, _leaseToken, periods) => {
+        repository.listByTicker.mockResolvedValueOnce(
+          periods.map((period: object) => ({
+            ...period,
+            cnpj,
+            sourceVersion,
+            fetchedAt,
+          })),
+        );
+        repository.getRefresh.mockResolvedValue(state("completed"));
+        return true;
+      },
+    );
+
+    const refresh = await service.requestFundamentalsRefreshByTicker(ticker);
+    await expect(
+      service.getFundamentalsSnapshot(ticker),
+    ).resolves.toMatchObject({
+      fundamentalsRefresh: state("running"),
+      fundamentals: [],
+    });
+    await refresh.run?.();
+
+    const snapshot = await service.getFundamentalsSnapshot(ticker);
+    expect(snapshot).toMatchObject({
+      fundamentalsRefresh: state("completed"),
+      fundamentalsFetchedAt: fetchedAt.toISOString(),
+      fundamentalsIsStale: false,
+    });
+    expect(snapshot.fundamentals).toEqual(
+      expect.arrayContaining(
+        issuerPeriods.map((period) => expect.objectContaining(period)),
+      ),
+    );
+    expect(snapshot.indicators).toContainEqual(
+      expect.objectContaining({ key: "netMargin", value: 10 }),
+    );
+    expect(provider.getByTicker).toHaveBeenCalledTimes(1);
+    expectNoMarketCalls();
+  });
+
+  it.each([
+    [
+      "revenue",
+      { revenue: "100", revenueVersion: "1", revenueAccountLabel: "Receita" },
+    ],
+    [
+      "net income",
+      {
+        netIncome: "10",
+        netIncomeVersion: "1",
+        netIncomeAccount: "3.11",
+        netIncomeConcept: "consolidated_net_income",
+      },
+    ],
+    ["parent income", { parentNetIncome: "10" }],
+    ["noncontrolling income", { nonControllingNetIncome: "2" }],
+    ["period start", { periodStart: "2025-01-01" }],
+    ["filing date", { filingReferenceDate: null }],
+    ["document type", { periodType: "interim" }],
+    ["unverified equity", { equityVersion: null }],
+  ])(
+    "does not treat an unknown-basis row with incompatible %s as a balance",
+    async (_field, invalid) => {
+      const { service, repository } = localFundamentals();
+      const fields = {
+        cnpj: issuerCnpj,
+        fetchedAt: new Date(),
+        sourceVersion: "2020-cvm-v7",
+      };
+      repository.listByTicker.mockResolvedValueOnce([
+        { ...reportedPeriod, ...fields },
+        { ...balanceObservation, ...invalid, ...fields },
+      ]);
+      await expect(
+        service.getFundamentalsSnapshot(ticker),
+      ).resolves.toMatchObject({
+        fundamentalsFetchedAt: null,
+        fundamentals: [],
+      });
+    },
+  );
+
   it.each(
     [
       [],
