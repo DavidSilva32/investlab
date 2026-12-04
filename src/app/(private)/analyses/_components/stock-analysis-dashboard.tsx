@@ -56,8 +56,11 @@ import { FundamentalsGrid } from "./fundamentals-grid";
 import { PriceHistoryChart } from "./price-history-chart";
 import { StockAnalysisReading } from "./stock-analysis-reading";
 import { StockCriteriaSummary } from "./stock-criteria-summary";
+import { FundamentalIndicatorCard } from "./fundamental-indicator-card";
+import { classifyCvmSector } from "@/lib/cvm-sector-classification";
 import {
   annualAnalysisPeriods,
+  type AnalysisPeriod,
   type StockAnalysis,
 } from "./stock-analysis-types";
 
@@ -174,6 +177,13 @@ function retryAfterSeconds(value: string | null) {
   return Number.isNaN(retryAt)
     ? 0
     : Math.max(0, Math.ceil((retryAt - Date.now()) / 1000));
+}
+
+function hasPeriodValues(period: AnalysisPeriod) {
+  return [period.revenue, period.netIncome, period.equity].some(
+    (value) =>
+      value !== null && value.trim() !== "" && Number.isFinite(Number(value)),
+  );
 }
 
 function periodStart(latestDate: string, days: number) {
@@ -715,19 +725,47 @@ export function StockAnalysisDashboard({
       </div>
     );
 
-  const annual = annualAnalysisPeriods(analysis.fundamentals);
-  const interim = analysis.fundamentals.filter(
+  const sectionsWithData = analysis.fundamentals.filter(hasPeriodValues);
+  const annual = annualAnalysisPeriods(sectionsWithData);
+  const interim = sectionsWithData.filter(
     (period) =>
       period.sourceDocument === "ITR" &&
       period.periodBasis === "year_to_date" &&
       !period.isDerived,
   );
-  const discreteQuarters = analysis.fundamentals.filter(
+  const discreteQuarters = sectionsWithData.filter(
     (period) =>
-      period.sourceDocument === "ITR" &&
-      period.periodBasis === "quarterly" &&
-      period.exerciseOrder !== "previous",
+      period.periodBasis === "quarterly" && period.exerciseOrder !== "previous",
   );
+  const sector = classifyCvmSector(analysis.issuerSector);
+  const visibleIndicators = analysis.indicators.filter(
+    (indicator) =>
+      indicator.value !== null &&
+      Number.isFinite(indicator.value) &&
+      !(indicator.key === "netMargin" && sector !== "non_financial"),
+  );
+  const price = analysis.price;
+  const hasPrice = price !== null && Number.isFinite(price) && price > 0;
+  const quoteDate =
+    analysis.priceUpdatedAt &&
+    Number.isFinite(Date.parse(analysis.priceUpdatedAt))
+      ? new Intl.DateTimeFormat("pt-BR", {
+          dateStyle: "short",
+          timeStyle: "short",
+          timeZone: "America/Sao_Paulo",
+        }).format(new Date(analysis.priceUpdatedAt))
+      : null;
+  const hasHistory = points.length >= 2;
+  const hasContent =
+    hasPrice ||
+    hasHistory ||
+    sectionsWithData.length > 0 ||
+    visibleIndicators.length > 0;
+  const hasFinancialData = annual.length > 0 || visibleIndicators.length > 0;
+  const hasMissingIndicators =
+    visibleIndicators.length < analysis.indicators.length;
+  const showInterimOrAnnual =
+    annual.length > 0 || interim.length > 0 || discreteQuarters.length > 0;
   const selectedIntervalLabel = historyIntervals.find(
     (interval) => interval.days === selectedDays,
   )!.label;
@@ -751,27 +789,6 @@ export function StockAnalysisDashboard({
   return (
     <div className="space-y-4">
       {search}
-      {analysis.marketRateLimited && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm"
-        >
-          <p>
-            A fonte limitou novas cotações. Mostramos apenas os dados
-            disponíveis.
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={marketRetryRemaining > 0 || analysisQuery.isFetching}
-            onClick={() => void load(analysis.ticker)}
-          >
-            {marketRetryRemaining > 0
-              ? `Tente novamente em ${formatAnalysisWait(marketRetryRemaining)}`
-              : "Atualizar cotação"}
-          </Button>
-        </div>
-      )}
       <Card className="motion-content-reveal">
         <CardContent className="flex flex-wrap items-center gap-4 py-4 sm:flex-nowrap sm:gap-5">
           <AssetLogo
@@ -792,63 +809,71 @@ export function StockAnalysisDashboard({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 sm:ml-auto">
-            <div className="text-left sm:text-right">
-              <p className="text-3xl font-semibold tracking-tight tabular-nums">
-                {analysis.price === null ? "—" : money.format(analysis.price)}
-              </p>
-              <p
-                aria-label={
-                  analysis.changePercent === null
-                    ? "Variação do dia não informada"
-                    : `Variação do dia: ${analysis.changePercent.toFixed(2)}%`
-                }
-                className={`inline-flex items-center gap-1 text-sm font-semibold tabular-nums ${analysis.changePercent === null || analysis.changePercent === 0 ? "text-muted-foreground" : analysis.changePercent > 0 ? "text-status-success" : "text-status-danger"}`}
-              >
-                {analysis.changePercent === null ||
-                analysis.changePercent === 0 ? (
-                  <Minus className="size-4" aria-hidden="true" />
-                ) : analysis.changePercent > 0 ? (
-                  <ArrowUpRight className="size-4" aria-hidden="true" />
-                ) : (
-                  <ArrowDownRight className="size-4" aria-hidden="true" />
-                )}
-                {analysis.changePercent === null
-                  ? "—"
-                  : `${analysis.changePercent > 0 ? "+" : ""}${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(analysis.changePercent)}%`}
-                <span className="sr-only">no dia</span>
-              </p>
-              {analysis.priceIsStale && (
-                <p className="text-xs font-medium text-status-warning">
-                  Cotação desatualizada
+            {hasPrice && (
+              <div className="text-left sm:text-right">
+                <p className="text-3xl font-semibold tracking-tight tabular-nums">
+                  {money.format(price)}
                 </p>
-              )}
-            </div>
-            <TooltipProvider>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Data da cotação"
-                    className={
-                      analysis.priceIsStale
-                        ? "text-status-warning"
-                        : "text-muted-foreground"
-                    }
-                  >
-                    <Clock3 className="size-4" aria-hidden="true" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent
-                  aria-label="Data da cotação"
-                  className="w-auto max-w-xs text-sm motion-reduce:animate-none"
+                <p
+                  aria-label={
+                    analysis.changePercent === null
+                      ? "Variação do dia não informada"
+                      : `Variação do dia: ${analysis.changePercent.toFixed(2)}%`
+                  }
+                  className={`inline-flex items-center gap-1 text-sm font-semibold tabular-nums ${analysis.changePercent === null || analysis.changePercent === 0 ? "text-muted-foreground" : analysis.changePercent > 0 ? "text-status-success" : "text-status-danger"}`}
                 >
-                  {analysis.priceUpdatedAt &&
-                  Number.isFinite(Date.parse(analysis.priceUpdatedAt))
-                    ? `${analysis.priceIsStale ? "Última cotação observada; não representa cotação atual" : "Cotação observada"} em ${new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(analysis.priceUpdatedAt))}`
-                    : "Data da cotação não informada"}
-                </PopoverContent>
-              </Popover>
+                  {analysis.changePercent === null ||
+                  analysis.changePercent === 0 ? (
+                    <Minus className="size-4" aria-hidden="true" />
+                  ) : analysis.changePercent > 0 ? (
+                    <ArrowUpRight className="size-4" aria-hidden="true" />
+                  ) : (
+                    <ArrowDownRight className="size-4" aria-hidden="true" />
+                  )}
+                  {analysis.changePercent === null
+                    ? "—"
+                    : `${analysis.changePercent > 0 ? "+" : ""}${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(analysis.changePercent)}%`}
+                  <span className="sr-only">no dia</span>
+                </p>
+                {quoteDate && (
+                  <p className="text-xs text-muted-foreground">
+                    Cotação em {quoteDate}
+                  </p>
+                )}
+                {analysis.priceIsStale && (
+                  <p className="text-xs font-medium text-status-warning">
+                    Cotação desatualizada
+                  </p>
+                )}
+              </div>
+            )}
+            <TooltipProvider>
+              {hasPrice && (
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Data da cotação"
+                      className={
+                        analysis.priceIsStale
+                          ? "text-status-warning"
+                          : "text-muted-foreground"
+                      }
+                    >
+                      <Clock3 className="size-4" aria-hidden="true" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    aria-label="Data da cotação"
+                    className="w-auto max-w-xs text-sm motion-reduce:animate-none"
+                  >
+                    {quoteDate
+                      ? `${analysis.priceIsStale ? "Última cotação observada; não representa cotação atual" : "Cotação observada"} em ${quoteDate}`
+                      : "Data da cotação não informada"}
+                  </PopoverContent>
+                </Popover>
+              )}
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button variant="ghost" size="icon" asChild>
@@ -868,6 +893,80 @@ export function StockAnalysisDashboard({
           </div>
         </CardContent>
       </Card>
+      {!hasContent &&
+        (!analysis.fundamentalsRefresh ||
+          analysis.fundamentalsRefresh.status === "completed") &&
+        !analysis.marketRateLimited && (
+          <p
+            role="status"
+            className="rounded-lg border p-4 text-sm text-muted-foreground"
+          >
+            Ainda não há dados suficientes para analisar esta empresa. Você pode
+            buscar outra ação.
+          </p>
+        )}
+      {hasFinancialData && (
+        <Card>
+          <CardHeader className="pb-3">
+            <h2 className="font-semibold">O que os dados mostram</h2>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {annual.length > 0 && <StockAnalysisReading periods={annual} />}
+            {visibleIndicators.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-sm font-medium">Indicadores financeiros</h3>
+                <div
+                  role="list"
+                  aria-label="Indicadores disponíveis"
+                  className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4"
+                >
+                  {visibleIndicators.map((indicator) => (
+                    <FundamentalIndicatorCard
+                      key={indicator.key}
+                      indicator={indicator}
+                      stale={
+                        Boolean(analysis.fundamentalsIsStale) ||
+                        ((indicator.key === "pe" || indicator.key === "pb") &&
+                          Boolean(analysis.priceIsStale))
+                      }
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+            {analysis.fundamentalsIsStale && (
+              <p role="status" className="text-xs text-muted-foreground">
+                {analysis.fundamentalsFetchedAt &&
+                Number.isFinite(Date.parse(analysis.fundamentalsFetchedAt))
+                  ? `Valores financeiros desatualizados · conferidos em ${new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(analysis.fundamentalsFetchedAt))}.`
+                  : "Valores financeiros desatualizados."}
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      )}
+      {analysis.marketRateLimited && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm"
+        >
+          <p>
+            {hasContent
+              ? "A fonte limitou novas cotações. Mostramos apenas os dados disponíveis."
+              : "A fonte limitou novas cotações e ainda não há dados suficientes para esta análise."}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={marketRetryRemaining > 0 || analysisQuery.isFetching}
+            onClick={() => void load(analysis.ticker)}
+          >
+            {marketRetryRemaining > 0
+              ? `Tente novamente em ${formatAnalysisWait(marketRetryRemaining)}`
+              : "Atualizar cotação"}
+          </Button>
+        </div>
+      )}
       {!analysis.marketRateLimited &&
         analysis.fundamentalsRefresh &&
         (analysis.fundamentalsRefresh.status !== "completed" ||
@@ -937,193 +1036,232 @@ export function StockAnalysisDashboard({
             </CardContent>
           </Card>
         )}
-      <Card>
-        <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <CardTitle>Cotação histórica</CardTitle>
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label={`Variação do preço no período · ${selectedIntervalLabel}`}
-                    className={`mt-1 rounded-sm text-sm font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${priceChangeTone}`}
-                  >
-                    {priceChange === null
-                      ? "Indisponível"
-                      : pricePercent.format(priceChange)}
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent className="motion-reduce:animate-none">
-                  Variação do preço no período · {selectedIntervalLabel}. Não
-                  inclui dividendos.
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-          </div>
-          {intervals.length > 0 && (
-            <div
-              className="flex flex-wrap gap-2 sm:justify-end"
-              role="group"
-              aria-label="Intervalo do histórico"
-            >
-              {intervals.map((interval) => (
-                <Button
-                  key={interval.days}
-                  type="button"
-                  size="sm"
-                  variant={
-                    interval.days === selectedDays ? "default" : "outline"
-                  }
-                  aria-pressed={interval.days === selectedDays}
-                  onClick={() => setDays(interval.days)}
+      {(!analysis.marketRateLimited || hasHistory) &&
+        (hasContent ||
+          historyRetryQuery.isFetching ||
+          historyRetryQuery.isError) && (
+          <Card>
+            <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <CardTitle>Cotação histórica</CardTitle>
+                {hasHistory && (
+                  <TooltipProvider>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label={`Variação do preço no período · ${selectedIntervalLabel}`}
+                          className={`mt-1 rounded-sm text-sm font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${priceChangeTone}`}
+                        >
+                          {priceChange === null
+                            ? "Indisponível"
+                            : pricePercent.format(priceChange)}
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent className="motion-reduce:animate-none">
+                        Variação do preço no período · {selectedIntervalLabel}.
+                        Não inclui dividendos.
+                      </TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+                )}
+              </div>
+              {intervals.length > 0 && (
+                <div
+                  className="flex flex-wrap gap-2 sm:justify-end"
+                  role="group"
+                  aria-label="Intervalo do histórico"
                 >
-                  {interval.label}
-                </Button>
-              ))}
-            </div>
-          )}
-        </CardHeader>
-        <CardContent>
-          <PriceHistoryChart
-            points={points}
-            status={
-              historyRetryQuery.data?.historyStatus ??
-              (historyRetryQuery.isError
-                ? "unavailable"
-                : historyRetryQuery.isFetching
-                  ? "loading"
-                  : (analysis.historyStatus ??
-                    (history.length > 0 ? "available" : "unavailable")))
-            }
-            failure={
-              historyRetryQuery.isError
-                ? historyFailure
-                : (historyRetryQuery.data?.historyStatus ??
-                      analysis.historyStatus) === "partial"
-                  ? undefined
-                  : historyFailure
-            }
-            retrying={historyRetryQuery.isFetching}
-            retryError={historyRetryQuery.error instanceof Error}
-            retryAfterSeconds={historyRetryRemaining}
-            onRetry={
-              analysis.marketRateLimited ? undefined : retryHistoryManually
-            }
-          />
-        </CardContent>
-      </Card>
-      <Card>
-        <CardContent className="space-y-5 py-5">
-          <StockCriteriaSummary analysis={analysis} />
-          <div className="border-t pt-4">
-            <h3 className="mb-3 text-sm font-medium">O que os dados mostram</h3>
-            <StockAnalysisReading periods={annual} />
-          </div>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Como os números mudaram nos últimos cinco anos</CardTitle>
-          <CardDescription>
-            Receita, lucro e patrimônio da empresa em cada ano disponível.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          <FundamentalsEvolution periods={analysis.fundamentals} />
-        </CardContent>
-      </Card>
-      <Collapsible>
-        <Card>
-          <CardHeader className="pb-3">
-            <div>
-              <h2 className="font-semibold leading-none tracking-tight">
-                <CollapsibleTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="h-auto justify-between gap-3 p-0 text-left hover:bg-transparent"
-                  >
-                    <span>Ver dados detalhados</span>
-                    <ChevronDown
-                      className="size-4 shrink-0 transition-transform duration-200 [[data-state=open]_&]:rotate-180"
-                      aria-hidden="true"
-                    />
-                  </Button>
-                </CollapsibleTrigger>
-              </h2>
-              <CardDescription className="mt-1">
-                Resultados por período, origem dos dados e como os números são
-                calculados.
-              </CardDescription>
-            </div>
-          </CardHeader>
-          <CollapsibleContent>
-            <CardContent className="space-y-6 pt-0">
-              <section
-                aria-labelledby="analysis-data-origin-title"
-                className="space-y-2 rounded-lg bg-muted/40 p-4 text-sm"
-              >
-                <h3 id="analysis-data-origin-title" className="font-medium">
-                  De onde vêm estes dados
-                </h3>
-                <p className="text-muted-foreground">
-                  Os dados financeiros vêm de relatórios públicos das empresas,
-                  consultados na Comissão de Valores Mobiliários. As cotações
-                  vêm de uma fonte de dados do mercado. As datas mostram a que
-                  período cada valor se refere.
-                </p>
-                <p className="text-muted-foreground">
-                  A variação do preço não inclui dividendos e não representa o
-                  retorno total do investimento. Valores ausentes não são
-                  tratados como zero.
-                </p>
-              </section>
-              <section
-                aria-labelledby="annual-evidence-title"
-                className="space-y-3"
-              >
-                <h3 id="annual-evidence-title" className="font-medium">
-                  Resultados anuais
-                </h3>
-                <FundamentalsGrid periods={annual} type="DFP" />
-              </section>
-              <section
-                aria-labelledby="interim-evidence-title"
-                className="space-y-3"
-              >
-                <div>
-                  <h3 id="interim-evidence-title" className="font-medium">
-                    Atualizações durante o ano
-                  </h3>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Mostra o total desde o começo do ano até a data indicada.
-                    Para comparar anos completos, use os resultados anuais.
-                  </p>
+                  {intervals.map((interval) => (
+                    <Button
+                      key={interval.days}
+                      type="button"
+                      size="sm"
+                      variant={
+                        interval.days === selectedDays ? "default" : "outline"
+                      }
+                      aria-pressed={interval.days === selectedDays}
+                      onClick={() => setDays(interval.days)}
+                    >
+                      {interval.label}
+                    </Button>
+                  ))}
                 </div>
-                <FundamentalsGrid periods={interim} type="ITR" />
-              </section>
-              {discreteQuarters.length > 0 && (
-                <section
-                  aria-labelledby="quarterly-evidence-title"
-                  className="space-y-3"
-                >
-                  <div>
-                    <h3 id="quarterly-evidence-title" className="font-medium">
-                      Resultados de cada trimestre
-                    </h3>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Cada valor considera somente o trimestre indicado. Os
-                      valores acumulados no ano aparecem na seção anterior.
-                    </p>
-                  </div>
-                  <FundamentalsGrid periods={discreteQuarters} type="ITR" />
-                </section>
               )}
+            </CardHeader>
+            <CardContent>
+              <PriceHistoryChart
+                points={points}
+                status={
+                  historyRetryQuery.data?.historyStatus ??
+                  (historyRetryQuery.isError
+                    ? "unavailable"
+                    : historyRetryQuery.isFetching
+                      ? "loading"
+                      : (analysis.historyStatus ??
+                        (history.length > 0 ? "available" : "unavailable")))
+                }
+                failure={
+                  historyRetryQuery.isError
+                    ? historyFailure
+                    : (historyRetryQuery.data?.historyStatus ??
+                          analysis.historyStatus) === "partial"
+                      ? undefined
+                      : historyFailure
+                }
+                retrying={historyRetryQuery.isFetching}
+                retryError={historyRetryQuery.error instanceof Error}
+                retryAfterSeconds={historyRetryRemaining}
+                onRetry={
+                  analysis.marketRateLimited ? undefined : retryHistoryManually
+                }
+              />
             </CardContent>
-          </CollapsibleContent>
+          </Card>
+        )}
+      {hasFinancialData &&
+        !analysis.marketRateLimited &&
+        hasMissingIndicators && (
+          <p className="text-sm text-muted-foreground">
+            Alguns indicadores não têm dados suficientes.
+          </p>
+        )}
+      {annual.length > 1 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              Como os números mudaram nos últimos cinco anos
+            </CardTitle>
+            <CardDescription>
+              Receita, lucro e patrimônio da empresa em cada ano disponível.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <FundamentalsEvolution periods={analysis.fundamentals} />
+          </CardContent>
         </Card>
-      </Collapsible>
+      )}
+      {hasContent && (
+        <Collapsible key={analysis.ticker}>
+          <Card>
+            <CardHeader className="pb-3">
+              <CollapsibleTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="w-full justify-between gap-2"
+                >
+                  Ferramentas avançadas
+                  <ChevronDown aria-hidden="true" className="size-4" />
+                </Button>
+              </CollapsibleTrigger>
+            </CardHeader>
+            <CollapsibleContent>
+              <CardContent className="pb-4">
+                <StockCriteriaSummary analysis={analysis} />
+              </CardContent>
+            </CollapsibleContent>
+          </Card>
+        </Collapsible>
+      )}
+      {showInterimOrAnnual && (
+        <Collapsible>
+          <Card>
+            <CardHeader className="pb-3">
+              <div>
+                <h2 className="font-semibold leading-none tracking-tight">
+                  <CollapsibleTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="h-auto justify-between gap-3 p-0 text-left hover:bg-transparent"
+                    >
+                      <span>Ver dados detalhados</span>
+                      <ChevronDown
+                        className="size-4 shrink-0 transition-transform duration-200 [[data-state=open]_&]:rotate-180"
+                        aria-hidden="true"
+                      />
+                    </Button>
+                  </CollapsibleTrigger>
+                </h2>
+                <CardDescription className="mt-1">
+                  Resultados por período, origem dos dados e como os números são
+                  calculados.
+                </CardDescription>
+              </div>
+            </CardHeader>
+            <CollapsibleContent>
+              <CardContent className="space-y-6 pt-0">
+                <section
+                  aria-labelledby="analysis-data-origin-title"
+                  className="space-y-2 rounded-lg bg-muted/40 p-4 text-sm"
+                >
+                  <h3 id="analysis-data-origin-title" className="font-medium">
+                    De onde vêm estes dados
+                  </h3>
+                  <p className="text-muted-foreground">
+                    Os dados financeiros vêm de relatórios públicos das
+                    empresas, consultados na Comissão de Valores Mobiliários. As
+                    cotações vêm de uma fonte de dados do mercado. As datas
+                    mostram a que período cada valor se refere.
+                  </p>
+                  <p className="text-muted-foreground">
+                    A variação do preço não inclui dividendos e não representa o
+                    retorno total do investimento. Valores ausentes não são
+                    tratados como zero.
+                  </p>
+                </section>
+                {annual.length > 0 && (
+                  <section
+                    aria-labelledby="annual-evidence-title"
+                    className="space-y-3"
+                  >
+                    <h3 id="annual-evidence-title" className="font-medium">
+                      Resultados anuais
+                    </h3>
+                    <FundamentalsGrid periods={annual} type="DFP" />
+                  </section>
+                )}
+                {interim.length > 0 && (
+                  <section
+                    aria-labelledby="interim-evidence-title"
+                    className="space-y-3"
+                  >
+                    <div>
+                      <h3 id="interim-evidence-title" className="font-medium">
+                        Atualizações durante o ano
+                      </h3>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        Mostra o total desde o começo do ano até a data
+                        indicada. Para comparar anos completos, use os
+                        resultados anuais.
+                      </p>
+                    </div>
+                    <FundamentalsGrid periods={interim} type="ITR" />
+                  </section>
+                )}
+                {discreteQuarters.length > 0 && (
+                  <section
+                    aria-labelledby="quarterly-evidence-title"
+                    className="space-y-3"
+                  >
+                    <div>
+                      <h3 id="quarterly-evidence-title" className="font-medium">
+                        Resultados de cada trimestre
+                      </h3>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        Cada valor considera somente o trimestre indicado. Os
+                        valores acumulados no ano aparecem na seção anterior.
+                      </p>
+                    </div>
+                    <FundamentalsGrid periods={discreteQuarters} type="ITR" />
+                  </section>
+                )}
+              </CardContent>
+            </CollapsibleContent>
+          </Card>
+        </Collapsible>
+      )}
     </div>
   );
 }

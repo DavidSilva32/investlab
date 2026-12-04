@@ -94,6 +94,7 @@ const analysis = {
     {
       referenceDate: "2026-06-30",
       sourceDocument: "ITR",
+      periodBasis: "year_to_date",
       revenue: "600000",
       netIncome: "60000",
       equity: "550000",
@@ -613,6 +614,126 @@ describe("StockAnalysisDashboard", () => {
     },
   );
 
+  it("puts real data first and hides advanced forms and unavailable market blocks", async () => {
+    const response = {
+      ...analysis,
+      issuerSector: "Energia Elétrica",
+      price: null,
+      priceUpdatedAt: null,
+      marketRateLimited: true,
+      history: [],
+      historyStatus: "unavailable",
+      historyFailure: { reason: "rate_limited", retryAfterSeconds: 78076 },
+      indicators: analysis.indicators.map((indicator) =>
+        ["pe", "pb"].includes(indicator.key)
+          ? { ...indicator, value: null }
+          : indicator.key === "netMargin"
+            ? { ...indicator, value: 12.5 }
+            : indicator,
+      ),
+    };
+    const fetcher = vi.fn((input: RequestInfo | URL) =>
+      Promise.resolve(
+        String(input).endsWith("/manual-inputs")
+          ? jsonResponse({ inputs: [] })
+          : jsonResponse(response),
+      ),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    render(<StockAnalysisDashboard initialTicker="PETR4" />);
+    const user = userEvent.setup();
+    const heading = await screen.findByRole("heading", {
+      name: "O que os dados mostram",
+    });
+    const notice = screen.getByText(/A fonte limitou novas cotações/);
+    expect(
+      heading.compareDocumentPosition(notice) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.queryByText("Completar P/L e P/VP")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Limites" })).toBeNull();
+    expect(screen.queryByText("Dentro do limite")).toBeNull();
+    expect(screen.queryByText("Indisponível", { exact: true })).toBeNull();
+    expect(screen.queryByText("Cotação histórica")).toBeNull();
+    expect(screen.getByText("18,4%")).toBeTruthy();
+    expect(screen.getByText("12,5%")).toBeTruthy();
+    expect(fetcher).toHaveBeenCalledOnce();
+    await user.click(
+      screen.getByRole("button", { name: "Ferramentas avançadas" }),
+    );
+    expect(await screen.findByText("Completar P/L e P/VP")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Limites" })).toBeTruthy();
+    expect(fetcher.mock.calls.map(([url]) => String(url))).toContain(
+      "/api/analyses/stocks/PETR4/manual-inputs",
+    );
+  });
+
+  it.each([true, false])(
+    "uses just one status when no data is useful (limited=%s)",
+    async (marketRateLimited) => {
+      const fetcher = vi.fn().mockResolvedValue(
+        jsonResponse({
+          ...analysis,
+          price: 0,
+          priceUpdatedAt: "invalid",
+          history: [],
+          marketRateLimited,
+          fundamentals: [
+            {
+              referenceDate: "2025-12-31",
+              sourceDocument: "DFP",
+              revenue: "",
+              netIncome: "oops",
+              equity: null,
+            },
+          ],
+          indicators: [{ ...analysis.indicators[0], value: null }],
+          fundamentalsRefresh: {
+            status: "completed",
+            retryAfter: null,
+            errorCode: null,
+          },
+        }),
+      );
+      vi.stubGlobal("fetch", fetcher);
+      render(<StockAnalysisDashboard initialTicker="PETR4" />);
+      const expected = marketRateLimited
+        ? "A fonte limitou novas cotações e ainda não há dados suficientes para esta análise."
+        : "Ainda não há dados suficientes para analisar esta empresa.";
+      expect(await screen.findByText(new RegExp(expected))).toBeTruthy();
+      expect(screen.queryByText("Cotação histórica")).toBeNull();
+      expect(screen.queryByText("Ver dados detalhados")).toBeNull();
+      expect(screen.queryByText("O que os dados mostram")).toBeNull();
+      expect(screen.queryByText(/R\$\s*0,00/)).toBeNull();
+    },
+  );
+
+  it("keeps a useful saved chart visible during a quote limit without offering a second retry", async () => {
+    const fetcher = vi.fn().mockResolvedValue(
+      jsonResponse({
+        ...analysis,
+        marketRateLimited: true,
+        fundamentalsIsStale: true,
+        fundamentalsFetchedAt: null,
+        historyStatus: "partial",
+        historyFailure: { reason: "rate_limited", retryAfterSeconds: 78076 },
+      }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    render(<StockAnalysisDashboard initialTicker="PETR4" />);
+    expect(await screen.findByTestId("price-chart")).toBeTruthy();
+    expect(
+      screen.getByText("Valores financeiros desatualizados."),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Tente novamente em 22 h" }),
+    ).toHaveProperty("disabled", true);
+    expect(
+      screen.queryByRole("button", { name: "Tentar novamente" }),
+    ).toBeNull();
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
   it("labels the last observed quote and retrieval time of stale financial data", async () => {
     vi.stubGlobal(
       "fetch",
@@ -839,7 +960,10 @@ describe("StockAnalysisDashboard", () => {
     expect(screen.getByText("1,2x")).toBeTruthy();
     expect(screen.getByText("18,4%")).toBeTruthy();
     expect(
-      screen.getByText("Faltam dados compatíveis de receita e lucro."),
+      screen.queryByText("Faltam dados compatíveis de receita e lucro."),
+    ).toBeNull();
+    expect(
+      screen.getByText("Alguns indicadores não têm dados suficientes."),
     ).toBeTruthy();
     await userEvent.setup().click(
       screen.getByRole("button", {
@@ -1466,6 +1590,7 @@ it("handles missing company and price data with no available history interval", 
         changePercent: null,
         history: [{ date: "2026-09-19", close: 31 }],
         fundamentals: [],
+        indicators: [],
       }),
     ),
   );
@@ -1476,27 +1601,23 @@ it("handles missing company and price data with no available history interval", 
     await Promise.resolve();
   });
 
-  expect(screen.getByText(/Empresa/)).toBeTruthy();
-  expect(screen.getByLabelText("Variação do dia não informada")).toBeTruthy();
-  expect(screen.getAllByText("—").length).toBeGreaterThan(0);
-  expect(screen.queryByRole("button", { name: "1 ano" })).toBeNull();
-  const periodChange = screen.getByRole("button", {
-    name: /Variação do preço no período/,
-  }).parentElement;
-  expect(within(periodChange!).getByText("Indisponível")).toBeTruthy();
-  fireEvent.click(
-    screen.getByRole("button", {
-      name: /ver dados detalhados/i,
-    }),
-  );
-  expect(
-    screen.getByText("Não há resultados anuais disponíveis."),
-  ).toBeTruthy();
+  expect(screen.getByText("Empresa não informada")).toBeTruthy();
   expect(
     screen.getByText(
-      "Não há atualizações financeiras disponíveis durante o ano.",
+      /Ainda não há dados suficientes para analisar esta empresa/,
     ),
   ).toBeTruthy();
+  expect(screen.queryByLabelText("Variação do dia não informada")).toBeNull();
+  expect(screen.queryByText("—")).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: /Variação do preço no período/ }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: /ver dados detalhados/i }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: /ferramentas avançadas/i }),
+  ).toBeNull();
 });
 
 it("returns to search when a successful response has no analysis body", async () => {
@@ -1703,6 +1824,9 @@ it("shows the annual fact reading and keeps statement detail collapsed", async (
     }),
   );
   expect(document.body.textContent).not.toMatch(/\b(DFP|ITR|LTM)\b/);
+  expect(
+    await screen.findByRole("heading", { name: "Resultados anuais" }),
+  ).toBeTruthy();
   expect(await screen.findByText("Atualizações durante o ano")).toBeTruthy();
   expect(
     screen.queryByRole("heading", { name: "Sobre os dados financeiros" }),
