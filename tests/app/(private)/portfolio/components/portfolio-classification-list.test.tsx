@@ -109,6 +109,54 @@ afterEach(() => {
 });
 
 describe("PortfolioClassificationList", () => {
+  it("distinguishes no missing classes from a search with no matches", async () => {
+    const user = userEvent.setup();
+    const props = { saving: false, onSave: vi.fn(), onSaveBulk: vi.fn() };
+    const { rerender } = render(
+      <PortfolioClassificationList
+        {...props}
+        positions={positions.slice(0, 2)}
+        reviewMissingClass
+      />,
+    );
+    expect(screen.getByText("Nenhuma posição sem classe.")).toBeTruthy();
+    rerender(
+      <PortfolioClassificationList
+        {...props}
+        positions={positions}
+        reviewMissingClass
+      />,
+    );
+    expect(screen.getByText("Produto sem valor")).toBeTruthy();
+    await user.type(
+      screen.getByLabelText("Buscar por produto ou instituição"),
+      "sem correspondência",
+    );
+    expect(
+      screen.getByText("Nenhuma posição corresponde à busca."),
+    ).toBeTruthy();
+  });
+
+  it("closes the per-position form without saving when the user taps Fechar", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    render(
+      <PortfolioClassificationList
+        positions={positions}
+        saving={false}
+        onSave={onSave}
+        onSaveBulk={vi.fn()}
+        reviewMissingClass
+      />,
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Editar classificação" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Fechar" }));
+    expect(screen.queryByLabelText("Subclasse")).toBeNull();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it("limits the list, searches, selects visible items, and applies chosen fields in bulk", async () => {
     const onSaveBulk = vi.fn().mockResolvedValue(true);
     const user = userEvent.setup();

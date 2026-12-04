@@ -76,6 +76,14 @@ const positions = [
 afterEach(cleanup);
 
 describe("PortfolioConcentrationAnalysis", () => {
+  it("uses singular for the only position missing a value", () => {
+    render(<PortfolioConcentrationAnalysis positions={[positions[2]]} />);
+    expect(screen.getByRole("status").textContent).toContain(
+      "1 posição está sem valor informado",
+    );
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
   it("explains concentration, classification coverage, dates, and limits by dimension", async () => {
     const user = userEvent.setup();
     render(<PortfolioConcentrationAnalysis positions={positions} />);
