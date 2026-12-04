@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CheckCircle2, FileSpreadsheet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -205,19 +205,21 @@ export function FinancialStatementImportDialog({
   categories,
   onImported,
   onReview,
+  renderMonthSummary,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   categories: Category[];
   onImported: () => void;
   onReview: (review: StatementImportReview) => void;
+  renderMonthSummary?: (month: string) => ReactNode;
 }) {
   const requestGeneration = useRef(0);
   const receiptHeading = useRef<HTMLHeadingElement>(null);
   const [receipt, setReceipt] = useState<StatementImportReceipt | null>(null);
-  const reviewMonth = Object.keys(receipt?.entriesByMonth ?? {})
-    .sort()
-    .at(-1);
+  const [selectedReviewMonth, setSelectedReviewMonth] = useState<string>();
+  const importedMonths = Object.keys(receipt?.entriesByMonth ?? {}).sort();
+  const reviewMonth = selectedReviewMonth ?? importedMonths.at(-1);
 
   useEffect(() => {
     if (receipt) receiptHeading.current?.focus();
@@ -477,6 +479,7 @@ export function FinancialStatementImportDialog({
         return;
       onImported();
       reset();
+      setSelectedReviewMonth(undefined);
       setReceipt(result);
     } catch (caught) {
       if (
@@ -575,6 +578,34 @@ export function FinancialStatementImportDialog({
               Resumo do que aconteceu com os lançamentos do extrato.
             </DialogDescription>
           </DialogHeader>
+          {reviewMonth && renderMonthSummary && (
+            <section
+              aria-label="Primeiro olhar do mês"
+              className="space-y-3 rounded-lg border bg-muted/20 p-4"
+            >
+              <label className="block text-sm font-semibold">
+                Mês dos registros
+                <select
+                  className="mt-1 block min-h-11 w-full rounded-md border bg-background px-2 font-normal"
+                  value={reviewMonth}
+                  onChange={(event) =>
+                    setSelectedReviewMonth(event.target.value)
+                  }
+                >
+                  {importedMonths.map((period) => (
+                    <option key={period} value={period}>
+                      {new Intl.DateTimeFormat("pt-BR", {
+                        month: "long",
+                        year: "numeric",
+                        timeZone: "UTC",
+                      }).format(new Date(period + "-01T00:00:00Z"))}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {renderMonthSummary(reviewMonth)}
+            </section>
+          )}
           <dl className="divide-y rounded-lg border px-4 text-sm">
             <div className="flex items-center justify-between gap-4 py-3">
               <dt>Novos lançamentos</dt>

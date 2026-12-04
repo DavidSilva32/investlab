@@ -10,6 +10,7 @@ import { FinancialHistory } from "@/app/(private)/financas/_components/financial
 import { FinancialCategoryChart } from "@/app/(private)/financas/_components/financial-category-chart";
 import { FinancialCapacitySimulator } from "@/app/(private)/financas/_components/financial-capacity-simulator";
 import { FinancialStatementImportDialog } from "@/app/(private)/financas/_components/financial-statement-import-dialog";
+import { StatementImportMonthSummary } from "@/app/(private)/financas/_components/statement-import-month-summary";
 import { FinancialEntryReviews } from "@/app/(private)/financas/_components/financial-entry-reviews";
 import { FinancialMonthlyPortfolioReview } from "@/app/(private)/financas/_components/financial-monthly-portfolio-review";
 import { FinancialRecurrencesSheet as RecurrencesSheet } from "@/app/(private)/financas/_components/financial-recurrences-sheet";
@@ -654,6 +655,9 @@ export function FinancialOverview() {
         onOpenChange={setStatementImportOpen}
         categories={overview.data?.categories ?? []}
         onImported={() => void invalidateFinances(client)}
+        renderMonthSummary={(importedMonth) => (
+          <StatementImportMonthSummary month={importedMonth} />
+        )}
         onReview={(review) => {
           setSavedLocation(null);
           setFocusedEntryId(null);
