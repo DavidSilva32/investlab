@@ -15,7 +15,7 @@ import { StatementImportMonthSummary } from "@/app/(private)/financas/_component
 import { FinancialEntryReviews } from "@/app/(private)/financas/_components/financial-entry-reviews";
 import { FinancialMonthlyPortfolioReview } from "@/app/(private)/financas/_components/financial-monthly-portfolio-review";
 import { FinancialRecurrencesSheet as RecurrencesSheet } from "@/app/(private)/financas/_components/financial-recurrences-sheet";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FinancialEntrySearch } from "@/app/(private)/financas/_components/financial-entry-search";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -23,6 +23,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CalendarClock,
+  Download,
   FileSpreadsheet,
   Plus,
   X,
@@ -31,6 +32,10 @@ import {
   newFinancialEntryParam,
   newFinancialEntryValue,
 } from "@/lib/financial-entry-navigation";
+import {
+  financialEntryCsv,
+  downloadFinancialEntryCsv,
+} from "@/lib/financial-entry-csv";
 import { apiRequest } from "@/lib/api-client";
 import type { StatementImportReview } from "@/lib/financial-statement-import-receipt";
 import { queryKeys } from "@/lib/query-keys";
@@ -270,6 +275,11 @@ export function FinancialOverview() {
   const savedEntryInMonth = focusedEntryId
     ? data?.entries.find((entry) => entry.id === focusedEntryId)
     : undefined;
+  const monthCsv = useMemo(
+    () =>
+      canEdit && data ? financialEntryCsv(month, data.entries ?? []) : null,
+    [canEdit, data, month],
+  );
   const importedIds = importReview?.entriesByMonth[month];
   const importedEntries = allEntries.filter((entry) =>
     importedIds?.includes(entry.id),
@@ -492,13 +502,32 @@ export function FinancialOverview() {
           )}
           <Card>
             <CardHeader className="pb-3">
-              <h3
-                ref={entriesHeading}
-                tabIndex={-1}
-                className="text-lg font-semibold"
-              >
-                Lançamentos e vencimentos
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3
+                  ref={entriesHeading}
+                  tabIndex={-1}
+                  className="text-lg font-semibold"
+                >
+                  Lançamentos e vencimentos
+                </h3>
+                {canEdit && !importReview && !focusedEntryId && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="min-h-11 max-w-full whitespace-normal text-left"
+                    disabled={monthCsv === null}
+                    onClick={
+                      monthCsv === null
+                        ? undefined
+                        : () => downloadFinancialEntryCsv(month, monthCsv)
+                    }
+                  >
+                    <Download aria-hidden="true" />
+                    Baixar CSV · {monthLabel(month)}
+                  </Button>
+                )}
+              </div>
               {importReview && (
                 <div className="flex flex-wrap items-center gap-2">
                   <p role="status" className="text-sm text-muted-foreground">

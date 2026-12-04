@@ -677,6 +677,83 @@ describe("FinancialOverview", () => {
     15_000,
   );
 
+  it.each([false, true])(
+    "exports only the chosen month and never in support view (%s)",
+    async (support) => {
+      state.supportView = support;
+      state.searchParams = "mes=2026-12";
+      const entry = {
+        id: "entry-csv",
+        kind: "EXPENSE",
+        description: "Descrição de teste",
+        categoryId,
+        categoryName: "Moradia",
+        actualAmount: "12.10",
+        actualDate: "2026-12-15",
+        expectedAmount: null,
+        expectedDate: null,
+      };
+      api.request.mockImplementation((url: string) => {
+        if (url.startsWith("/api/finance-overview"))
+          return Promise.resolve({
+            ...overview,
+            entries: url.endsWith("2026-12")
+              ? [entry, { ...entry, id: "fora", actualDate: "2026-11-10" }]
+              : [],
+          });
+        if (url.startsWith("/api/portfolio/monthly-review"))
+          return Promise.resolve(noPortfolioHistory);
+        return Promise.resolve({ recurrences: [], recurrenceOccurrences: [] });
+      });
+      const click = vi
+        .spyOn(HTMLAnchorElement.prototype, "click")
+        .mockImplementation(() => {});
+      const createObjectURL = vi.fn().mockReturnValue("blob:csv-for-test");
+      const FakeURL = class extends URL {
+        static createObjectURL = createObjectURL;
+        static revokeObjectURL = vi.fn();
+      };
+      vi.stubGlobal("URL", FakeURL);
+      try {
+        renderFinance();
+        const user = userEvent.setup();
+        await screen.findByRole("heading", {
+          name: "Lançamentos e vencimentos",
+        });
+        if (support) {
+          expect(
+            screen.queryByRole("button", { name: /Baixar CSV/ }),
+          ).toBeNull();
+        } else {
+          const button = screen.getByRole("button", {
+            name: /Baixar CSV · dezembro de 2026/i,
+          });
+          await user.click(button);
+          expect(click).toHaveBeenCalledTimes(1);
+          expect(createObjectURL.mock.calls[0][0].type).toBe(
+            "text/csv;charset=utf-8",
+          );
+          await user.click(
+            screen.getByRole("button", { name: "Mês anterior" }),
+          );
+          await waitFor(() =>
+            expect(
+              screen.getByRole("button", {
+                name: /Baixar CSV · novembro de 2026/i,
+              }),
+            ).toHaveProperty("disabled", true),
+          );
+        }
+        expect(
+          api.request.mock.calls.every(([, options]) => !options?.method),
+        ).toBe(true);
+      } finally {
+        click.mockRestore();
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
   it("copies only editable fields, saves once after a new date, and never changes the original", async () => {
     vi.setSystemTime(new Date("2026-12-10T14:00:00Z"));
     const user = userEvent.setup();
