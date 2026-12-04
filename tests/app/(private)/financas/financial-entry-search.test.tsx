@@ -199,3 +199,34 @@ it("can clear an unsent value without making a search request", async () => {
   expect((amount as HTMLInputElement).value).toBe("");
   expect(api.request).not.toHaveBeenCalled();
 });
+
+it("removes the category from a search when Todas is selected again", async () => {
+  const user = userEvent.setup();
+  setup();
+  await user.click(screen.getByRole("button", { name: "Buscar lançamento" }));
+  await user.type(screen.getByLabelText("Descrição"), "Café");
+  await user.click(screen.getByRole("button", { name: "Filtros" }));
+
+  const category = screen.getByRole("combobox", { name: "Categoria" });
+  category.focus();
+  await user.keyboard("{ArrowDown}");
+  const all = await screen.findByRole("option", { name: "Todas" });
+  await waitFor(() => expect(document.activeElement).toBe(all));
+  await user.keyboard("{ArrowDown}{Enter}");
+  expect(category.textContent).toBe("Mercado");
+
+  category.focus();
+  await user.keyboard("{ArrowDown}");
+  const selected = await screen.findByRole("option", { name: "Mercado" });
+  await waitFor(() => expect(document.activeElement).toBe(selected));
+  await user.keyboard("{ArrowUp}{Enter}");
+  expect(category.textContent).toBe("Todas");
+
+  api.request.mockResolvedValueOnce(result);
+  await user.click(screen.getByRole("button", { name: "Buscar" }));
+  await waitFor(() => expect(api.request).toHaveBeenCalledOnce());
+  expect(requestBody(0)).toEqual({ term: "Café", page: 1 });
+  expect(
+    await screen.findByRole("button", { name: /Café e frutas/ }),
+  ).toBeTruthy();
+});
