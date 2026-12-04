@@ -8,7 +8,8 @@ vi.mock("@/backend/services/stock-analysis.service", () => ({
     getByTicker: vi.fn(),
     getMarketByTicker: vi.fn(),
     getHistoryByTicker: vi.fn(),
-    requestFundamentalsRefresh: vi.fn(),
+    requestFundamentalsRefreshByTicker: vi.fn(),
+    getFundamentalsSnapshot: vi.fn(),
     refreshDueFundamentals: vi.fn(),
   },
 }));
@@ -96,17 +97,14 @@ describe("StockAnalysisController market stage", () => {
     await expect(response.json()).resolves.toEqual(snapshot);
   });
 
-  it("resolves the issuer before requesting a fundamentals refresh", async () => {
-    vi.mocked(stockAnalysisService.getMarketByTicker).mockResolvedValue({
-      ticker: "ITUB4",
-      cnpj: "60701190000104",
-    } as never);
+  it("delegates CVM refresh to the local issuer path without resolving market data", async () => {
+    vi.mocked(stockAnalysisService.getMarketByTicker).mockClear();
     const refresh = {
       state: { status: "running", retryAfter: null, errorCode: null },
       run: vi.fn(),
     };
     vi.mocked(
-      stockAnalysisService.requestFundamentalsRefresh,
+      stockAnalysisService.requestFundamentalsRefreshByTicker,
     ).mockResolvedValue(refresh as never);
     const controller = new StockAnalysisController();
 
@@ -114,13 +112,33 @@ describe("StockAnalysisController market stage", () => {
       controller.requestFundamentalsRefresh("itub4", "request-refresh"),
     ).resolves.toEqual(refresh);
 
-    expect(stockAnalysisService.getMarketByTicker).toHaveBeenCalledWith(
-      "itub4",
-      "request-refresh",
-    );
+    expect(stockAnalysisService.getMarketByTicker).not.toHaveBeenCalled();
     expect(
-      stockAnalysisService.requestFundamentalsRefresh,
-    ).toHaveBeenCalledWith("ITUB4", "60701190000104", "request-refresh");
+      stockAnalysisService.requestFundamentalsRefreshByTicker,
+    ).toHaveBeenCalledWith("itub4", "request-refresh");
+  });
+
+  it("returns the read-only CVM snapshot without client-side caching", async () => {
+    const snapshot = { ticker: "ITUB4", fundamentals: [] };
+    vi.mocked(stockAnalysisService.getFundamentalsSnapshot).mockResolvedValue(
+      snapshot as never,
+    );
+
+    const response =
+      await new StockAnalysisController().getFundamentalsSnapshot(
+        "itub4",
+        "request-snapshot",
+      );
+
+    expect(stockAnalysisService.getFundamentalsSnapshot).toHaveBeenCalledWith(
+      "itub4",
+    );
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.get("x-request-id")).toBe("request-snapshot");
+    await expect(response.json()).resolves.toEqual({
+      ...snapshot,
+      requestId: "request-snapshot",
+    });
   });
 
   it("delegates weekly due-fundamentals refresh to the service", async () => {

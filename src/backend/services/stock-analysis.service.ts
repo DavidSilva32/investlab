@@ -1416,6 +1416,73 @@ export class StockAnalysisService {
     return this.marketProvider.searchTickers(query.data);
   }
 
+  private async resolveLocalIssuer(rawTicker: unknown) {
+    const parsed = tickerSchema.safeParse(rawTicker);
+    if (!parsed.success)
+      throw new ApplicationError(parsed.error.issues[0]!.message, 400);
+
+    const ticker = parsed.data;
+    const metadata =
+      (await this.screener.getComparisonMetadata?.([ticker])) ?? [];
+    // The repository matches active securities only. Do not infer an issuer
+    // from another share class, a ticker prefix or a market provider response.
+    const exact = metadata.filter(
+      (item) =>
+        item.ticker === ticker &&
+        (item.subType === "stock" || item.subType === "unit"),
+    );
+    const [issuer] = exact;
+    const cnpj = normalizeCnpj(issuer?.cnpj);
+    if (
+      !issuer ||
+      cnpj.length !== 14 ||
+      exact.some((item) => normalizeCnpj(item.cnpj) !== cnpj)
+    ) {
+      throw new ApplicationError(
+        "Não foi possível confirmar o CNPJ do emissor na base local.",
+        422,
+      );
+    }
+    return { ticker, cnpj, companyName: issuer.issuerName };
+  }
+
+  async requestFundamentalsRefreshByTicker(
+    rawTicker: unknown,
+    requestId?: string,
+  ) {
+    const { ticker, cnpj } = await this.resolveLocalIssuer(rawTicker);
+    return this.requestFundamentalsRefresh(ticker, cnpj, requestId);
+  }
+
+  async getFundamentalsSnapshot(rawTicker: unknown) {
+    const issuer = await this.resolveLocalIssuer(rawTicker);
+    const { ticker, cnpj } = issuer;
+    // Completion and cache persistence are transactional. Read status first so
+    // a completed response never pairs that status with pre-completion data.
+    const fundamentalsRefresh = await this.getRefreshState(ticker, cnpj);
+    const cached = await this.repository.listByTicker(ticker);
+    const validated = validatedCachedFundamentals(cached, cnpj);
+    const periods = validated?.periods ?? [];
+    const cacheAgeMs = validated
+      ? Date.now() - validated.fetchedAt.getTime()
+      : 0;
+    return {
+      ...issuer,
+      fundamentals: [...periods, ...ltmFlowPeriods(periods)],
+      indicators: calculateAnalysisIndicators(periods).filter(
+        ({ key }) => key === "roe" || key === "netMargin",
+      ),
+      fundamentalsFetchedAt: validated?.fetchedAt.toISOString() ?? null,
+      fundamentalsIsStale: Boolean(
+        validated &&
+        (cached[0]?.sourceVersion !== currentFundamentalsSourceVersion() ||
+          cacheAgeMs < 0 ||
+          cacheAgeMs >= cacheDurationMs),
+      ),
+      fundamentalsRefresh,
+    };
+  }
+
   private async getRefreshState(
     ticker: string,
     cnpj: string,

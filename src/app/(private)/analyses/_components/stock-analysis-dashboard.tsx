@@ -8,7 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import {
   BookOpen,
@@ -66,6 +66,24 @@ import {
 } from "./stock-analysis-types";
 
 type TickerOption = { ticker: string; name: string; logoUrl?: string | null };
+type CvmSnapshot = Pick<
+  StockAnalysis,
+  | "ticker"
+  | "cnpj"
+  | "fundamentals"
+  | "indicators"
+  | "fundamentalsFetchedAt"
+  | "fundamentalsIsStale"
+  | "fundamentalsRefresh"
+>;
+
+function fundamentalsEndpoint(ticker: string) {
+  return `/api/analyses/stocks/${encodeURIComponent(ticker)}/fundamentals/refresh`;
+}
+
+function cvmQueryKey(ticker: string, cnpj: string | null) {
+  return [...queryKeys.analyses.stock(ticker), "cvm", cnpj] as const;
+}
 const recentTickersKey = "investlab:analyses:recent-tickers";
 const recentTickersUpdatedEvent = "investlab:analyses:recent-tickers-updated";
 const recentTickerLimit = 5;
@@ -294,6 +312,34 @@ export function StockAnalysisDashboard({
     },
   });
   const refetchAnalysis = analysisQuery.refetch;
+  const queryClient = useQueryClient();
+  const analysisTicker = selectedTicker.toUpperCase();
+  const limitedCnpj = analysisQuery.data?.marketRateLimited
+    ? analysisQuery.data.cnpj
+    : null;
+  const cvmQuery = useQuery({
+    queryKey: cvmQueryKey(analysisTicker, limitedCnpj),
+    enabled: Boolean(
+      analysisTicker &&
+      limitedCnpj &&
+      analysisQuery.data?.fundamentalsRefresh &&
+      analysisQuery.data.fundamentalsRefresh.status !== "completed",
+    ),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+    queryFn: ({ signal }) =>
+      apiRequest<CvmSnapshot>(
+        fundamentalsEndpoint(analysisTicker),
+        { signal },
+        "Não foi possível consultar os balanços da CVM.",
+      ),
+    refetchInterval: ({ state }) =>
+      state.data?.fundamentalsRefresh?.status === "running" && !state.error
+        ? 3_000
+        : false,
+  });
+  const refetchCvm = cvmQuery.refetch;
   useEffect(() => {
     const timer = window.setTimeout(() => setClockNow(Date.now()), 0);
     return () => window.clearTimeout(timer);
@@ -330,7 +376,29 @@ export function StockAnalysisDashboard({
       return;
     void refetchHistory();
   }, [analysisQuery.data, refetchHistory, selectedTicker]);
-  const analysis = selectedTicker ? (analysisQuery.data ?? null) : null;
+  const marketAnalysis = selectedTicker ? (analysisQuery.data ?? null) : null;
+  const cvmSnapshot = cvmQuery.data;
+  const analysis = useMemo(
+    () =>
+      marketAnalysis?.marketRateLimited &&
+      cvmSnapshot?.ticker === analysisTicker &&
+      cvmSnapshot.cnpj === marketAnalysis.cnpj
+        ? {
+            ...marketAnalysis,
+            fundamentals: cvmSnapshot.fundamentals,
+            indicators: [
+              ...marketAnalysis.indicators.filter(
+                ({ key }) => key === "pe" || key === "pb",
+              ),
+              ...cvmSnapshot.indicators,
+            ],
+            fundamentalsFetchedAt: cvmSnapshot.fundamentalsFetchedAt,
+            fundamentalsIsStale: cvmSnapshot.fundamentalsIsStale,
+            fundamentalsRefresh: cvmSnapshot.fundamentalsRefresh,
+          }
+        : marketAnalysis,
+    [analysisTicker, cvmSnapshot, marketAnalysis],
+  );
   const error =
     !analysis && analysisQuery.error instanceof Error
       ? analysisQuery.error.message
@@ -375,7 +443,8 @@ export function StockAnalysisDashboard({
       : null;
   const fundamentalsRefreshFailed =
     analysis?.fundamentalsRefresh?.status === "failed" ||
-    refreshRequestErrorTicker === analysis?.ticker.toUpperCase();
+    refreshRequestErrorTicker === analysis?.ticker.toUpperCase() ||
+    cvmQuery.isError;
   const historyFailure =
     historyRetryQuery.data?.historyFailure ?? analysis?.historyFailure;
   const historyRetryHttpError =
@@ -423,16 +492,24 @@ export function StockAnalysisDashboard({
       setRefreshRequestErrorTicker(null);
       try {
         await apiRequest(
-          `/api/analyses/stocks/${encodeURIComponent(normalizedTicker)}/fundamentals/refresh`,
+          fundamentalsEndpoint(normalizedTicker),
           { method: "POST" },
           "Não foi possível iniciar a atualização dos fundamentos.",
         );
-        await refetchAnalysis();
+        if (limitedCnpj) {
+          await queryClient.cancelQueries({
+            queryKey: cvmQueryKey(normalizedTicker, limitedCnpj),
+            exact: true,
+          });
+          await refetchCvm();
+        } else {
+          await refetchAnalysis();
+        }
       } catch {
         setRefreshRequestErrorTicker(normalizedTicker);
       }
     },
-    [refetchAnalysis],
+    [limitedCnpj, queryClient, refetchAnalysis, refetchCvm],
   );
 
   useEffect(() => {
@@ -440,8 +517,9 @@ export function StockAnalysisDashboard({
     const ticker = selectedTicker.toUpperCase();
     if (
       !current ||
-      current.marketRateLimited ||
+      (current.marketRateLimited && !current.cnpj) ||
       current.ticker.toUpperCase() !== ticker ||
+      (current.marketRateLimited && !current.cnpj) ||
       current.fundamentalsRefresh?.status !== "idle" ||
       fundamentalsRefreshRequests.current.has(ticker)
     )
@@ -1098,10 +1176,9 @@ export function StockAnalysisDashboard({
           </Button>
         </div>
       )}
-      {!analysis.marketRateLimited &&
-        analysis.fundamentalsRefresh &&
+      {analysis.fundamentalsRefresh &&
         (analysis.fundamentalsRefresh.status !== "completed" ||
-          refreshRequestErrorTicker === analysis.ticker.toUpperCase()) && (
+          fundamentalsRefreshFailed) && (
           <Card
             className={
               fundamentalsRefreshFailed
@@ -1143,8 +1220,7 @@ export function StockAnalysisDashboard({
                       Buscando os dados financeiros da CVM.
                     </p>
                     <p className="text-muted-foreground">
-                      A cotação continua disponível; os indicadores aparecem
-                      assim que a consulta terminar.
+                      Os indicadores aparecem assim que a consulta terminar.
                     </p>
                   </>
                 )}

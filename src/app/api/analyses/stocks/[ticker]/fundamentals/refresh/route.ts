@@ -60,3 +60,42 @@ export const POST = withApiRequestLogging(
     }
   },
 );
+
+export const GET = withApiRequestLogging(
+  "GET",
+  "/api/analyses/stocks/[ticker]/fundamentals/refresh",
+  async function GET(
+    request: Request,
+    context: { params: Promise<{ ticker: string }> },
+  ) {
+    const requestId = getApiRequestId(request);
+    const { ticker } = await context.params;
+    try {
+      return await stockAnalysisController.getFundamentalsSnapshot(
+        ticker,
+        requestId,
+      );
+    } catch (error) {
+      logger.error("stock_fundamentals_snapshot_request_failed", {
+        requestId,
+        ticker,
+        errorType: error instanceof Error ? error.name : typeof error,
+      });
+      const status = error instanceof ApplicationError ? error.statusCode : 503;
+      const message =
+        error instanceof ApplicationError
+          ? error.message
+          : "Não foi possível consultar os fundamentos.";
+      return Response.json(
+        { message, requestId },
+        {
+          status,
+          headers: {
+            "x-request-id": requestId,
+            "cache-control": "private, no-store",
+          },
+        },
+      );
+    }
+  },
+);

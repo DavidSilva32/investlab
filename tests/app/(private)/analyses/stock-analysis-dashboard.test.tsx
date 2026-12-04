@@ -559,8 +559,8 @@ describe("StockAnalysisDashboard", () => {
         ),
       );
       const analysisCalls = () =>
-        fetcher.mock.calls.filter(([url]) =>
-          String(url).includes("/stocks/PETR4"),
+        fetcher.mock.calls.filter(
+          ([url]) => String(url) === "/api/analyses/stocks/PETR4",
         );
       vi.stubGlobal("fetch", fetcher);
       render(<StockAnalysisDashboard />);
@@ -614,6 +614,136 @@ describe("StockAnalysisDashboard", () => {
       }
     },
   );
+
+  it("refreshes balances via the CVM route without retrying a limited quote", async () => {
+    const state = (status: string) => ({
+      status,
+      retryAfter: null,
+      errorCode: null,
+    });
+    const url = "/api/analyses/stocks/PETR4";
+    const cvmUrl = `${url}/fundamentals/refresh`;
+    let posted = false;
+    let readsAfterPost = 0;
+    const fetcher = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === cvmUrl) {
+          if (init?.method === "POST") {
+            posted = true;
+            return jsonResponse({ state: state("running") });
+          }
+          const completed = posted && ++readsAfterPost > 1;
+          return jsonResponse({
+            ticker: "PETR4",
+            cnpj: analysis.cnpj,
+            fundamentalsRefresh: state(
+              completed ? "completed" : posted ? "running" : "idle",
+            ),
+            fundamentals: completed ? analysis.fundamentals : [],
+            indicators: completed
+              ? analysis.indicators.filter(({ key }) => key === "roe")
+              : [],
+          });
+        }
+        return jsonResponse({
+          ...analysis,
+          marketRateLimited: true,
+          price: null,
+          priceUpdatedAt: null,
+          history: [],
+          historyStatus: "unavailable",
+          historyFailure: { reason: "rate_limited", retryAfterSeconds: 21600 },
+          fundamentalsRefresh: state("idle"),
+          fundamentals: [],
+          indicators: [],
+        });
+      },
+    );
+    vi.stubGlobal("fetch", fetcher);
+    render(<StockAnalysisDashboard initialTicker="PETR4" />);
+    expect(
+      await screen.findByText("18,4%", {}, { timeout: 6000 }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Tente novamente em 6 h" }),
+    ).toHaveProperty("disabled", true);
+    expect(
+      fetcher.mock.calls.filter(([input]) => String(input) === url),
+    ).toHaveLength(1);
+    expect(
+      fetcher.mock.calls.filter(
+        ([input, init]) => String(input) === cvmUrl && init?.method === "POST",
+      ),
+    ).toHaveLength(1);
+    expect(
+      fetcher.mock.calls.some(([input]) => String(input).endsWith("/history")),
+    ).toBe(false);
+  });
+
+  it("stops CVM polling and leaves the quote on cooldown after a snapshot error", async () => {
+    let requested = 0;
+    const status = { status: "running", retryAfter: null, errorCode: null };
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/fundamentals/refresh")) {
+        if (++requested > 1)
+          return jsonResponse({ message: "CVM indisponível" }, 503);
+        return jsonResponse({
+          ticker: "PETR4",
+          cnpj: analysis.cnpj,
+          fundamentals: [],
+          indicators: [],
+          fundamentalsRefresh: status,
+        });
+      }
+      return jsonResponse({
+        ...analysis,
+        marketRateLimited: true,
+        price: null,
+        priceUpdatedAt: null,
+        history: [],
+        historyStatus: "unavailable",
+        fundamentals: [],
+        indicators: [],
+        historyFailure: { reason: "rate_limited", retryAfterSeconds: 21600 },
+        fundamentalsRefresh: status,
+      });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    render(<StockAnalysisDashboard initialTicker="PETR4" />);
+    expect(
+      await screen.findByText(
+        "Não foi possível atualizar os dados financeiros agora.",
+        {},
+        { timeout: 6000 },
+      ),
+    ).toBeTruthy();
+    expect(
+      fetcher.mock.calls.filter(
+        ([url]) => String(url) === "/api/analyses/stocks/PETR4",
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("does not start a CVM refresh for a rate limited ticker without a CNPJ", async () => {
+    const fetcher = vi.fn(async () =>
+      jsonResponse({
+        ...analysis,
+        cnpj: null,
+        marketRateLimited: true,
+        fundamentals: [],
+        indicators: [],
+        fundamentalsRefresh: {
+          status: "idle",
+          retryAfter: null,
+          errorCode: null,
+        },
+      }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    render(<StockAnalysisDashboard initialTicker="PETR4" />);
+    await screen.findByText(/A fonte limitou novas cotações/);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
 
   it("puts real data first and hides advanced forms and unavailable market blocks", async () => {
     const response = {
@@ -909,6 +1039,12 @@ describe("StockAnalysisDashboard", () => {
   });
 
   it("updates the share URL and ignores an older ticker response", async () => {
+    vi.useFakeTimers();
+    const advance = async (ms: number) => {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+    };
     let resolveInitial!: (response: Response) => void;
     const initialResponse = new Promise<Response>((resolve) => {
       resolveInitial = resolve;
@@ -920,79 +1056,77 @@ describe("StockAnalysisDashboard", () => {
         return Promise.resolve(
           jsonResponse({ results: [{ ticker: "VALE3", name: "Vale" }] }),
         );
-      if (url.endsWith("/market"))
-        return Promise.resolve(
-          jsonResponse(
-            marketSnapshot(url.includes("VALE3") ? "VALE3" : "PETR4"),
-          ),
-        );
       if (url.endsWith("/VALE3"))
         return Promise.resolve(
           jsonResponse({ ...analysis, ticker: "VALE3", companyName: "Vale" }),
         );
-      if (url.endsWith("/PETR4") && initialResponseUsed)
-        return Promise.resolve(jsonResponse(analysis));
-      if (url.endsWith("/PETR4")) initialResponseUsed = true;
-      return initialResponse;
+      if (url.endsWith("/PETR4")) {
+        if (initialResponseUsed) return Promise.resolve(jsonResponse(analysis));
+        initialResponseUsed = true;
+        return initialResponse;
+      }
+      throw new Error(`Unexpected request: ${url}`);
     });
     vi.stubGlobal("fetch", fetcher);
     const { unmount } = render(
       <StockAnalysisDashboard initialTicker="PETR4" />,
     );
-    const input = screen.getByRole("combobox");
-    fireEvent.change(input, { target: { value: "Vale" } });
-    await act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, 251));
+    expect(initialResponseUsed).toBe(true);
+
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "Vale" },
     });
-    fireEvent.click(await screen.findByRole("option", { name: /VALE3.*Vale/ }));
+    await advance(250); // Search debounce.
+    await advance(1); // React Query's notification.
+    fireEvent.click(screen.getByRole("option", { name: /VALE3.*Vale/ }));
     expect(window.location.search).toBe("?ticker=VALE3");
+    await advance(1);
+    expect(screen.getByRole("heading", { name: "VALE3" })).toBeTruthy();
+
     await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
+      resolveInitial(jsonResponse(analysis));
+      await initialResponse;
     });
-    resolveInitial(jsonResponse(analysis));
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(await screen.findByRole("heading", { name: "VALE3" })).toBeTruthy();
+    await advance(1);
+    expect(screen.getByRole("heading", { name: "VALE3" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "PETR4" })).toBeNull();
     expect((screen.getByRole("combobox") as HTMLInputElement).value).toBe(
       "VALE3",
     );
-    vi.clearAllMocks();
-    vi.useRealTimers();
-    await act(async () => {
+
+    fetcher.mockClear();
+    vi.mocked(toast.loading).mockClear();
+    vi.mocked(toast.success).mockClear();
+    vi.mocked(toast.error).mockClear();
+    act(() => {
       window.history.pushState({}, "", "/analises?ticker=PETR4");
       window.dispatchEvent(new PopStateEvent("popstate"));
     });
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "PETR4" })).toBeTruthy();
-      expect(screen.getAllByRole("combobox")).toHaveLength(1);
-      expect((screen.getByRole("combobox") as HTMLInputElement).value).toBe(
-        "PETR4",
-      );
-    });
+    await advance(1);
+    await advance(1);
+    expect(screen.getByRole("heading", { name: "PETR4" })).toBeTruthy();
+    expect((screen.getByRole("combobox") as HTMLInputElement).value).toBe(
+      "PETR4",
+    );
     expect(fetcher).toHaveBeenCalledWith("/api/analyses/stocks/PETR4");
     expect(toast.loading).not.toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
 
-    window.history.pushState({}, "", "/analises?ticker=bad");
-    window.dispatchEvent(new PopStateEvent("popstate"));
-    await waitFor(() =>
-      expect((screen.getByRole("combobox") as HTMLInputElement).value).toBe(""),
-    );
+    act(() => {
+      window.history.pushState({}, "", "/analises?ticker=bad");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await advance(1);
+    expect((screen.getByRole("combobox") as HTMLInputElement).value).toBe("");
     expect(screen.getByText("Encontre uma empresa para analisar")).toBeTruthy();
 
-    const requestsBeforeLeaving = fetcher.mock.calls.length;
     unmount();
-    window.history.pushState({}, "", "/?ticker=VALE3");
+    fetcher.mockClear();
+    window.history.pushState({}, "", "/analises?ticker=VALE3");
     window.dispatchEvent(new PopStateEvent("popstate"));
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(fetcher).toHaveBeenCalledTimes(requestsBeforeLeaving);
+    await advance(250);
+    expect(fetcher).not.toHaveBeenCalled();
     expect(toast.loading).not.toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();

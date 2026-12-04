@@ -49,16 +49,25 @@ export class StockAnalysisController {
   }
 
   async requestFundamentalsRefresh(ticker: string, requestId: string) {
-    const market = await stockAnalysisService.getMarketByTicker(
-      ticker,
-      requestId,
+    const { state, run } =
+      await stockAnalysisService.requestFundamentalsRefreshByTicker(
+        ticker,
+        requestId,
+      );
+    return { state, run };
+  }
+
+  async getFundamentalsSnapshot(ticker: string, requestId: string) {
+    const snapshot = await stockAnalysisService.getFundamentalsSnapshot(ticker);
+    return Response.json(
+      { ...snapshot, requestId },
+      {
+        headers: {
+          "x-request-id": requestId,
+          "cache-control": "private, no-store",
+        },
+      },
     );
-    const result = await stockAnalysisService.requestFundamentalsRefresh(
-      market.ticker,
-      market.cnpj,
-      requestId,
-    );
-    return { state: result.state, run: result.run };
   }
 
   async refreshDueFundamentals(requestId: string) {

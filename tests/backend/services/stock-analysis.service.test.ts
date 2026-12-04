@@ -97,6 +97,219 @@ describe("StockAnalysisService fundamentals refresh leases", () => {
     debt: null,
   };
 
+  const issuer = {
+    ticker,
+    subType: "stock",
+    issuerName: "Petrobras",
+    cnpj: "33.000.167/0001-01",
+  };
+
+  function localFundamentals(metadata: unknown[] = [issuer]) {
+    const market = {
+      getByTicker: vi.fn().mockRejectedValue(new Error("market unavailable")),
+      getQuoteByTicker: vi
+        .fn()
+        .mockRejectedValue(new Error("market unavailable")),
+      searchTickers: vi.fn(),
+    };
+    const screener = {
+      getComparisonMetadata: vi.fn().mockResolvedValue(metadata),
+      getValidatedAnalysisQuote: vi.fn(),
+    };
+    const state = (status: "idle" | "running" | "completed") => ({
+      status,
+      retryAfter: null,
+      errorCode: null,
+    });
+    const repository = {
+      claimRefresh: vi.fn().mockResolvedValue("lease-token"),
+      listByTicker: vi.fn().mockResolvedValue([]),
+      getRefresh: vi.fn().mockResolvedValue(state("idle")),
+      completeRefresh: vi.fn().mockResolvedValue(true),
+    };
+    const provider = {
+      getByTicker: vi.fn().mockResolvedValue([reportedPeriod]),
+    };
+    const service = new StockAnalysisService(
+      market,
+      provider,
+      repository,
+      screener,
+    );
+    function expectNoMarketCalls() {
+      expect(market.getByTicker).not.toHaveBeenCalled();
+      expect(market.getQuoteByTicker).not.toHaveBeenCalled();
+      expect(market.searchTickers).not.toHaveBeenCalled();
+      expect(screener.getValidatedAnalysisQuote).not.toHaveBeenCalled();
+    }
+    return {
+      service,
+      screener,
+      state,
+      repository,
+      provider,
+      expectNoMarketCalls,
+    };
+  }
+
+  it("refreshes the exact locally linked issuer and polls the persisted CVM result without market calls", async () => {
+    const {
+      service,
+      screener,
+      state,
+      repository,
+      provider,
+      expectNoMarketCalls,
+    } = localFundamentals([
+      { ...issuer, ticker: "PETR3", cnpj: "11111111000111" },
+      issuer,
+    ]);
+    const refresh = await service.requestFundamentalsRefreshByTicker(
+      " petr4 ",
+      "refresh-request",
+    );
+    expect(refresh.state).toEqual(state("running"));
+    expect(screener.getComparisonMetadata).toHaveBeenCalledWith([ticker]);
+    expect(repository.claimRefresh).toHaveBeenCalledWith(
+      ticker,
+      issuerCnpj,
+      expect.stringMatching(/^\d{4}-cvm-v8$/),
+    );
+    repository.getRefresh.mockResolvedValue(state("running"));
+    await expect(
+      service.getFundamentalsSnapshot(ticker),
+    ).resolves.toMatchObject({
+      ticker,
+      cnpj: issuerCnpj,
+      companyName: "Petrobras",
+      fundamentalsRefresh: state("running"),
+      fundamentalsFetchedAt: null,
+      fundamentals: [],
+    });
+    expect(provider.getByTicker).not.toHaveBeenCalled();
+    await refresh.run?.();
+    expect(provider.getByTicker).toHaveBeenCalledExactlyOnceWith({
+      ticker,
+      cnpj: issuerCnpj,
+    });
+    expect(repository.completeRefresh).toHaveBeenCalledWith(
+      ticker,
+      issuerCnpj,
+      expect.stringMatching(/^\d{4}-cvm-v8$/),
+      "lease-token",
+      [reportedPeriod],
+    );
+
+    const fetchedAt = new Date();
+    repository.getRefresh.mockResolvedValue(state("completed"));
+    repository.listByTicker.mockResolvedValue([
+      {
+        ...reportedPeriod,
+        sourceVersion: `${fetchedAt.getUTCFullYear()}-cvm-v8`,
+        fetchedAt,
+        cnpj: issuerCnpj,
+      },
+    ]);
+    const snapshot = await service.getFundamentalsSnapshot(ticker);
+    expect(snapshot).toMatchObject({
+      fundamentalsRefresh: state("completed"),
+      fundamentalsFetchedAt: fetchedAt.toISOString(),
+      fundamentalsIsStale: false,
+      fundamentals: [expect.objectContaining({ netIncome: "10" })],
+    });
+    expect(snapshot.indicators.map(({ key }) => key)).toEqual([
+      "roe",
+      "netMargin",
+    ]);
+    expect(snapshot.indicators[1]?.value).not.toBeNull();
+    expect(repository.getRefresh).toHaveBeenLastCalledWith(
+      ticker,
+      issuerCnpj,
+      expect.stringMatching(/^\d{4}-cvm-v8$/),
+    );
+    expect(provider.getByTicker).toHaveBeenCalledTimes(1);
+    expectNoMarketCalls();
+  });
+
+  it.each(
+    [
+      [],
+      [{ ...issuer, ticker: "PETR3" }],
+      [{ ...issuer, subType: "fund" }],
+      [{ ...issuer, cnpj: "123" }],
+      [issuer, { ...issuer, cnpj: "11111111000111" }],
+    ].map((metadata) => ({ metadata })),
+  )(
+    "does not read a cache or claim a lease without a proven active issuer ($metadata)",
+    async ({ metadata }) => {
+      const { service, repository, expectNoMarketCalls } =
+        localFundamentals(metadata);
+      await expect(
+        service.requestFundamentalsRefreshByTicker(ticker),
+      ).rejects.toMatchObject({
+        statusCode: 422,
+      });
+      await expect(
+        service.getFundamentalsSnapshot(ticker),
+      ).rejects.toMatchObject({
+        statusCode: 422,
+      });
+      expect(repository.listByTicker).not.toHaveBeenCalled();
+      expect(repository.claimRefresh).not.toHaveBeenCalled();
+      expectNoMarketCalls();
+    },
+  );
+
+  it("rejects an invalid ticker before consulting the repository", async () => {
+    const { service, screener, expectNoMarketCalls } = localFundamentals();
+    await expect(
+      service.getFundamentalsSnapshot("invalid"),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    expect(screener.getComparisonMetadata).not.toHaveBeenCalled();
+    expectNoMarketCalls();
+  });
+
+  it("returns issuer not found when no local lookup result exists", async () => {
+    const { service, screener, expectNoMarketCalls } = localFundamentals();
+    screener.getComparisonMetadata.mockResolvedValueOnce(undefined);
+    await expect(service.getFundamentalsSnapshot(ticker)).rejects.toMatchObject(
+      { statusCode: 422 },
+    );
+    expectNoMarketCalls();
+  });
+
+  it("suppresses mismatched caches and only serves verified older snapshots as stale", async () => {
+    const { service, repository, expectNoMarketCalls } = localFundamentals();
+    const fetchedAt = new Date();
+    const storedPeriod = {
+      ...reportedPeriod,
+      sourceVersion: "2020-cvm-v7",
+      fetchedAt,
+      cnpj: issuerCnpj,
+    };
+    repository.listByTicker
+      .mockResolvedValueOnce([{ ...storedPeriod, cnpj: "11111111000111" }])
+      .mockResolvedValueOnce([{ ...storedPeriod, revenueVersion: null }])
+      .mockResolvedValueOnce([storedPeriod]);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await expect(
+        service.getFundamentalsSnapshot(ticker),
+      ).resolves.toMatchObject({
+        fundamentals: [],
+        fundamentalsFetchedAt: null,
+        fundamentalsIsStale: false,
+      });
+    }
+    await expect(
+      service.getFundamentalsSnapshot(ticker),
+    ).resolves.toMatchObject({
+      fundamentals: [expect.objectContaining({ revenue: "100" })],
+      fundamentalsFetchedAt: fetchedAt.toISOString(),
+      fundamentalsIsStale: true,
+    });
+    expectNoMarketCalls();
+  });
+
   it("claims a lease and persists provider results through the fenced completion", async () => {
     const repository = {
       listByTicker: vi.fn().mockResolvedValue([]),
