@@ -190,15 +190,17 @@ describe("portfolio detail components", () => {
       />,
     );
 
+    const analysisLink = screen.getByRole("link", {
+      name: "Analisar ação BBSE3",
+    });
+    expect(analysisLink.textContent?.trim()).toBe("Analisar");
+    expect(analysisLink.getAttribute("href")).toBe("/analises?ticker=BBSE3");
     await user.click(
       screen.getByRole("button", {
         name: "Ações para BB Seguridade Participações S.A.",
       }),
     );
-    const analysisLink = screen.getByRole("menuitem", {
-      name: "Analisar ação",
-    });
-    expect(analysisLink.getAttribute("href")).toBe("/analises?ticker=BBSE3");
+    expect(screen.queryByRole("menuitem", { name: /Analisar/ })).toBeNull();
   });
 
   it("does not offer analysis when the classification lookup found no eligible stock", async () => {
@@ -211,9 +213,7 @@ describe("portfolio detail components", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Ações para CDB" }));
-    expect(
-      screen.queryByRole("menuitem", { name: "Analisar ação" }),
-    ).toBeNull();
+    expect(screen.queryByRole("link", { name: /Analisar ação/ })).toBeNull();
   });
 
   it("shows the saved CDI percentage as an informational manual-position fact", () => {
