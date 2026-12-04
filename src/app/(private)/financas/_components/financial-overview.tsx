@@ -42,6 +42,13 @@ import { queryKeys } from "@/lib/query-keys";
 import { formatCurrency } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useAdminSupportView } from "@/components/app-shell";
 
 type Kind = "INCOME" | "EXPENSE";
@@ -533,21 +540,24 @@ export function FinancialOverview() {
                   <p role="status" className="text-sm text-muted-foreground">
                     Mostrando apenas o que entrou nesta importação.
                   </p>
-                  <select
-                    aria-label="Mês da importação"
-                    className="min-h-11 rounded-md border border-input bg-background px-2 text-sm"
-                    value={month}
-                    onChange={(event) => setMonth(event.target.value)}
-                  >
-                    {Object.keys(importReview.entriesByMonth)
-                      .sort()
-                      .reverse()
-                      .map((period) => (
-                        <option key={period} value={period}>
-                          {monthLabel(period)}
-                        </option>
-                      ))}
-                  </select>
+                  <Select value={month} onValueChange={setMonth}>
+                    <SelectTrigger
+                      aria-label="Mês da importação"
+                      className="min-h-11 w-full sm:w-auto"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.keys(importReview.entriesByMonth)
+                        .sort()
+                        .reverse()
+                        .map((period) => (
+                          <SelectItem key={period} value={period}>
+                            {monthLabel(period)}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
                   <Button
                     type="button"
                     variant="outline"

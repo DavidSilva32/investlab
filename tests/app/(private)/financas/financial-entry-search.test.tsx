@@ -120,14 +120,30 @@ it("refines, clears and retries a search without exposing the transport error", 
   const user = userEvent.setup();
   setup();
   await user.click(screen.getByRole("button", { name: "Buscar lançamento" }));
-  await user.click(screen.getByText("Filtros"));
+  const filters = screen.getByRole("button", { name: "Filtros" });
+  expect(filters.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByRole("combobox", { name: "Categoria" })).toBeNull();
+  filters.focus();
+  await user.keyboard("{Enter}");
+  expect(filters.getAttribute("aria-expanded")).toBe("true");
   const term = screen.getByLabelText("Descrição");
   const amount = screen.getByLabelText("Valor exato (R$)");
-  const category = screen.getByLabelText("Categoria");
+  const category = screen.getByRole("combobox", { name: "Categoria" });
   const clear = screen.getByRole("button", { name: "Limpar filtros" });
   const submit = screen.getByRole("button", { name: "Buscar" });
   expect(clear.hasAttribute("disabled")).toBe(true);
-  await user.selectOptions(category, "market");
+  expect(category.textContent).toBe("Todas");
+  category.focus();
+  await user.keyboard("{ArrowDown}");
+  expect(await screen.findByRole("option", { name: "Todas" })).toBeTruthy();
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole("option", { name: "Todas" }),
+    ),
+  );
+  await user.keyboard("{ArrowDown}{Enter}");
+  expect(category.textContent).toBe("Mercado");
+  expect(screen.queryByRole("listbox")).toBeNull();
   await user.type(term, "Mercado");
   await user.type(amount, "49.900");
   await user.click(submit);
@@ -161,7 +177,7 @@ it("refines, clears and retries a search without exposing the transport error", 
   await waitFor(() => expect(api.request).toHaveBeenCalledTimes(3));
   expect(requestBody(2)).toEqual({ term: "Mercado", page: 1 });
   expect((amount as HTMLInputElement).value).toBe("");
-  expect((category as HTMLSelectElement).value).toBe("");
+  expect(category.textContent).toBe("Todas");
   expect(await screen.findByText(/Nenhum lançamento encontrado/)).toBeTruthy();
 
   api.request.mockResolvedValueOnce(empty);
@@ -182,4 +198,35 @@ it("can clear an unsent value without making a search request", async () => {
   await user.click(screen.getByRole("button", { name: "Limpar filtros" }));
   expect((amount as HTMLInputElement).value).toBe("");
   expect(api.request).not.toHaveBeenCalled();
+});
+
+it("removes the category from a search when Todas is selected again", async () => {
+  const user = userEvent.setup();
+  setup();
+  await user.click(screen.getByRole("button", { name: "Buscar lançamento" }));
+  await user.type(screen.getByLabelText("Descrição"), "Café");
+  await user.click(screen.getByRole("button", { name: "Filtros" }));
+
+  const category = screen.getByRole("combobox", { name: "Categoria" });
+  category.focus();
+  await user.keyboard("{ArrowDown}");
+  const all = await screen.findByRole("option", { name: "Todas" });
+  await waitFor(() => expect(document.activeElement).toBe(all));
+  await user.keyboard("{ArrowDown}{Enter}");
+  expect(category.textContent).toBe("Mercado");
+
+  category.focus();
+  await user.keyboard("{ArrowDown}");
+  const selected = await screen.findByRole("option", { name: "Mercado" });
+  await waitFor(() => expect(document.activeElement).toBe(selected));
+  await user.keyboard("{ArrowUp}{Enter}");
+  expect(category.textContent).toBe("Todas");
+
+  api.request.mockResolvedValueOnce(result);
+  await user.click(screen.getByRole("button", { name: "Buscar" }));
+  await waitFor(() => expect(api.request).toHaveBeenCalledOnce());
+  expect(requestBody(0)).toEqual({ term: "Café", page: 1 });
+  expect(
+    await screen.findByRole("button", { name: /Café e frutas/ }),
+  ).toBeTruthy();
 });

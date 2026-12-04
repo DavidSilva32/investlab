@@ -464,33 +464,47 @@ describe("FinancialOverview", () => {
             ?.textContent,
         ).toBe("4");
         if (hasNew) {
-          const importMonth = screen.getByLabelText("Mês dos registros");
-          expect((importMonth as HTMLSelectElement).value).toBe("2026-12");
-          await user.selectOptions(importMonth, "2026-11");
+          const importMonth = screen.getByRole("combobox", {
+            name: "Mês dos registros",
+          });
+          const chooseMonth = async (
+            trigger: HTMLElement,
+            monthLabel: string,
+          ) => {
+            await user.click(trigger);
+            await user.click(
+              await screen.findByRole("option", { name: monthLabel }),
+            );
+          };
+          expect(importMonth.textContent).toBe("dezembro de 2026");
+          await chooseMonth(importMonth, "novembro de 2026");
           expect(
             await screen.findByText("Fora da janela de contas"),
           ).toBeTruthy();
-          await user.selectOptions(importMonth, "2026-12");
+          await chooseMonth(importMonth, "dezembro de 2026");
           await user.click(
             screen.getByRole("button", { name: "Conferir lançamentos" }),
           );
           expect(await screen.findByText("Compra dezembro")).toBeTruthy();
           expect(screen.queryByText("Não veio do arquivo")).toBeNull();
-          const periodSelect = screen.getByLabelText("Mês da importação");
-          await user.selectOptions(periodSelect, "2026-11");
+          const periodSelect = screen.getByRole("combobox", {
+            name: "Mês da importação",
+          });
+          expect(periodSelect.textContent).toBe("dezembro de 2026");
+          await chooseMonth(periodSelect, "novembro de 2026");
           expect(await screen.findByText("Compra novembro")).toBeTruthy();
-          await user.selectOptions(
-            screen.getByLabelText("Mês da importação"),
-            "2026-10",
+          await chooseMonth(
+            screen.getByRole("combobox", { name: "Mês da importação" }),
+            "outubro de 2026",
           );
           expect(
             await screen.findByText(
               "Nenhum lançamento desta importação está disponível neste mês.",
             ),
           ).toBeTruthy();
-          await user.selectOptions(
-            screen.getByLabelText("Mês da importação"),
-            "2026-12",
+          await chooseMonth(
+            screen.getByRole("combobox", { name: "Mês da importação" }),
+            "dezembro de 2026",
           );
           await screen.findByText("Compra dezembro");
           await user.click(

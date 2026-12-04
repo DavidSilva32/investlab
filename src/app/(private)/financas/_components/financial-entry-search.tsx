@@ -1,7 +1,7 @@
 "use client";
 
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { ArrowRight, Search } from "lucide-react";
+import { ArrowRight, ChevronDown, Search } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,8 +12,20 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { apiRequest } from "@/lib/api-client";
 import {
   financialEntrySearchPath,
@@ -23,6 +35,8 @@ import {
 } from "@/lib/financial-entry-search";
 import { queryKeys } from "@/lib/query-keys";
 import { formatCurrency } from "@/lib/utils";
+
+const allCategories = "all-categories";
 
 const dateFormatter = new Intl.DateTimeFormat("pt-BR", {
   dateStyle: "short",
@@ -145,26 +159,44 @@ export function FinancialEntrySearch({
               </Button>
             </div>
           </div>
-          <details className="rounded-lg border px-3">
-            <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">
-              Filtros
-            </summary>
-            <div className="grid gap-3 pb-3 sm:grid-cols-2">
+          <Collapsible className="rounded-lg border">
+            <CollapsibleTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                className="group min-h-11 w-full justify-between px-3"
+              >
+                Filtros
+                <ChevronDown
+                  aria-hidden="true"
+                  className="transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none"
+                />
+              </Button>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="grid gap-3 px-3 pb-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="financial-search-category">Categoria</Label>
-                <select
-                  id="financial-search-category"
-                  className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:ring-1 focus-visible:ring-ring"
-                  value={category}
-                  onChange={(event) => setCategory(event.target.value)}
+                <Select
+                  value={category || allCategories}
+                  onValueChange={(value) =>
+                    setCategory(value === allCategories ? "" : value)
+                  }
                 >
-                  <option value="">Todas</option>
-                  {categories.map(({ id, name }) => (
-                    <option key={id} value={id}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger
+                    id="financial-search-category"
+                    className="min-h-11"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={allCategories}>Todas</SelectItem>
+                    {categories.map(({ id, name }) => (
+                      <SelectItem key={id} value={id}>
+                        {name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="financial-search-amount">
@@ -211,8 +243,8 @@ export function FinancialEntrySearch({
               >
                 Limpar filtros
               </Button>
-            </div>
-          </details>
+            </CollapsibleContent>
+          </Collapsible>
         </form>
         {submitted && (
           <div className="space-y-2" aria-label="Resultados da busca">
