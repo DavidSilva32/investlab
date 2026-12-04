@@ -266,6 +266,98 @@ describe("FinancialOverview", () => {
     ).toHaveLength(0);
   });
 
+  it("opens the month and focuses the exact account linked from the dashboard", async () => {
+    state.searchParams = "mes=2027-01&lancamento=only-this";
+    const entry = {
+      id: "only-this",
+      kind: "EXPENSE",
+      description: "Conta indicada",
+      categoryId,
+      categoryName: "Moradia",
+      expectedDate: "2027-01-04",
+      expectedAmount: "20.00",
+      actualAmount: null,
+      actualDate: null,
+    };
+    api.request.mockImplementation((url: string) =>
+      url === "/api/finance-overview?month=2027-01"
+        ? Promise.resolve({
+            ...overview,
+            entries: [
+              entry,
+              { ...entry, id: "other", description: "Outra conta" },
+            ],
+          })
+        : Promise.resolve({}),
+    );
+    renderFinance();
+    const user = userEvent.setup();
+    expect(
+      await screen.findByText("Mostrando o lançamento selecionado."),
+    ).toBeTruthy();
+    expect(screen.getByText("Conta indicada")).toBeTruthy();
+    expect(screen.queryByText("Outra conta")).toBeNull();
+    const heading = screen.getByRole("heading", {
+      name: "Lançamentos e vencimentos",
+    });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    await user.click(
+      screen.getByRole("button", { name: "Ver todos os lançamentos" }),
+    );
+    expect(await screen.findByText("Outra conta")).toBeTruthy();
+  });
+
+  it("opens a linked recurrence by itself and allows seeing the other models", async () => {
+    state.searchParams = "mes=2027-01&gerenciar=recorrencias&recorrencia=one";
+    const recurrence = {
+      id: "one",
+      kind: "EXPENSE",
+      description: "Conta recorrente indicada",
+      categoryId,
+      amount: "20.00",
+      frequency: "MONTHLY",
+      firstDueDate: "2027-01-04",
+      essential: false,
+      active: true,
+    };
+    api.request.mockImplementation((url: string) => {
+      if (url.startsWith("/api/finance-overview"))
+        return Promise.resolve(overview);
+      if (url === "/api/financial-recurrences?month=2027-01")
+        return Promise.resolve({
+          recurrences: [
+            recurrence,
+            { ...recurrence, id: "two", description: "Outra recorrência" },
+          ],
+        });
+      return Promise.resolve({});
+    });
+    renderFinance();
+    const user = userEvent.setup();
+    expect(await screen.findByText("Conta recorrente indicada")).toBeTruthy();
+    expect(screen.queryByText("Outra recorrência")).toBeNull();
+    await user.click(
+      screen.getByRole("button", { name: "Ver todas as recorrências" }),
+    );
+    expect(await screen.findByText("Outra recorrência")).toBeTruthy();
+    await user.keyboard("{Escape}");
+    expect(
+      screen.queryByRole("dialog", { name: "Gerenciar recorrências" }),
+    ).toBeNull();
+  });
+
+  it("gives a recoverable message when the linked recurrence no longer exists", async () => {
+    state.searchParams =
+      "mes=2027-99&gerenciar=recorrencias&recorrencia=missing";
+    renderFinance();
+    expect(
+      await screen.findByText(/A recorrência não está mais disponível/),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Ver todas as recorrências" }),
+    ).toBeTruthy();
+  });
+
   it.each(["panel", "finances", "removed"])(
     "locates a previous-year expense saved from %s only when requested",
     async (source) => {

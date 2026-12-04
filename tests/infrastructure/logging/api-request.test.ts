@@ -107,6 +107,34 @@ describe("withApiRequestLogging", () => {
     expect(terms.hasAcceptedCurrentTerms).toHaveBeenCalledWith("owner-1");
   });
 
+  it("only enters the upcoming-bills handler as the authenticated account owner", async () => {
+    const route = "/api/financial-entries/upcoming-bills";
+    const endpoint = vi.fn(async (_request: Request) =>
+      Response.json({ owner: getDataOwnerId() }),
+    );
+    const handler = withApiRequestLogging("GET", route, endpoint);
+    const request = () =>
+      new Request(`https://investlab.test${route}?userId=ignored`);
+    const actor = authorization.user;
+    authorization.user = null;
+    expect((await handler(request())).status).toBe(401);
+    expect(endpoint).not.toHaveBeenCalled();
+
+    authorization.user = actor;
+    terms.hasAcceptedCurrentTerms.mockResolvedValueOnce(false);
+    expect((await handler(request())).status).toBe(428);
+    expect(endpoint).not.toHaveBeenCalled();
+
+    const own = await handler(request());
+    expect(own.status).toBe(200);
+    expect(await own.json()).toEqual({ owner: "owner-1" });
+
+    support.token = "test-support";
+    support.active = { targetUserId: "different-owner" };
+    expect((await handler(request())).status).toBe(403);
+    expect(endpoint).toHaveBeenCalledOnce();
+  });
+
   it("replaces malformed request IDs and passes the generated ID downstream", async () => {
     vi.spyOn(console, "info").mockImplementation(() => undefined);
     const handler = withApiRequestLogging(

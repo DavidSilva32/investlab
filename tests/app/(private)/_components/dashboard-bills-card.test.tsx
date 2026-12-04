@@ -1,0 +1,113 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { DashboardBillsCard } from "@/app/(private)/_components/dashboard-bills-card";
+import type { FinancialBill } from "@/lib/financial-bills";
+
+const request = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api-client", () => ({ apiRequest: request }));
+
+afterEach(() => {
+  cleanup();
+  request.mockReset();
+});
+
+function show() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <DashboardBillsCard />
+    </QueryClientProvider>,
+  );
+}
+
+it("labels projection, includes direct links, keeps the list short and lets the user expand it", async () => {
+  const user = userEvent.setup();
+  const due: FinancialBill = {
+    id: "weekly",
+    source: "recurrence",
+    description: "Conta semanal",
+    amount: "39.90",
+    dueDate: "2027-01-02",
+  };
+  request.mockResolvedValue({
+    overdueSince: "2026-01-01",
+    through: "2027-01-07",
+    overdue: Array.from({ length: 4 }, (_, i) => ({
+      id: `bill ${i}`,
+      source: "entry",
+      description: `Conta ${i}`,
+      amount: null,
+      dueDate: "2026-12-30",
+    })),
+    upcoming: [due],
+  });
+  show();
+  expect(screen.getByText("Carregando contas…")).toBeTruthy();
+  expect(
+    (await screen.findByRole("link", { name: /^Conta 0/ })).getAttribute(
+      "href",
+    ),
+  ).toBe("/financas?mes=2026-12&lancamento=bill%200");
+  const recurring = screen.getByRole("link", { name: /^Conta semanal/ });
+  expect(recurring.textContent).toContain("Recorrência prevista");
+  expect(recurring.getAttribute("href")).toBe(
+    "/financas?mes=2027-01&gerenciar=recorrencias&recorrencia=weekly",
+  );
+  expect(screen.getAllByText("Sem valor").length).toBeGreaterThan(0);
+  const showMore = screen.getByText("Ver mais (1)");
+  const detail = showMore.closest("details");
+  expect(detail?.open).toBe(false);
+  await user.click(showMore);
+  expect(detail?.open).toBe(true);
+  expect(screen.getByRole("link", { name: /^Conta 3/ })).toBeTruthy();
+});
+
+it("keeps the working group when only one group has bills", async () => {
+  request.mockResolvedValue({
+    overdueSince: "2026-01-01",
+    through: "2027-01-07",
+    overdue: [],
+    upcoming: [
+      {
+        id: "only",
+        source: "entry",
+        description: "Uma conta",
+        dueDate: "2027-01-07",
+        amount: "2.00",
+      },
+    ],
+  });
+  show();
+  await screen.findByRole("link", { name: /Uma conta/ });
+  expect(screen.queryByText("Vencidas", { exact: true })).toBeNull();
+});
+
+it("shows read failure separately from an empty period and retries without mutation", async () => {
+  const user = userEvent.setup();
+  request.mockRejectedValueOnce(new Error("Falha")).mockResolvedValueOnce({
+    overdueSince: "2026-01-01",
+    through: "2027-01-07",
+    overdue: [],
+    upcoming: [],
+  });
+  show();
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Não foi possível carregar as contas.",
+  );
+  await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
+  expect(
+    await screen.findByText("Nenhuma conta pendente nesse período."),
+  ).toBeTruthy();
+  expect(request.mock.calls).toEqual(
+    Array.from({ length: 2 }, () => [
+      "/api/financial-entries/upcoming-bills",
+      undefined,
+      "Não foi possível carregar as contas.",
+    ]),
+  );
+});

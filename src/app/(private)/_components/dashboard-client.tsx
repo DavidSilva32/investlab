@@ -1,6 +1,7 @@
 "use client";
 
 import type { DashboardObjective } from "@/app/(private)/_components/dashboard-destinations-overview";
+import { DashboardBillsCard } from "@/app/(private)/_components/dashboard-bills-card";
 import { DashboardGoalChooser } from "@/app/(private)/_components/dashboard-goal-chooser";
 import { DashboardSummary } from "@/app/(private)/_components/dashboard-summary";
 import { DashboardLearningEntry } from "@/app/(private)/_components/dashboard-learning-entry";
@@ -106,6 +107,7 @@ export function DashboardClient({
       {showGoalChooser && <DashboardGoalChooser />}
       <DashboardLearningEntry />
       <DashboardFinancesCard query={financeQuery} />
+      {supportView === false && <DashboardBillsCard />}
       {overviewQuery.isError && error && (
         <div role="alert" className="space-y-2 text-sm text-destructive">
           <p>{error}</p>
