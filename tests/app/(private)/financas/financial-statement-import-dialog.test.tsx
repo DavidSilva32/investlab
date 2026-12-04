@@ -303,7 +303,15 @@ describe("FinancialStatementImportDialog", () => {
     await userEvent.click(all);
     expect(screen.getByText("Todas as linhas (7)")).toBeTruthy();
     expect(screen.getAllByDisplayValue("Compra conhecida")).toHaveLength(2);
-    expect(screen.getByText("Linhas já importadas (1)")).toBeTruthy();
+    const alreadyImported = screen.getByRole("button", {
+      name: "Linhas já importadas (1)",
+    });
+    expect(alreadyImported.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("Linha 6: Entrada registrada")).toBeNull();
+    alreadyImported.focus();
+    await userEvent.keyboard(" ");
+    expect(alreadyImported.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("Linha 6: Entrada registrada")).toBeTruthy();
 
     await userEvent.click(
       screen.getByRole("button", { name: "Voltar à revisão" }),

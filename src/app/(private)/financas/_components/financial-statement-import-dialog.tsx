@@ -1,9 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { CheckCircle2, FileSpreadsheet } from "lucide-react";
+import { CheckCircle2, ChevronDown, FileSpreadsheet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import {
   Dialog,
   DialogContent,
@@ -12,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -583,26 +589,33 @@ export function FinancialStatementImportDialog({
               aria-label="Primeiro olhar do mês"
               className="space-y-3 rounded-lg border bg-muted/20 p-4"
             >
-              <label className="block text-sm font-semibold">
-                Mês dos registros
-                <select
-                  className="mt-1 block min-h-11 w-full rounded-md border bg-background px-2 font-normal"
+              <div className="space-y-1.5">
+                <Label htmlFor="financial-import-receipt-month">
+                  Mês dos registros
+                </Label>
+                <Select
                   value={reviewMonth}
-                  onChange={(event) =>
-                    setSelectedReviewMonth(event.target.value)
-                  }
+                  onValueChange={setSelectedReviewMonth}
                 >
-                  {importedMonths.map((period) => (
-                    <option key={period} value={period}>
-                      {new Intl.DateTimeFormat("pt-BR", {
-                        month: "long",
-                        year: "numeric",
-                        timeZone: "UTC",
-                      }).format(new Date(period + "-01T00:00:00Z"))}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  <SelectTrigger
+                    id="financial-import-receipt-month"
+                    className="min-h-11"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {importedMonths.map((period) => (
+                      <SelectItem key={period} value={period}>
+                        {new Intl.DateTimeFormat("pt-BR", {
+                          month: "long",
+                          year: "numeric",
+                          timeZone: "UTC",
+                        }).format(new Date(period + "-01T00:00:00Z"))}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
               {renderMonthSummary(reviewMonth)}
             </section>
           )}
@@ -833,18 +846,30 @@ export function FinancialStatementImportDialog({
                 )}
               </div>
               {showingAllRows && alreadyImportedRows.length > 0 && (
-                <details className="rounded-md border p-3 text-sm">
-                  <summary className="cursor-pointer">
-                    Linhas já importadas ({alreadyImportedRows.length})
-                  </summary>
-                  <ul className="mt-2 max-h-32 list-disc space-y-1 overflow-y-auto pl-5 text-xs text-muted-foreground">
-                    {alreadyImportedRows.map((row) => (
-                      <li key={row.sourceRow} className="break-words">
-                        Linha {row.sourceRow}: {row.description}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
+                <Collapsible className="rounded-md border text-sm">
+                  <CollapsibleTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="group min-h-11 w-full justify-between px-3"
+                    >
+                      Linhas já importadas ({alreadyImportedRows.length})
+                      <ChevronDown
+                        aria-hidden="true"
+                        className="transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none"
+                      />
+                    </Button>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <ul className="max-h-32 list-disc space-y-1 overflow-y-auto px-3 pb-3 pl-7 text-xs text-muted-foreground">
+                      {alreadyImportedRows.map((row) => (
+                        <li key={row.sourceRow} className="break-words">
+                          Linha {row.sourceRow}: {row.description}
+                        </li>
+                      ))}
+                    </ul>
+                  </CollapsibleContent>
+                </Collapsible>
               )}
               <div className="hidden max-h-[42vh] overflow-y-auto overflow-x-hidden rounded-md border lg:block">
                 <table className="w-full table-fixed text-sm">

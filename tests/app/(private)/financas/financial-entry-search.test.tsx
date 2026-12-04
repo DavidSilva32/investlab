@@ -120,14 +120,30 @@ it("refines, clears and retries a search without exposing the transport error", 
   const user = userEvent.setup();
   setup();
   await user.click(screen.getByRole("button", { name: "Buscar lançamento" }));
-  await user.click(screen.getByText("Filtros"));
+  const filters = screen.getByRole("button", { name: "Filtros" });
+  expect(filters.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByRole("combobox", { name: "Categoria" })).toBeNull();
+  filters.focus();
+  await user.keyboard("{Enter}");
+  expect(filters.getAttribute("aria-expanded")).toBe("true");
   const term = screen.getByLabelText("Descrição");
   const amount = screen.getByLabelText("Valor exato (R$)");
-  const category = screen.getByLabelText("Categoria");
+  const category = screen.getByRole("combobox", { name: "Categoria" });
   const clear = screen.getByRole("button", { name: "Limpar filtros" });
   const submit = screen.getByRole("button", { name: "Buscar" });
   expect(clear.hasAttribute("disabled")).toBe(true);
-  await user.selectOptions(category, "market");
+  expect(category.textContent).toBe("Todas");
+  category.focus();
+  await user.keyboard("{ArrowDown}");
+  expect(await screen.findByRole("option", { name: "Todas" })).toBeTruthy();
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole("option", { name: "Todas" }),
+    ),
+  );
+  await user.keyboard("{ArrowDown}{Enter}");
+  expect(category.textContent).toBe("Mercado");
+  expect(screen.queryByRole("listbox")).toBeNull();
   await user.type(term, "Mercado");
   await user.type(amount, "49.900");
   await user.click(submit);
@@ -161,7 +177,7 @@ it("refines, clears and retries a search without exposing the transport error", 
   await waitFor(() => expect(api.request).toHaveBeenCalledTimes(3));
   expect(requestBody(2)).toEqual({ term: "Mercado", page: 1 });
   expect((amount as HTMLInputElement).value).toBe("");
-  expect((category as HTMLSelectElement).value).toBe("");
+  expect(category.textContent).toBe("Todas");
   expect(await screen.findByText(/Nenhum lançamento encontrado/)).toBeTruthy();
 
   api.request.mockResolvedValueOnce(empty);
