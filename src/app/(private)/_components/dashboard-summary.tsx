@@ -23,6 +23,7 @@ export function DashboardSummary({
   emergencyReserve,
   reserveObservation,
   financeCompleteness,
+  showGoalChooser = false,
   objectives,
   destinationsLoading,
   destinationsUnavailable,
@@ -48,6 +49,7 @@ export function DashboardSummary({
     observedOn: string;
   } | null;
   financeCompleteness?: "no_data" | "recorded_only";
+  showGoalChooser?: boolean;
   objectives?: DashboardObjective[];
   destinationsLoading?: boolean;
   destinationsUnavailable?: boolean;
@@ -78,7 +80,7 @@ export function DashboardSummary({
     : getDashboardNextActions({
         missingValueCount: insights.unvaluedPositions,
         reserve: reserveObservation ? emergencyReserve : undefined,
-        financeCompleteness,
+        financeCompleteness: showGoalChooser ? undefined : financeCompleteness,
       });
 
   const quickActions = (
@@ -115,7 +117,7 @@ export function DashboardSummary({
     return (
       <div className="space-y-4">
         <DashboardNextAction actions={priorities} />
-        {quickActions}
+        {!showGoalChooser && quickActions}
         {(showDestinations || showEmergencyReserve) && (
           <div className="grid items-stretch gap-4 xl:grid-cols-2">
             {showDestinations && (

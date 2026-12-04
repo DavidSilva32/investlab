@@ -12,6 +12,9 @@ const mocks = vi.hoisted(() => ({
   routerReplace: vi.fn(),
   supportView: false as boolean | null | "error",
   financeCompleteness: undefined as undefined | "no_data",
+  history: undefined as
+    | undefined
+    | { months: { expectedRecordCount: number; actualRecordCount: number }[] },
 }));
 
 vi.mock("@/components/app-page-skeleton", () => ({
@@ -21,7 +24,10 @@ vi.mock("@/components/app-page-skeleton", () => ({
 vi.mock("@/app/(private)/_components/dashboard-finances-card", () => ({
   useDashboardFinanceOverview: () => ({
     isSuccess: mocks.financeCompleteness === "no_data",
-    data: { summary: { completeness: mocks.financeCompleteness } },
+    data: {
+      summary: { completeness: mocks.financeCompleteness },
+      history: mocks.history,
+    },
   }),
   DashboardFinancesCard: () => <p>Resumo financeiro do dashboard</p>,
 }));
@@ -194,6 +200,7 @@ describe("DashboardClient", () => {
     mocks.routerReplace.mockReset();
     mocks.supportView = false;
     mocks.financeCompleteness = undefined;
+    mocks.history = undefined;
     window.history.replaceState(null, "", "/");
   });
 
@@ -220,6 +227,95 @@ describe("DashboardClient", () => {
     renderDashboard();
     expect(await screen.findByText("Estado do mês: no_data")).toBeTruthy();
   });
+
+  it("offers two direct paths for an empty account, including its automatic reserve", async () => {
+    mocks.financeCompleteness = "no_data";
+    mocks.history = {
+      months: [{ expectedRecordCount: 0, actualRecordCount: 0 }],
+    };
+    const fetchMock = vi.fn((url: string, _options?: RequestInit) =>
+      dashboardResponse(url, overview, {
+        objectives: [
+          {
+            id: "reserve",
+            kind: "RESERVE",
+            currentValue: null,
+            targetAmount: null,
+          },
+        ],
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    renderDashboard();
+    expect(
+      (
+        await screen.findByRole("link", { name: "Organizar meu mês" })
+      ).getAttribute("href"),
+    ).toBe("/financas?novo=lancamento");
+    expect(
+      screen
+        .getByRole("link", { name: "Acompanhar meus investimentos" })
+        .getAttribute("href"),
+    ).toBe("/carteira");
+    const skip = screen.getByRole("button", { name: "Pular por agora" });
+    fireEvent.click(skip);
+    expect(
+      screen.queryByRole("link", { name: "Organizar meu mês" }),
+    ).toBeNull();
+    const show = screen.getByRole("button", {
+      name: "Ver opções para começar",
+    });
+    expect(document.activeElement).toBe(show);
+    expect(screen.getByText("Resumo financeiro do dashboard")).toBeTruthy();
+    fireEvent.click(show);
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Pular por agora" }),
+    );
+    expect(
+      fetchMock.mock.calls.every(([, options]) => options === undefined),
+    ).toBe(true);
+  });
+
+  it.each([
+    [{ expectedRecordCount: 0, actualRecordCount: 1 }, []],
+    [{ expectedRecordCount: 1, actualRecordCount: 0 }, []],
+    [
+      { expectedRecordCount: 0, actualRecordCount: 0 },
+      [{ id: "trip", kind: "CUSTOM", currentValue: null, targetAmount: 400 }],
+    ],
+    [
+      { expectedRecordCount: 0, actualRecordCount: 0 },
+      [{ id: "reserve", kind: "RESERVE", currentValue: 0, targetAmount: null }],
+    ],
+    [
+      { expectedRecordCount: 0, actualRecordCount: 0 },
+      [
+        {
+          id: "reserve",
+          kind: "RESERVE",
+          currentValue: null,
+          targetAmount: 800,
+        },
+      ],
+    ],
+  ])(
+    "keeps the regular dashboard when there is prior financial activity or a configured goal",
+    async (month, objectives) => {
+      mocks.financeCompleteness = "no_data";
+      mocks.history = { months: [month] };
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((url: string) =>
+          dashboardResponse(url, overview, { objectives }),
+        ),
+      );
+      renderDashboard();
+      await screen.findByText(`Objetivos configurados: ${objectives.length}`);
+      expect(
+        screen.queryByRole("link", { name: "Organizar meu mês" }),
+      ).toBeNull();
+    },
+  );
 
   it("passes the reserve observation to the summary and opens its B3 importer", async () => {
     vi.stubGlobal(
