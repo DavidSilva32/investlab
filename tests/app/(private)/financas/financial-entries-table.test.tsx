@@ -159,9 +159,11 @@ describe("FinancialEntriesTable", () => {
 
     const row = screen.getByRole("row", { name: /Aluguel/ });
     expect(within(row).getByRole("cell", { name: "Aluguel" })).toBeTruthy();
-    expect(within(row).getByRole("cell", { name: "Recorrente" })).toBeTruthy();
+    expect(within(row).getByRole("cell", { name: /Recorrente$/ })).toBeTruthy();
     expect(
-      within(row).getByRole("cell", { name: "Moradia" }).querySelector("svg"),
+      within(row)
+        .getByRole("cell", { name: /Moradia$/ })
+        .querySelector("svg"),
     ).toBeTruthy();
     await user.click(
       screen.getByRole("button", { name: "Ações para Aluguel" }),
@@ -185,7 +187,7 @@ describe("FinancialEntriesTable", () => {
       />,
     );
 
-    const categoryCell = screen.getByRole("cell", { name: "Veterinário" });
+    const categoryCell = screen.getByRole("cell", { name: /Veterinário$/ });
     expect(categoryCell.querySelector("svg")).toBeTruthy();
   });
 
@@ -456,6 +458,33 @@ describe("FinancialEntriesTable", () => {
       expect(screen.getByRole("cell", { name: "Salário" })).toBeTruthy();
       expect(screen.getByRole("cell", { name: "Internet" })).toBeTruthy();
     }
+  });
+
+  it("lets the mobile sort controls reorder the same entries", async () => {
+    const user = userEvent.setup();
+    render(
+      <FinancialEntriesTable
+        entries={[
+          entry,
+          { ...entry, id: "entry-salary", description: "Salário" },
+        ]}
+        readOnly
+        onEdit={() => {}}
+      />,
+    );
+
+    await user.click(screen.getByRole("combobox", { name: "Ordenar por" }));
+    await user.click(await screen.findByRole("option", { name: "Lançamento" }));
+    expect(
+      within(screen.getAllByRole("row")[1]).getByText("Aluguel"),
+    ).toBeTruthy();
+    await user.click(
+      screen.getByRole("button", { name: "Mudar para ordem decrescente" }),
+    );
+    expect(
+      within(screen.getAllByRole("row")[1]).getByText("Salário"),
+    ).toBeTruthy();
+    expect(screen.getAllByRole("cell", { name: "Aluguel" })).toHaveLength(1);
   });
 
   it("keeps entries without dates after dated entries", () => {
