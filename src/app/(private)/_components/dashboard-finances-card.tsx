@@ -11,6 +11,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useAdminSupportView } from "@/components/app-shell";
 
 type FinanceSummary = {
+  history?: {
+    months: Array<{ expectedRecordCount: number; actualRecordCount: number }>;
+  };
   summary: {
     expectedIncome: string | null;
     realizedIncome: string | null;

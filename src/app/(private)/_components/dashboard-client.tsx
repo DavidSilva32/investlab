@@ -1,6 +1,7 @@
 "use client";
 
 import type { DashboardObjective } from "@/app/(private)/_components/dashboard-destinations-overview";
+import { DashboardGoalChooser } from "@/app/(private)/_components/dashboard-goal-chooser";
 import { DashboardSummary } from "@/app/(private)/_components/dashboard-summary";
 import { DashboardLearningEntry } from "@/app/(private)/_components/dashboard-learning-entry";
 import {
@@ -82,8 +83,27 @@ export function DashboardClient({
         <AppContentSkeleton title="Dashboard" variant="dashboard" />
       </div>
     );
+  const showGoalChooser =
+    supportView === false &&
+    !openImportOnLoad &&
+    overview.positions.length === 0 &&
+    objectivesQuery.isSuccess &&
+    objectivesQuery.data.objectives?.every(
+      (objective) =>
+        objective.kind === "RESERVE" &&
+        objective.currentValue === null &&
+        objective.targetAmount === null,
+    ) === true &&
+    financeQuery.isSuccess &&
+    financeQuery.data.summary.completeness === "no_data" &&
+    financeQuery.data.history?.months.every(
+      (month) =>
+        month.expectedRecordCount === 0 && month.actualRecordCount === 0,
+    ) === true;
+
   return (
     <div className="space-y-4">
+      {showGoalChooser && <DashboardGoalChooser />}
       <DashboardLearningEntry />
       <DashboardFinancesCard query={financeQuery} />
       {overviewQuery.isError && error && (
@@ -111,6 +131,7 @@ export function DashboardClient({
       )}
       <DashboardSummary
         {...overview}
+        showGoalChooser={showGoalChooser}
         manualPositions={overview.positions}
         financeCompleteness={
           financeQuery.isSuccess

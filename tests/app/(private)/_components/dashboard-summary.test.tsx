@@ -36,6 +36,7 @@ function renderDashboard(input: {
   objectives?: typeof objectives;
   reserve?: boolean;
   financeCompleteness?: "no_data" | "recorded_only";
+  showGoalChooser?: boolean;
   onObjectivesOpenChange?: (open: boolean) => void;
   onOpenReserve?: () => void;
   onOpenImport?: () => void;
@@ -111,6 +112,20 @@ describe("DashboardSummary", () => {
         .getByRole("link", { name: "Registrar lançamento" })
         .getAttribute("href"),
     ).toBe("/financas?novo=lancamento");
+  });
+
+  it("does not duplicate portfolio tips and the new entry link while the goal chooser is shown", () => {
+    renderDashboard({
+      positions: [],
+      objectives: [],
+      reserve: false,
+      financeCompleteness: "no_data",
+      showGoalChooser: true,
+    });
+    expect(screen.queryByText("Sua carteira começa aqui")).toBeNull();
+    expect(
+      screen.queryByRole("link", { name: "Registrar lançamento" }),
+    ).toBeNull();
   });
 
   it("avoids suggesting tasks when records and the reserve are already up to date", () => {
