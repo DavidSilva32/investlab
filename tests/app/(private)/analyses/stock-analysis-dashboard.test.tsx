@@ -482,78 +482,136 @@ describe("StockAnalysisDashboard", () => {
     ).toBeNull();
   });
 
-  it("shows a verified quote while the CVM analysis request is pending", async () => {
+  it("uses a single quote request even when analysis is slow", async () => {
     let resolveAnalysis!: (response: Response) => void;
     const analysisResponse = new Promise<Response>((resolve) => {
       resolveAnalysis = resolve;
     });
-    const fetcher = vi.fn((input: RequestInfo | URL) =>
-      String(input).endsWith("/market")
-        ? Promise.resolve(
-            jsonResponse({
-              ticker: "PETR4",
-              cnpj: analysis.cnpj,
-              companyName: "Petrobras",
-              price: 30,
-              priceUpdatedAt: "2026-09-19T15:30:00-03:00",
-              changePercent: null,
-            }),
-          )
-        : analysisResponse,
-    );
+    const fetcher = vi.fn((_input: RequestInfo | URL) => analysisResponse);
     vi.stubGlobal("fetch", fetcher);
     render(<StockAnalysisDashboard initialTicker="PETR4" />);
 
-    expect(await screen.findByRole("heading", { name: "PETR4" })).toBeTruthy();
-    expect(screen.getByText(/R\$\s*30,00/)).toBeTruthy();
-    expect(
-      screen.getByText("Cotação carregada; consultando demonstrativos da CVM."),
-    ).toBeTruthy();
-    expect(
-      screen.queryByText("Como os números mudaram nos últimos cinco anos"),
-    ).toBeNull();
-
-    resolveAnalysis(jsonResponse(analysis));
-    expect(
-      await screen.findByText("Como os números mudaram nos últimos cinco anos"),
-    ).toBeTruthy();
-  });
-
-  it("keeps the market quote visible and offers a fundamentals retry after failure", async () => {
-    let rejectAnalysis!: (response: Response) => void;
-    const analysisResponse = new Promise<Response>((_resolve, reject) => {
-      rejectAnalysis = reject;
+    await screen.findByText("Carregando análise...");
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 150));
     });
-    const fetcher = vi.fn((input: RequestInfo | URL) =>
-      String(input).endsWith("/market")
-        ? Promise.resolve(
-            jsonResponse({
-              ticker: "PETR4",
-              cnpj: analysis.cnpj,
-              companyName: "Petrobras",
-              price: 30,
-              priceUpdatedAt: "2026-09-19T15:30:00-03:00",
-              changePercent: null,
-            }),
-          )
-        : analysisResponse,
-    );
-    vi.stubGlobal("fetch", fetcher);
-    render(<StockAnalysisDashboard initialTicker="PETR4" />);
-
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0]?.[0]).toBe("/api/analyses/stocks/PETR4");
+    resolveAnalysis(jsonResponse(analysis));
     expect(await screen.findByRole("heading", { name: "PETR4" })).toBeTruthy();
     expect(screen.getByText(/R\$\s*30,00/)).toBeTruthy();
-    rejectAnalysis(jsonResponse({ message: "offline" }, 502));
-    expect(
-      await screen.findByText(
-        "Os fundamentos da CVM não foram carregados. A cotação acima continua disponível.",
-      ),
-    ).toBeTruthy();
-    const retry = screen.getByRole("button", { name: "Tentar novamente" });
-    await userEvent.setup().click(retry);
-    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3));
-    expect(fetcher.mock.calls[2]?.[0]).toBe("/api/analyses/stocks/PETR4");
   });
+
+  it.each([
+    ["30", "30s"],
+    ["90", "2 min"],
+    ["78076", "22 h"],
+  ])(
+    "keeps Retry-After of %s seconds on a blocked analysis and shows %s",
+    async (seconds, label) => {
+      const fetcher = vi
+        .fn()
+        .mockResolvedValue(
+          jsonResponse(
+            { message: "Fonte de cotações temporariamente indisponível." },
+            429,
+            { "retry-after": seconds },
+          ),
+        );
+      vi.stubGlobal("fetch", fetcher);
+      render(<StockAnalysisDashboard initialTicker="PETR4" />);
+      expect(
+        await screen.findByRole("button", {
+          name: `Tente novamente em ${label}`,
+        }),
+      ).toHaveProperty("disabled", true);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([78076, undefined])(
+    "keeps the saved analysis visible when quote wait is %s",
+    async (retryAfterSeconds) => {
+      let next = {
+        ...analysis,
+        price: null as number | null,
+        changePercent: null as number | null,
+        priceUpdatedAt: null as string | null,
+        marketRateLimited: true,
+        history: [],
+        historyStatus: "unavailable",
+        historyFailure: { reason: "rate_limited", retryAfterSeconds },
+        fundamentalsRefresh: {
+          status: "idle",
+          retryAfter: null,
+          errorCode: null,
+        },
+      };
+      const fetcher = vi.fn((input: RequestInfo | URL) =>
+        Promise.resolve(
+          String(input).includes("/search?")
+            ? jsonResponse({
+                results: [{ ticker: "PETR4", name: "Petrobras" }],
+              })
+            : jsonResponse(next),
+        ),
+      );
+      const analysisCalls = () =>
+        fetcher.mock.calls.filter(([url]) =>
+          String(url).includes("/stocks/PETR4"),
+        );
+      vi.stubGlobal("fetch", fetcher);
+      render(<StockAnalysisDashboard />);
+      const input = screen.getByRole("combobox");
+      fireEvent.change(input, { target: { value: "PETR4" } });
+      await userEvent
+        .setup()
+        .click(await screen.findByRole("option", { name: /PETR4.*Petrobras/ }));
+      expect(
+        await screen.findByText(
+          "A fonte limitou novas cotações. Mostramos apenas os dados disponíveis.",
+        ),
+      ).toBeTruthy();
+      expect(screen.getByText("18,4%")).toBeTruthy();
+      expect(screen.queryByText(/R\$\s*30,00/)).toBeNull();
+      expect(analysisCalls().map(([url]) => url)).toEqual([
+        "/api/analyses/stocks/PETR4",
+      ]);
+      expect(toast.success).toHaveBeenCalledWith(
+        "Dados disponíveis de PETR4 carregados.",
+        { id: "stock-analysis-load" },
+      );
+      if (retryAfterSeconds) {
+        expect(
+          screen.getByRole("button", { name: "Tente novamente em 22 h" }),
+        ).toHaveProperty("disabled", true);
+        fireEvent.change(input, { target: { value: "PETR" } });
+        await userEvent
+          .setup()
+          .click(
+            await screen.findByRole("option", { name: /PETR4.*Petrobras/ }),
+          );
+        expect(analysisCalls()).toHaveLength(1);
+      } else {
+        next = {
+          ...next,
+          price: 30,
+          marketRateLimited: false,
+          historyStatus: "available",
+          fundamentalsRefresh: {
+            status: "completed",
+            retryAfter: null,
+            errorCode: null,
+          },
+        };
+        await userEvent
+          .setup()
+          .click(screen.getByRole("button", { name: "Atualizar cotação" }));
+        expect(await screen.findByText(/R\$\s*30,00/)).toBeTruthy();
+        expect(analysisCalls()).toHaveLength(2);
+      }
+    },
+  );
 
   it("labels the last observed quote and retrieval time of stale financial data", async () => {
     vi.stubGlobal(
