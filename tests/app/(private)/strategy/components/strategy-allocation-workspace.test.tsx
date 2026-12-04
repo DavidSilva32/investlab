@@ -14,14 +14,12 @@ const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 const searchParams = vi.hoisted(() => vi.fn(() => new URLSearchParams()));
 vi.mock("sonner", () => ({ toast }));
 vi.mock("next/navigation", () => ({ useSearchParams: searchParams }));
-vi.mock(
-  "@/app/(private)/strategy/_components/next-contribution-stock-opportunities",
-  () => ({
-    NextContributionStockOpportunities: () => (
-      <div data-testid="next-contribution-stock-opportunities" />
-    ),
-  }),
-);
+
+const scrollIntoView = vi.fn();
+Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+  configurable: true,
+  value: scrollIntoView,
+});
 
 Object.defineProperty(globalThis, "ResizeObserver", {
   configurable: true,
@@ -179,6 +177,7 @@ afterEach(() => {
   toast.success.mockReset();
   baseProps.onSaved.mockReset();
   baseProps.onActivated.mockReset();
+  scrollIntoView.mockReset();
 });
 
 describe("StrategyAllocationWorkspace", () => {
@@ -271,9 +270,8 @@ describe("StrategyAllocationWorkspace", () => {
     ).toBeTruthy();
     expect(screen.getByText("Patrimônio da carteira")).toBeTruthy();
     expect(screen.getByText("Distribuição atual")).toBeTruthy();
-    expect(
-      screen.getByTestId("next-contribution-stock-opportunities"),
-    ).toBeTruthy();
+    expect(screen.queryByText("Ações da carteira")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
     expect(screen.getAllByText("30,00%").length).toBeGreaterThan(0);
     expect(screen.getByText("10%")).toBeTruthy();
     const learningLink = screen.getByRole("link", {
@@ -743,7 +741,58 @@ describe("StrategyAllocationWorkspace", () => {
     expect(await screen.findByText(title)).toBeTruthy();
   });
 
-  it("shows amount validation inline and safe API or network simulation errors via toast", async () => {
+  it("focuses and reveals the result on each keyboard or pointer submission", async () => {
+    vi.mocked(fetch).mockImplementation(() => jsonResponse(simulation()));
+    render(<StrategyAllocationWorkspace {...baseProps} />);
+    const user = userEvent.setup();
+    const amount = input("Valor do aporte");
+    await user.type(amount, "10000{Enter}");
+    let heading = await screen.findByRole("heading", {
+      name: "Resultado da simulação",
+    });
+    expect(document.activeElement).toBe(heading);
+    expect(scrollIntoView).toHaveBeenCalledWith({
+      behavior: "instant",
+      block: "start",
+    });
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Simular aporte" }));
+    heading = await screen.findByRole("heading", {
+      name: "Resultado da simulação",
+    });
+    expect(document.activeElement).toBe(heading);
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["response", "failure"])(
+    "ignores a stale simulation %s when the amount changes",
+    async (mode) => {
+      let resolve!: (response: Response) => void;
+      let reject!: (error: Error) => void;
+      vi.mocked(fetch).mockImplementation(
+        () =>
+          new Promise((a, b) => {
+            resolve = a;
+            reject = b;
+          }),
+      );
+      render(<StrategyAllocationWorkspace {...baseProps} />);
+      const amount = input("Valor do aporte");
+      fireEvent.change(amount, { target: { value: "10000" } });
+      fireEvent.click(screen.getByRole("button", { name: "Simular aporte" }));
+      fireEvent.change(amount, { target: { value: "20000" } });
+      if (mode === "response") resolve(await jsonResponse(simulation()));
+      else reject(new Error("private"));
+      await screen.findByRole("button", { name: "Simular aporte" });
+      expect(
+        screen.queryByRole("heading", { name: "Resultado da simulação" }),
+      ).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    },
+  );
+
+  it("shows amount validation and failed simulation next to the amount without losing it", async () => {
     render(<StrategyAllocationWorkspace {...baseProps} />);
     await userEvent.click(
       screen.getByRole("button", { name: "Simular aporte" }),
@@ -762,18 +811,23 @@ describe("StrategyAllocationWorkspace", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Simular aporte" }),
     );
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith("Falha de simulação"),
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "Falha de simulação",
     );
     vi.mocked(fetch).mockRejectedValueOnce(new Error("private"));
     await userEvent.click(
       screen.getByRole("button", { name: "Simular aporte" }),
     );
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        "Não foi possível simular este aporte.",
-      ),
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "Não foi possível simular este aporte.",
     );
+    expect(input("Valor do aporte").value).toMatch(/1,00/);
+    expect(
+      screen.queryByRole("heading", { name: "Resultado da simulação" }),
+    ).toBeNull();
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
   it("keeps incomplete current wealth visible without inventing a complete baseline", () => {
