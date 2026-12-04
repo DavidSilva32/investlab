@@ -19,7 +19,7 @@ const category = (id: string, amount: string) => ({
 });
 afterEach(cleanup);
 
-it("shows the three largest comparable changes and separates recorded and planned amounts", () => {
+it("shows the three largest comparable changes and separates recorded and planned amounts", async () => {
   render(
     <FinancialMonthlyClose
       month="2026-12"
@@ -46,6 +46,9 @@ it("shows the three largest comparable changes and separates recorded and planne
       }}
     />,
   );
+  await userEvent.click(
+    screen.getByRole("button", { name: "Fechamento do mês" }),
+  );
   expect(screen.getByText(/Resumo parcial/)).toBeTruthy();
   expect(screen.getByText("Realizado")).toBeTruthy();
   expect(screen.getByText("Previsão registrada")).toBeTruthy();
@@ -57,13 +60,12 @@ it("shows the three largest comparable changes and separates recorded and planne
   expect(lines[0].textContent).toMatch(/Mercado.*80,00 a menos/);
   expect(lines[1].textContent).toMatch(/Casa.*50,00 a mais/);
   expect(lines[2].textContent).toMatch(/Transporte.*50,00 a mais/);
-  expect(screen.getByText(/não o saldo disponível/)).toBeTruthy();
 });
 
 it.each([
   { ...closed, realizedIncome: null, recordedBalance: null },
   { ...closed, realizedExpenses: null, recordedBalance: null },
-])("shows missing data without treating it as zero", (summary) => {
+])("shows missing data without treating it as zero", async (summary) => {
   render(
     <FinancialMonthlyClose
       month="2026-08"
@@ -72,13 +74,15 @@ it.each([
       expenses={[]}
     />,
   );
+  await userEvent.click(
+    screen.getByRole("button", { name: "Fechamento do mês" }),
+  );
   expect(screen.getByText(/Resumo dos registros/)).toBeTruthy();
   expect(screen.getAllByText("Sem registro")).toHaveLength(2);
-  expect(screen.getByText(/ausência de dados como zero/)).toBeTruthy();
   expect(screen.getByText(/Nenhuma diferença identificada/)).toBeTruthy();
 });
 
-it("leaves the recorded total visible and keeps the calculation details on demand", async () => {
+it("opens the month summary with the keyboard without a second disclosure", async () => {
   const user = userEvent.setup();
   render(
     <FinancialMonthlyClose
@@ -88,22 +92,14 @@ it("leaves the recorded total visible and keeps the calculation details on deman
       expenses={[]}
     />,
   );
-  const close = screen.getByText("Fechamento do mês", { exact: true });
-  await user.click(close);
-  const total = screen.getByText(/175,00/);
-  const explain = screen.getByLabelText(
-    "Como foi calculado? Diferença realizada",
-  );
-  const details = explain.closest("details")!;
-  expect(details.open).toBe(false);
-  expect(details.contains(total)).toBe(false);
-  await user.click(explain);
-  expect(details.open).toBe(true);
-  expect(details.textContent).toContain("800,00");
-  expect(details.textContent).toContain("625,00");
-  expect(details.textContent).toContain("dezembro de 2026");
-  expect(details.textContent).toContain("Transferências identificadas");
-  expect(details.textContent).toContain("não o saldo disponível");
-  await user.click(explain);
-  expect(details.open).toBe(false);
+  const trigger = screen.getByRole("button", { name: "Fechamento do mês" });
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  await user.tab();
+  expect(document.activeElement).toBe(trigger);
+  await user.keyboard("{Enter}");
+  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  for (const amount of [/175,00/, /800,00/, /625,00/]) {
+    expect(screen.getByText(amount)).toBeTruthy();
+  }
+  expect(screen.queryByText(/como foi calculado/i)).toBeNull();
 });
