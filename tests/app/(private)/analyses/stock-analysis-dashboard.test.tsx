@@ -559,8 +559,8 @@ describe("StockAnalysisDashboard", () => {
         ),
       );
       const analysisCalls = () =>
-        fetcher.mock.calls.filter(([url]) =>
-          String(url).includes("/stocks/PETR4"),
+        fetcher.mock.calls.filter(
+          ([url]) => String(url) === "/api/analyses/stocks/PETR4",
         );
       vi.stubGlobal("fetch", fetcher);
       render(<StockAnalysisDashboard />);
@@ -614,6 +614,136 @@ describe("StockAnalysisDashboard", () => {
       }
     },
   );
+
+  it("refreshes balances via the CVM route without retrying a limited quote", async () => {
+    const state = (status: string) => ({
+      status,
+      retryAfter: null,
+      errorCode: null,
+    });
+    const url = "/api/analyses/stocks/PETR4";
+    const cvmUrl = `${url}/fundamentals/refresh`;
+    let posted = false;
+    let readsAfterPost = 0;
+    const fetcher = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === cvmUrl) {
+          if (init?.method === "POST") {
+            posted = true;
+            return jsonResponse({ state: state("running") });
+          }
+          const completed = posted && ++readsAfterPost > 1;
+          return jsonResponse({
+            ticker: "PETR4",
+            cnpj: analysis.cnpj,
+            fundamentalsRefresh: state(
+              completed ? "completed" : posted ? "running" : "idle",
+            ),
+            fundamentals: completed ? analysis.fundamentals : [],
+            indicators: completed
+              ? analysis.indicators.filter(({ key }) => key === "roe")
+              : [],
+          });
+        }
+        return jsonResponse({
+          ...analysis,
+          marketRateLimited: true,
+          price: null,
+          priceUpdatedAt: null,
+          history: [],
+          historyStatus: "unavailable",
+          historyFailure: { reason: "rate_limited", retryAfterSeconds: 21600 },
+          fundamentalsRefresh: state("idle"),
+          fundamentals: [],
+          indicators: [],
+        });
+      },
+    );
+    vi.stubGlobal("fetch", fetcher);
+    render(<StockAnalysisDashboard initialTicker="PETR4" />);
+    expect(
+      await screen.findByText("18,4%", {}, { timeout: 6000 }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Tente novamente em 6 h" }),
+    ).toHaveProperty("disabled", true);
+    expect(
+      fetcher.mock.calls.filter(([input]) => String(input) === url),
+    ).toHaveLength(1);
+    expect(
+      fetcher.mock.calls.filter(
+        ([input, init]) => String(input) === cvmUrl && init?.method === "POST",
+      ),
+    ).toHaveLength(1);
+    expect(
+      fetcher.mock.calls.some(([input]) => String(input).endsWith("/history")),
+    ).toBe(false);
+  });
+
+  it("stops CVM polling and leaves the quote on cooldown after a snapshot error", async () => {
+    let requested = 0;
+    const status = { status: "running", retryAfter: null, errorCode: null };
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/fundamentals/refresh")) {
+        if (++requested > 1)
+          return jsonResponse({ message: "CVM indisponível" }, 503);
+        return jsonResponse({
+          ticker: "PETR4",
+          cnpj: analysis.cnpj,
+          fundamentals: [],
+          indicators: [],
+          fundamentalsRefresh: status,
+        });
+      }
+      return jsonResponse({
+        ...analysis,
+        marketRateLimited: true,
+        price: null,
+        priceUpdatedAt: null,
+        history: [],
+        historyStatus: "unavailable",
+        fundamentals: [],
+        indicators: [],
+        historyFailure: { reason: "rate_limited", retryAfterSeconds: 21600 },
+        fundamentalsRefresh: status,
+      });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    render(<StockAnalysisDashboard initialTicker="PETR4" />);
+    expect(
+      await screen.findByText(
+        "Não foi possível atualizar os dados financeiros agora.",
+        {},
+        { timeout: 6000 },
+      ),
+    ).toBeTruthy();
+    expect(
+      fetcher.mock.calls.filter(
+        ([url]) => String(url) === "/api/analyses/stocks/PETR4",
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("does not start a CVM refresh for a rate limited ticker without a CNPJ", async () => {
+    const fetcher = vi.fn(async () =>
+      jsonResponse({
+        ...analysis,
+        cnpj: null,
+        marketRateLimited: true,
+        fundamentals: [],
+        indicators: [],
+        fundamentalsRefresh: {
+          status: "idle",
+          retryAfter: null,
+          errorCode: null,
+        },
+      }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    render(<StockAnalysisDashboard initialTicker="PETR4" />);
+    await screen.findByText(/A fonte limitou novas cotações/);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
 
   it("puts real data first and hides advanced forms and unavailable market blocks", async () => {
     const response = {
