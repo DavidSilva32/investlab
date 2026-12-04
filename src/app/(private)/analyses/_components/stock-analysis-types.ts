@@ -70,6 +70,7 @@ export type StockAnalysis = {
   changePercent: number | null;
   priceUpdatedAt: string | null;
   priceIsStale?: boolean;
+  marketRateLimited?: boolean;
   fundamentalsIsStale?: boolean;
   fundamentalsFetchedAt?: string | null;
   fundamentalsRefresh?: {

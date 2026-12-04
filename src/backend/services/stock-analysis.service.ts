@@ -1100,12 +1100,40 @@ export class StockAnalysisService {
         priceUpdatedAt: null,
       };
     }
+    const rateLimitError =
+      marketError instanceof ApplicationError && marketError.statusCode === 429
+        ? marketError
+        : null;
+    if (rateLimitError && !market && linkedIssuer.length === 1) {
+      const issuer = linkedIssuer[0]!;
+      market = {
+        ticker: parsed.data,
+        companyName: issuer.issuerName,
+        cnpj: cvmTickerCnpj,
+        price: null,
+        marketCap: null,
+        changePercent: null,
+        priceUpdatedAt: null,
+        history: [],
+      };
+    }
     if (!market) {
       if (marketError instanceof ApplicationError) throw marketError;
       throw new ApplicationError(
         "Não foi possível consultar uma cotação válida para este ativo agora.",
         502,
       );
+    }
+    if (rateLimitError) {
+      market = {
+        ...market,
+        history: [],
+        historyStatus: "unavailable",
+        historyFailure: {
+          reason: "rate_limited",
+          retryAfterSeconds: rateLimitError.retryAfterSeconds,
+        },
+      };
     }
     const marketCapEvidence = cvmTickerCnpj
       ? valuationResolution.evidence
@@ -1184,6 +1212,7 @@ export class StockAnalysisService {
     });
     return {
       ...market,
+      ...(rateLimitError ? { marketRateLimited: true } : {}),
       marketCapIdentityVerified: marketCapEvidence.marketCap !== null,
       issuerSector,
       issuerMetadataUpdatedAt,

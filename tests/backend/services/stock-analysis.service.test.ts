@@ -3575,6 +3575,85 @@ describe("StockAnalysisService cache and failures", () => {
     await expect(service.getByTicker("PETR4")).rejects.toBe(failure);
   });
 
+  it("shows only verified issuer and statement data when the quote provider is rate limited", async () => {
+    const cnpj = market.cnpj;
+    const cached = expiredCachePeriod({ cnpj });
+    const getQuoteByTicker = vi.fn();
+    const getByTicker = vi
+      .fn()
+      .mockRejectedValue(
+        new ApplicationError("Limite de cotações", 429, 78_076),
+      );
+    const cache = vi.fn().mockResolvedValue([cached]);
+    const service = new StockAnalysisService(
+      { getByTicker, getQuoteByTicker, searchTickers: vi.fn() },
+      { getByTicker: vi.fn() },
+      { listByTicker: cache },
+      {
+        getComparisonMetadata: vi.fn().mockResolvedValue([
+          {
+            ticker: "PETR4",
+            cnpj,
+            subType: "stock",
+            issuerName: "Emissor confirmado",
+          },
+          {
+            ticker: "OUTR3",
+            cnpj: "17155730000164",
+            subType: "stock",
+            issuerName: "Outro emissor",
+          },
+        ]),
+        getValidatedAnalysisQuote: vi.fn().mockResolvedValue(null),
+      },
+    );
+    const result = await service.getByTicker("PETR4");
+    expect(result).toMatchObject({
+      cnpj,
+      companyName: "Emissor confirmado",
+      ticker: "PETR4",
+      price: null,
+      priceUpdatedAt: null,
+      priceIsStale: false,
+      marketCap: null,
+      changePercent: null,
+      history: [],
+      historyStatus: "unavailable",
+      marketRateLimited: true,
+      historyFailure: { reason: "rate_limited", retryAfterSeconds: 78_076 },
+      fundamentals: [expect.objectContaining({ revenue: cached.revenue })],
+    });
+    expect(result.indicators.find(({ key }) => key === "pe")?.value).toBeNull();
+    expect(result.indicators.find(({ key }) => key === "pb")?.value).toBeNull();
+    expect(getByTicker).toHaveBeenCalledOnce();
+    expect(getQuoteByTicker).not.toHaveBeenCalled();
+    cache.mockResolvedValue([{ ...cached, cnpj: "17155730000164" }]);
+    expect((await service.getByTicker("PETR4")).fundamentals).toEqual([]);
+  });
+
+  it("does not return analysis for an ambiguous issuer when the quote provider is rate limited", async () => {
+    const failure = new ApplicationError("Limite de cotações", 429);
+    const listByTicker = vi.fn();
+    const service = new StockAnalysisService(
+      {
+        getByTicker: vi.fn().mockRejectedValue(failure),
+        getQuoteByTicker: vi.fn(),
+        searchTickers: vi.fn(),
+      },
+      { getByTicker: vi.fn() },
+      { listByTicker },
+      {
+        getComparisonMetadata: vi.fn().mockResolvedValue([
+          { ticker: "PETR4", cnpj: market.cnpj },
+          { ticker: "PETR4", cnpj: "17155730000164" },
+        ]),
+        getValidatedAnalysisQuote: vi.fn().mockResolvedValue(null),
+      },
+    );
+    await expect(service.getByTicker("PETR4")).rejects.toBe(failure);
+    expect(listByTicker).not.toHaveBeenCalled();
+  });
+
   it("returns a recent prior-revision cache as stale while refresh is queued separately", async () => {
     const marketProvider = {
       getByTicker: vi.fn().mockResolvedValue(market),
