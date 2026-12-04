@@ -76,10 +76,14 @@ const positions = [
 afterEach(cleanup);
 
 describe("PortfolioConcentrationAnalysis", () => {
-  it("uses singular for the only position missing a value", () => {
-    render(<PortfolioConcentrationAnalysis positions={[positions[2]]} />);
+  it("uses plural when multiple positions have no value", () => {
+    render(
+      <PortfolioConcentrationAnalysis
+        positions={[positions[2], { ...positions[2], id: "4" }]}
+      />,
+    );
     expect(screen.getByRole("status").textContent).toContain(
-      "1 posição está sem valor informado",
+      "2 posições estão sem valor informado",
     );
     expect(screen.queryByRole("progressbar")).toBeNull();
   });
