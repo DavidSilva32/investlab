@@ -32,6 +32,10 @@ vi.mock("@/app/(private)/_components/dashboard-finances-card", () => ({
   DashboardFinancesCard: () => <p>Resumo financeiro do dashboard</p>,
 }));
 
+vi.mock("@/app/(private)/_components/dashboard-bills-card", () => ({
+  DashboardBillsCard: () => <p>Contas a pagar</p>,
+}));
+
 vi.mock("@/app/(private)/_components/dashboard-summary", () => ({
   DashboardSummary: ({
     objectives,

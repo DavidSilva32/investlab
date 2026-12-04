@@ -183,12 +183,21 @@ export function FinancialOverview() {
   const searchParams = useSearchParams();
   const supportView = useAdminSupportView();
   const canEdit = supportView === false;
-  const [month, setMonth] = useState(monthNow);
+  const monthParam = searchParams.get("mes");
+  const targetEntry = searchParams.get("lancamento");
+  const [month, setMonth] = useState(() =>
+    monthParam && /^(19[0-9]{2}|20[0-9]{2})-(0[1-9]|1[0-2])$/.test(monthParam)
+      ? monthParam
+      : monthNow(),
+  );
   const [savedLocation, setSavedLocation] = useState<{
     id: string;
     month: string;
   } | null>(null);
-  const [focusedEntryId, setFocusedEntryId] = useState<string | null>(null);
+  const [focusedEntryId, setFocusedEntryId] = useState(targetEntry);
+  const [targetRecurrence, setTargetRecurrence] = useState(
+    searchParams.get("recorrencia"),
+  );
   const entriesHeading = useRef<HTMLHeadingElement>(null);
 
   function changeMonth(offset: number) {
@@ -462,7 +471,9 @@ export function FinancialOverview() {
                 <div className="flex flex-wrap items-center gap-2">
                   <p role="status" className="text-sm text-muted-foreground">
                     {savedEntryInMonth
-                      ? "Mostrando o lançamento salvo."
+                      ? focusedEntryId === targetEntry
+                        ? "Mostrando o lançamento selecionado."
+                        : "Mostrando o lançamento salvo."
                       : "O lançamento não está mais disponível neste mês."}
                   </p>
                   <Button
@@ -522,8 +533,13 @@ export function FinancialOverview() {
       />
       <RecurrencesSheet
         open={recurrencesOpen}
-        onOpenChange={setRecurrencesOpen}
+        onOpenChange={(open) => {
+          setRecurrencesOpen(open);
+          if (!open) setTargetRecurrence(null);
+        }}
         month={month}
+        targetRecurrenceId={targetRecurrence}
+        clearTargetRecurrence={() => setTargetRecurrence(null)}
         data={recurrences.data}
         loading={recurrences.isPending}
         error={

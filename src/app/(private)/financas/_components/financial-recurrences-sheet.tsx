@@ -66,6 +66,8 @@ export function FinancialRecurrencesSheet({
   readOnly,
   editRecurrenceId,
   onEditRecurrenceHandled,
+  targetRecurrenceId,
+  clearTargetRecurrence,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -79,11 +81,16 @@ export function FinancialRecurrencesSheet({
   readOnly: boolean;
   editRecurrenceId?: string | null;
   onEditRecurrenceHandled?: () => void;
+  targetRecurrenceId?: string | null;
+  clearTargetRecurrence?: () => void;
 }) {
   const client = useQueryClient();
   const [editing, setEditing] = useState<Recurrence | null>(null);
   const [removing, setRemoving] = useState<Recurrence | null>(null);
   const [busy, setBusy] = useState(false);
+  const listedRecurrences = targetRecurrenceId
+    ? data?.recurrences?.filter((item) => item.id === targetRecurrenceId)
+    : data?.recurrences;
   const requestedEditing = data?.recurrences?.find(
     (item) => item.id === editRecurrenceId,
   );
@@ -196,7 +203,21 @@ export function FinancialRecurrencesSheet({
           </SheetDescription>
         </SheetHeader>
         <section className="mt-6 space-y-3">
-          <h3 className="font-semibold">Recorrências cadastradas</h3>
+          <h3 className="font-semibold">
+            {targetRecurrenceId
+              ? "Recorrência selecionada"
+              : "Recorrências cadastradas"}
+          </h3>
+          {targetRecurrenceId && (
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11"
+              onClick={clearTargetRecurrence}
+            >
+              Ver todas as recorrências
+            </Button>
+          )}
           {error ? (
             <div className="rounded-lg border border-destructive/30 p-4">
               <p role="alert" className="text-sm text-destructive">
@@ -218,8 +239,8 @@ export function FinancialRecurrencesSheet({
             >
               Carregando recorrências…
             </p>
-          ) : data?.recurrences?.length ? (
-            data.recurrences.map((item) => (
+          ) : listedRecurrences?.length ? (
+            listedRecurrences.map((item) => (
               <div
                 key={item.id}
                 className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3"
@@ -287,8 +308,10 @@ export function FinancialRecurrencesSheet({
             ))
           ) : (
             <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-              Nenhuma recorrência cadastrada. Ative a opção de recorrência ao
-              criar um lançamento.
+              {targetRecurrenceId
+                ? "A recorrência não está mais disponível."
+                : "Nenhuma recorrência cadastrada."}{" "}
+              Ative a opção de recorrência ao criar um lançamento.
             </p>
           )}
         </section>
