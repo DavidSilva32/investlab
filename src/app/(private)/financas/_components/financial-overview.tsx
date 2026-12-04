@@ -3,6 +3,7 @@
 import {
   FinancialEntryDialog as EntryDialog,
   type SavedFinancialEntry,
+  type FinancialEntryDraft,
 } from "@/app/(private)/financas/_components/financial-entry-dialog";
 import { FinancialEntriesTable } from "@/app/(private)/financas/_components/financial-entries-table";
 import { FinancialMonthlyClose } from "@/app/(private)/financas/_components/financial-monthly-close";
@@ -218,6 +219,7 @@ export function FinancialOverview() {
 
   function handleEntryOpenChange(open: boolean) {
     setEntryOpen(open);
+    if (!open) setEntryDraft(undefined);
     if (!open && entryIntent) {
       setEntryIntentDismissed(true);
       const remaining = new URLSearchParams(searchParams.toString());
@@ -233,6 +235,7 @@ export function FinancialOverview() {
   );
   const [statementImportOpen, setStatementImportOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<Entry | null>(null);
+  const [entryDraft, setEntryDraft] = useState<FinancialEntryDraft>();
   const [editingRecurrenceId, setEditingRecurrenceId] = useState<string | null>(
     null,
   );
@@ -355,6 +358,7 @@ export function FinancialOverview() {
             disabled={!canEdit}
             onClick={() => {
               setEditingEntry(null);
+              setEntryDraft(undefined);
               setEntryOpen(true);
             }}
           >
@@ -595,7 +599,21 @@ export function FinancialOverview() {
                   readOnly={!canEdit}
                   onSaved={() => void invalidateFinances(client)}
                   onEdit={(entry) => {
+                    setEntryDraft(undefined);
                     setEditingEntry(entry);
+                    setEntryOpen(true);
+                  }}
+                  onCopy={(entry) => {
+                    setEditingEntry(null);
+                    setEntryDraft({
+                      kind: entry.kind,
+                      description: entry.description,
+                      categoryId: entry.categoryId,
+                      ...(entry.actualAmount === null &&
+                      entry.expectedAmount !== null
+                        ? { mode: "planned", amount: entry.expectedAmount }
+                        : { mode: "actual", amount: entry.actualAmount }),
+                    });
                     setEntryOpen(true);
                   }}
                 />
@@ -610,7 +628,7 @@ export function FinancialOverview() {
         </>
       )}
       <EntryDialog
-        key={editingEntry?.id ?? "new-entry"}
+        key={editingEntry?.id ?? (entryDraft ? "copy-entry" : "new-entry")}
         open={entryDialogOpen}
         onOpenChange={handleEntryOpenChange}
         categories={overview.data?.categories ?? []}
@@ -622,6 +640,7 @@ export function FinancialOverview() {
               : { state: "loading" }
         }
         entry={editingEntry}
+        draft={entryDraft}
         recurrences={recurrences.data?.recurrences ?? []}
         recurrencesLoading={entryDialogOpen && recurrences.isPending}
         recurrencesError={entryDialogOpen && recurrences.isError}
