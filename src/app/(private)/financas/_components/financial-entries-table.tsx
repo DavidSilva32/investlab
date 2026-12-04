@@ -5,6 +5,7 @@ import {
   ArrowDown,
   ArrowUp,
   CalendarCheck,
+  Copy,
   MoreHorizontal,
   Pencil,
   Trash2,
@@ -117,11 +118,13 @@ export function FinancialEntriesTable({
   entries,
   readOnly,
   onEdit,
+  onCopy,
   onSaved,
 }: {
   entries: FinancialEntryRow[];
   readOnly: boolean;
   onEdit: (entry: FinancialEntryRow) => void;
+  onCopy?: (entry: FinancialEntryRow) => void;
   onSaved?: () => void;
 }) {
   const [rowsToDelete, setRowsToDelete] = useState<TableRow[]>([]);
@@ -484,6 +487,11 @@ export function FinancialEntriesTable({
               <DropdownMenuItem onSelect={() => onEdit(row.entry)}>
                 <Pencil aria-hidden="true" /> Editar
               </DropdownMenuItem>
+              {onCopy && (
+                <DropdownMenuItem onSelect={() => onCopy(row.entry)}>
+                  <Copy aria-hidden="true" /> Copiar lançamento
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem
                 className="text-status-danger focus:text-status-danger"
                 onSelect={() => setRowsToDelete([row])}

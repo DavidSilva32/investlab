@@ -119,6 +119,15 @@ function getEntryMode(entry: Entry | null): EntryMode {
   return "actual";
 }
 
+export type FinancialEntryDraft = {
+  kind: Kind;
+  description: string;
+  categoryId: string;
+} & (
+  | { mode: "actual"; amount: string | null }
+  | { mode: "planned"; amount: string }
+);
+
 export type SavedFinancialEntry = Pick<
   Entry,
   "id" | "actualDate" | "expectedDate"
@@ -130,6 +139,7 @@ export function FinancialEntryDialog({
   categories,
   categoryStatus,
   entry,
+  draft,
   onSaved,
   recurrences = [],
   recurrencesLoading = false,
@@ -140,34 +150,53 @@ export function FinancialEntryDialog({
   categories: Category[];
   categoryStatus?: { state: "loading" } | { state: "error"; retry: () => void };
   entry: Entry | null;
+  draft?: FinancialEntryDraft;
   onSaved: (entry: SavedFinancialEntry) => boolean | void;
   recurrences?: Recurrence[];
   recurrencesLoading?: boolean;
   recurrencesError?: boolean;
 }) {
-  const [kind, setKind] = useState<Kind>(entry?.kind ?? "EXPENSE");
-  const [description, setDescription] = useState(entry?.description ?? "");
-  const [categoryId, setCategoryId] = useState(entry?.categoryId ?? "");
+  const [kind, setKind] = useState<Kind>(
+    entry?.kind ?? draft?.kind ?? "EXPENSE",
+  );
+  const [description, setDescription] = useState(
+    entry?.description ?? draft?.description ?? "",
+  );
+  const [selectedCategoryId, setCategoryId] = useState(
+    entry?.categoryId ?? draft?.categoryId ?? "",
+  );
+  const available = categories.filter(
+    (category) => category.kind === kind && category.active,
+  );
+  const categoryId =
+    !draft || available.some((category) => category.id === selectedCategoryId)
+      ? selectedCategoryId
+      : "";
   const [expectedAmount, setExpectedAmount] = useState(
-    formatBrazilianAmountValue(entry?.expectedAmount ?? ""),
+    formatBrazilianAmountValue(
+      entry?.expectedAmount ?? (draft?.mode === "planned" ? draft.amount : ""),
+    ),
   );
   const [expectedDate, setExpectedDate] = useState(entry?.expectedDate ?? "");
   const [actualAmount, setActualAmount] = useState(
-    formatBrazilianAmountValue(entry?.actualAmount ?? ""),
+    formatBrazilianAmountValue(
+      entry?.actualAmount ??
+        (draft?.mode === "actual" ? (draft.amount ?? "") : ""),
+    ),
   );
   const [actualDate, setActualDate] = useState(entry?.actualDate ?? "");
   const [busy, setBusy] = useState(false);
   const [createRecurrence, setCreateRecurrence] = useState(false);
   const [planningOpen, setPlanningOpen] = useState(
-    () => getEntryMode(entry) !== "actual",
+    () => (draft?.mode ?? getEntryMode(entry)) !== "actual",
   );
   const [recurrenceOpen, setRecurrenceOpen] = useState(false);
   const [attemptedSave, setAttemptedSave] = useState(false);
   const [triedDate, setTriedDate] = useState<
     "actual-date" | "expected-date" | null
   >(null);
-  const [entryMode, setEntryMode] = useState<EntryMode>(() =>
-    getEntryMode(entry),
+  const [entryMode, setEntryMode] = useState<EntryMode>(
+    () => draft?.mode ?? getEntryMode(entry),
   );
   const [essential, setEssential] = useState(false);
   const [frequency, setFrequency] = useState<Frequency>("MONTHLY");
@@ -218,9 +247,6 @@ export function FinancialEntryDialog({
   const actualDateError =
     actualRequired && !actualDate ? "Informe quando aconteceu." : null;
   const showAdvancedPairs = showActualFields && showExpectedFields;
-  const available = categories.filter(
-    (category) => category.kind === kind && category.active,
-  );
   const noCategories = available.length === 0 && !categoryId;
   const categoryUnavailable = Boolean(categoryStatus) || noCategories;
   const duplicateRecurrence = recurrences.find(
@@ -392,10 +418,16 @@ export function FinancialEntryDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
-            {entry ? "Editar lançamento" : "Novo lançamento"}
+            {entry
+              ? "Editar lançamento"
+              : draft
+                ? "Copiar lançamento"
+                : "Novo lançamento"}
           </DialogTitle>
           <DialogDescription>
-            Anote um gasto ou recebimento. Você pode planejar ou repetir depois.
+            {draft
+              ? "Informe uma nova data e revise os dados antes de salvar."
+              : "Anote um gasto ou recebimento. Você pode planejar ou repetir depois."}
           </DialogDescription>
         </DialogHeader>
         <NetworkConnectionNotice withinDialog />

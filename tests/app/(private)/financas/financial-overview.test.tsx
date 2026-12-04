@@ -677,6 +677,173 @@ describe("FinancialOverview", () => {
     15_000,
   );
 
+  it("copies only editable fields, saves once after a new date, and never changes the original", async () => {
+    vi.setSystemTime(new Date("2026-12-10T14:00:00Z"));
+    const user = userEvent.setup();
+    const entry = {
+      id: "original",
+      kind: "EXPENSE",
+      description: "Conta para copiar",
+      categoryId,
+      categoryName: "Moradia",
+      expectedAmount: "50.00",
+      expectedDate: "2026-12-01",
+      actualAmount: "42.50",
+      actualDate: "2026-12-02",
+      recurrenceId: "rec-parent",
+      accountAlias: "Origem",
+      reviewStatus: "REVERSAL_PENDING",
+    };
+    let complete!: (result: unknown) => void;
+    const pending = new Promise((resolve) => (complete = resolve));
+    api.request.mockImplementation((url: string) => {
+      if (url === "/api/financial-entries") return pending;
+      if (url.startsWith("/api/finance-overview"))
+        return Promise.resolve({ ...overview, entries: [entry] });
+      if (url.startsWith("/api/portfolio/monthly-review"))
+        return Promise.resolve(noPortfolioHistory);
+      return Promise.resolve({ recurrences: [], recurrenceOccurrences: [] });
+    });
+    renderFinance();
+    const action = await screen.findByRole("button", {
+      name: "Ações para Conta para copiar",
+    });
+    action.focus();
+    await user.keyboard("{Enter}");
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Copiar lançamento" }),
+    );
+    let form = within(
+      await screen.findByRole("dialog", { name: "Copiar lançamento" }),
+    );
+    expect(form.getByLabelText("Descrição")).toHaveProperty(
+      "value",
+      entry.description,
+    );
+    expect(form.getByLabelText("Valor (R$)")).toHaveProperty(
+      "value",
+      "R$ 42,50",
+    );
+    expect(form.getByLabelText("Quando?")).toHaveProperty("value", "");
+    expect(
+      form.getByRole("combobox", { name: "Categoria" }).textContent,
+    ).toContain("Moradia");
+    await user.click(form.getByRole("button", { name: "Salvar lançamento" }));
+    expect(await form.findByText("Informe quando aconteceu.")).toBeTruthy();
+    expect(
+      api.request.mock.calls.filter(
+        ([url]) => url === "/api/financial-entries",
+      ),
+    ).toHaveLength(0);
+    await user.click(form.getByRole("button", { name: "Cancelar" }));
+    await user.click(action);
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Copiar lançamento" }),
+    );
+    form = within(
+      await screen.findByRole("dialog", { name: "Copiar lançamento" }),
+    );
+    await user.type(form.getByLabelText("Quando?"), "10/12/2026");
+    await user.dblClick(
+      form.getByRole("button", { name: "Salvar lançamento" }),
+    );
+    const writes = api.request.mock.calls.filter(
+      ([url]) => url === "/api/financial-entries",
+    );
+    expect(writes).toHaveLength(1);
+    expect(writes[0][1].method).toBe("POST");
+    expect(JSON.parse(writes[0][1].body)).toEqual({
+      kind: entry.kind,
+      description: entry.description,
+      categoryId,
+      actualDate: "2026-12-10",
+      actualAmount: 42.5,
+      expectedAmount: null,
+      expectedDate: null,
+      recurrenceId: null,
+    });
+    complete({ id: "new", actualDate: "2026-12-10", expectedDate: null });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Copiar lançamento" }),
+      ).toBeNull(),
+    );
+  });
+
+  it.each([
+    ["inactive", "25.00", "R$ 25,00"],
+    ["wrong kind", null, ""],
+    ["missing", "25.00", "R$ 25,00"],
+  ])(
+    "leaves %s categories unselected on a copied draft",
+    async (caseType, amount, textAmount) => {
+      vi.setSystemTime(new Date("2026-12-10T14:00:00Z"));
+      const user = userEvent.setup();
+      const entry = {
+        id: "original",
+        kind: "EXPENSE",
+        description: "Conta prevista",
+        categoryId,
+        categoryName: "Antiga",
+        recurrenceId: null,
+        expectedDate: "2026-12-02",
+        expectedAmount: amount,
+        actualDate: null,
+        actualAmount: null,
+      };
+      const categories = [
+        { id: "active-alt", name: "Atual", kind: "EXPENSE", active: true },
+        ...(caseType === "missing"
+          ? []
+          : [
+              {
+                id: categoryId,
+                name: "Antiga",
+                kind: caseType === "wrong kind" ? "INCOME" : "EXPENSE",
+                active: caseType !== "inactive",
+              },
+            ]),
+      ];
+      api.request.mockImplementation((url: string) => {
+        if (url.startsWith("/api/finance-overview"))
+          return Promise.resolve({ ...overview, categories, entries: [entry] });
+        if (url.startsWith("/api/portfolio/monthly-review"))
+          return Promise.resolve(noPortfolioHistory);
+        return Promise.resolve({ recurrences: [], recurrenceOccurrences: [] });
+      });
+      renderFinance();
+      await user.click(
+        await screen.findByRole("button", {
+          name: "Ações para Conta prevista",
+        }),
+      );
+      await user.click(
+        await screen.findByRole("menuitem", { name: "Copiar lançamento" }),
+      );
+      const form = within(
+        await screen.findByRole("dialog", { name: "Copiar lançamento" }),
+      );
+      expect(form.getByLabelText("Valor (R$)")).toHaveProperty(
+        "value",
+        textAmount,
+      );
+      const date = form.getByRole("textbox", {
+        name: amount === null ? "Quando?" : "Data prevista",
+      });
+      expect(date).toHaveProperty("value", "");
+      const chooser = form.getByRole("combobox", { name: "Categoria" });
+      expect(chooser.textContent).not.toContain("Antiga");
+      await user.click(chooser);
+      expect(await screen.findByRole("option", { name: "Atual" })).toBeTruthy();
+      expect(screen.queryByRole("option", { name: "Antiga" })).toBeNull();
+      expect(
+        api.request.mock.calls.filter(
+          ([url]) => url === "/api/financial-entries",
+        ),
+      ).toHaveLength(0);
+    },
+  );
+
   it("does not confirm a failed edit or silently navigate, then locates the saved edit", async () => {
     vi.setSystemTime(new Date("2026-01-01T14:00:00Z"));
     const user = userEvent.setup();
