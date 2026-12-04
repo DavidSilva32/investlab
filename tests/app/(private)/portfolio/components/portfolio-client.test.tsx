@@ -51,10 +51,19 @@ vi.mock("@/app/(private)/portfolio/_components/portfolio-objectives", () => ({
 }));
 vi.mock("@/app/(private)/portfolio/_components/portfolio-allocation", () => ({
   PortfolioAllocation: ({
-    nextContributionGuidance,
+    reviewMissingClass,
   }: {
-    nextContributionGuidance?: { title: string };
-  }) => <p>{nextContributionGuidance?.title}</p>,
+    reviewMissingClass?: boolean;
+  }) =>
+    reviewMissingClass ? (
+      <input
+        type="checkbox"
+        aria-label="Só posições sem classe"
+        aria-checked="true"
+        readOnly
+        checked
+      />
+    ) : null,
 }));
 vi.mock("@/components/ui/chart", () => ({
   ChartContainer: ({
@@ -321,7 +330,7 @@ describe("PortfolioClient", () => {
     expect(objectivesShortcut.className).toContain("justify-between");
     expect(objectivesShortcut.querySelector("svg")).toBeTruthy();
     const detailsShortcut = screen.getByRole("button", {
-      name: "Análise e classificação da carteira",
+      name: "Classificar posições",
     });
     expect(detailsShortcut.className).toContain("rounded-xl");
     expect(detailsShortcut.querySelector("svg")).toBeTruthy();
@@ -351,20 +360,20 @@ describe("PortfolioClient", () => {
     );
     await user.click(
       screen.getByRole("button", {
-        name: "Análise e classificação da carteira",
+        name: "Classificar posições",
       }),
     );
     expect(
-      await screen.findByText("Considere Renda fixa para o próximo aporte"),
-    ).toBeTruthy();
+      screen.queryByText("Considere Renda fixa para o próximo aporte"),
+    ).toBeNull();
     expect(
       screen.getByRole("heading", {
-        name: "Análise e classificação da carteira",
+        name: "Classificar posições",
       }),
     ).toBeTruthy();
     expect(
       screen.getByRole("region", {
-        name: "Conteúdo de análise e classificação da carteira",
+        name: "Classificação das posições",
       }),
     ).toBeTruthy();
   });
@@ -375,7 +384,7 @@ describe("PortfolioClient", () => {
     renderPortfolio("overview", { initialClassificationOpen: true });
     expect(
       await screen.findByRole("heading", {
-        name: "Análise e classificação da carteira",
+        name: "Classificar posições",
       }),
     ).toBeTruthy();
     const user = userEvent.setup();
@@ -388,7 +397,7 @@ describe("PortfolioClient", () => {
     window.dispatchEvent(new PopStateEvent("popstate"));
     expect(
       await screen.findByRole("heading", {
-        name: "Análise e classificação da carteira",
+        name: "Classificar posições",
       }),
     ).toBeTruthy();
     expect(vi.mocked(fetch).mock.calls.every((call) => call.length === 1)).toBe(
@@ -419,6 +428,7 @@ describe("PortfolioClient", () => {
                   positions,
                   "assetClass",
                 ),
+                positions,
               }),
             })
           : url === "/api/portfolio"
@@ -440,12 +450,17 @@ describe("PortfolioClient", () => {
     );
     expect(
       await screen.findByRole("heading", {
-        name: "Análise e classificação da carteira",
+        name: "Classificar posições",
       }),
     ).toBeTruthy();
     expect(new URLSearchParams(window.location.search).get("panel")).toBe(
       "classification",
     );
+    expect(
+      (
+        await screen.findByRole("checkbox", { name: "Só posições sem classe" })
+      ).getAttribute("aria-checked"),
+    ).toBe("true");
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(document.activeElement).toBe(

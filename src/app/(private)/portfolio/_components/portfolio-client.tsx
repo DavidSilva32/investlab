@@ -101,6 +101,7 @@ export function PortfolioClient({
   const [classificationOpen, setClassificationOpen] = useState(
     initialClassificationOpen,
   );
+  const [reviewMissingClass, setReviewMissingClass] = useState(false);
   const classificationFocusReturnRef = useRef<HTMLElement | null>(null);
   const [objectivesRoute, setObjectivesRoute] = useState({
     open: initialObjectivesOpen,
@@ -188,6 +189,7 @@ export function PortfolioClient({
             nextContributionGuidance={overview.nextContributionGuidance}
             emergencyReserve={overview.emergencyReserve}
             onReviewClassification={(trigger) => {
+              setReviewMissingClass(true);
               classificationFocusReturnRef.current = trigger;
               writeClassificationRoute(true);
             }}
@@ -269,7 +271,10 @@ export function PortfolioClient({
             </Sheet>
             <Sheet
               open={classificationOpen}
-              onOpenChange={writeClassificationRoute}
+              onOpenChange={(open) => {
+                if (open) setReviewMissingClass(false);
+                writeClassificationRoute(open);
+              }}
             >
               <SheetTrigger asChild>
                 <Button
@@ -279,9 +284,7 @@ export function PortfolioClient({
                 >
                   <span className="flex min-w-0 items-center gap-3">
                     <List aria-hidden="true" className="size-5 shrink-0" />
-                    <span className="font-medium">
-                      Análise e classificação da carteira
-                    </span>
+                    <span className="font-medium">Classificar posições</span>
                   </span>
                   <ArrowRight
                     aria-hidden="true"
@@ -301,19 +304,18 @@ export function PortfolioClient({
                 className="flex h-dvh max-h-dvh w-full flex-col overflow-hidden p-4 sm:max-w-5xl sm:p-6"
               >
                 <SheetHeader className="mb-5 shrink-0 pr-8">
-                  <SheetTitle>Análise e classificação da carteira</SheetTitle>
+                  <SheetTitle>Classificar posições</SheetTitle>
                   <SheetDescription className="sr-only">
-                    Concentração observada, orientação de aportes e
-                    classificação das posições da carteira.
+                    Edite a classe, a subclasse ou a geografia das posições.
                   </SheetDescription>
                 </SheetHeader>
                 <div
-                  aria-label="Conteúdo de análise e classificação da carteira"
+                  aria-label="Classificação das posições"
                   className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1"
                   role="region"
                 >
                   <PortfolioAllocation
-                    nextContributionGuidance={overview.nextContributionGuidance}
+                    reviewMissingClass={reviewMissingClass}
                   />
                 </div>
               </SheetContent>

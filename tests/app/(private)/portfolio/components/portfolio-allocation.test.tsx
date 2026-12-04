@@ -160,55 +160,37 @@ describe("PortfolioAllocation", () => {
     toast.error.mockReset();
   });
 
-  it("starts with class concentration and supports asset, subclass, and geography", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response({ positions })));
+  it("opens directly to missing classes without duplicating Strategy", async () => {
+    const etf = {
+      ...positions[1],
+      product: "ETF internacional",
+      classification: {
+        assetClass: "ETF",
+        subClass: "ETF",
+        geography: "Exterior",
+      },
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        response({
+          positions: [...positions, etf],
+          targetPercentages: { ETF: 50 },
+        }),
+      ),
+    );
     const user = userEvent.setup();
-    render(<PortfolioAllocation />);
+    render(<PortfolioAllocation reviewMissingClass />);
 
-    expect(screen.getByRole("status").textContent).toContain("Carregando");
-    expect(await screen.findByText("Base analisada")).toBeTruthy();
+    expect(await screen.findByText("Produto sem valor")).toBeTruthy();
+    expect(screen.queryByText("ETF internacional")).toBeNull();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.queryByText("Base analisada")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Editar metas" })).toBeNull();
     await user.click(
-      await screen.findByRole("button", { name: /Mostrar.*classifica/i }),
+      screen.getByRole("checkbox", { name: "Só posições sem classe" }),
     );
-    expect(
-      screen.getByRole("progressbar", { name: "Renda fixa: 72,2%" }),
-    ).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Ativo" }));
-    expect(
-      screen.getByRole("progressbar", { name: "CDB: 55,6%" }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("progressbar", { name: "Fundo Imobiliário: 27,8%" }),
-    ).toBeTruthy();
-    expect(screen.getAllByText(/CDB pós-fixado/)[0]).toBeTruthy();
-    expect(screen.getByText(/ajuste manual/)).toBeTruthy();
-
-    await user.click(screen.getByRole("button", { name: "Classe" }));
-    expect(
-      screen.getByRole("progressbar", { name: "Renda fixa: 72,2%" }),
-    ).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Subclasse" }));
-    expect(
-      screen.getByRole("progressbar", { name: "CDB pós-fixado: 72,2%" }),
-    ).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Geografia" }));
-    expect(
-      screen.getByRole("progressbar", {
-        name: "Geografia não informada: 72,2%",
-      }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("progressbar", { name: "Brasil: 27,8%" }),
-    ).toBeTruthy();
-    await user.click(await screen.findByRole("button", { name: "Classe" }));
-    await user.click(
-      screen.getAllByRole("button", { name: "Editar classificação" })[0],
-    );
-    await user.click(screen.getByRole("button", { name: "Fechar" }));
-    expect(screen.queryByLabelText("Subclasse")).toBeNull();
-    expect(
-      screen.getByRole("progressbar", { name: "Renda fixa: 72,2%" }),
-    ).toBeTruthy();
+    expect(screen.getByText("ETF internacional")).toBeTruthy();
   });
 
   it("keeps empty allocation usable when an older response omits its summary", async () => {
@@ -222,9 +204,7 @@ describe("PortfolioAllocation", () => {
     render(<PortfolioAllocation />);
 
     expect(
-      await screen.findByText(
-        "Importe posições para visualizar a classificação e a alocação.",
-      ),
+      await screen.findByText("Adicione posições para começar a classificar."),
     ).toBeTruthy();
     expect(screen.queryByRole("progressbar")).toBeNull();
   });
@@ -242,70 +222,6 @@ describe("PortfolioAllocation", () => {
     expect(
       await screen.findByRole("button", { name: /Mostrar.*classifica/i }),
     ).toBeTruthy();
-  });
-
-  it("places valued but unclassified positions in the unknown allocation", async () => {
-    const unclassified = { ...positions[3], totalValue: "250" };
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(response({ positions: [unclassified] })),
-    );
-    const user = userEvent.setup();
-    render(<PortfolioAllocation />);
-    await user.click(await screen.findByRole("button", { name: "Classe" }));
-    expect(
-      await screen.findByRole("progressbar", { name: /100,0%/ }),
-    ).toBeTruthy();
-  });
-
-  it("explains when positions have no current values", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(response({ positions: [positions[3]] })),
-    );
-    render(<PortfolioAllocation />);
-    expect(
-      await screen.findByText(
-        "Não há posições com valor disponível para calcular a concentração. 1 posição está sem valor informado.",
-      ),
-    ).toBeTruthy();
-  });
-  it("handles zero and invalid position values without dividing by zero", async () => {
-    const zero = { ...positions[3], totalValue: "0" };
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(response({ positions: [zero] })),
-    );
-    render(<PortfolioAllocation />);
-    expect(
-      await screen.findByRole("progressbar", { name: /0,0%/ }),
-    ).toBeTruthy();
-  });
-
-  it("falls back to the imported value when the estimate is invalid", async () => {
-    const position = {
-      ...positions[3],
-      estimatedValue: Number.NaN,
-      totalValue: "700",
-    };
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(response({ positions: [position] })),
-    );
-    render(<PortfolioAllocation />);
-    await userEvent
-      .setup()
-      .click(
-        await screen.findByRole("button", { name: /Mostrar.*classifica/i }),
-      );
-    await userEvent
-      .setup()
-      .click(
-        screen.getByRole("button", { name: /Base de c[aá]lculo e limites/i }),
-      );
-
-    expect(await screen.findByRole("progressbar")).toBeTruthy();
-    expect(screen.getAllByText(/700,00/).length).toBeGreaterThanOrEqual(3);
   });
 
   it("treats invalid imported values as unavailable", async () => {
@@ -336,15 +252,12 @@ describe("PortfolioAllocation", () => {
         await screen.findByRole("button", { name: /Mostrar.*classifica/i }),
       );
     expect(await screen.findAllByText("Sem valor atual")).toHaveLength(2);
-    expect(screen.getByRole("status")).toBeTruthy();
   });
   it("reloads when another portfolio import is confirmed", async () => {
     const fetchMock = vi.fn().mockResolvedValue(response({ positions: [] }));
     vi.stubGlobal("fetch", fetchMock);
     render(<PortfolioAllocation />);
-    await screen.findByText(
-      "Importe posições para visualizar a classificação e a alocação.",
-    );
+    await screen.findByText("Adicione posições para começar a classificar.");
 
     window.dispatchEvent(new Event("portfolio:updated"));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
@@ -356,11 +269,8 @@ describe("PortfolioAllocation", () => {
     );
     render(<PortfolioAllocation />);
     expect(
-      await screen.findByText(
-        "Importe posições para visualizar a classificação e a alocação.",
-      ),
+      await screen.findByText("Adicione posições para começar a classificar."),
     ).toBeTruthy();
-    expect(screen.getByText("Detalhes da carteira")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Definir metas" })).toBeNull();
   });
 
@@ -381,9 +291,7 @@ describe("PortfolioAllocation", () => {
       await screen.findByRole("button", { name: "Tentar novamente" }),
     );
     expect(
-      await screen.findByText(
-        "Importe posições para visualizar a classificação e a alocação.",
-      ),
+      await screen.findByText("Adicione posições para começar a classificar."),
     ).toBeTruthy();
   });
 
@@ -397,14 +305,12 @@ describe("PortfolioAllocation", () => {
     render(<PortfolioAllocation />);
 
     expect((await screen.findByRole("alert")).textContent).toContain(
-      "Não foi possível carregar a alocação.",
+      "Não foi possível carregar as posições.",
     );
     expect(screen.queryByText("private transport detail")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
     expect(
-      await screen.findByText(
-        "Importe posições para visualizar a classificação e a alocação.",
-      ),
+      await screen.findByText("Adicione posições para começar a classificar."),
     ).toBeTruthy();
   });
 
@@ -677,77 +583,5 @@ describe("PortfolioAllocation", () => {
         "Classificação individual salva.",
       ),
     );
-  });
-  it("keeps Portfolio tracking and classification while removing the legacy target editor", async () => {
-    const fetchMock = vi.fn().mockResolvedValueOnce(
-      response({
-        positions: [positions[0]],
-        targetPercentages: { "Renda fixa": 70 },
-      }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    render(
-      <PortfolioAllocation
-        nextContributionGuidance={{
-          allocationMode: "legacy",
-          status: "target_gap",
-          title: "Considere Renda fixa para o próximo aporte",
-          explanation: "A carteira está abaixo da meta registrada.",
-          assetClass: "Renda fixa",
-          currentPercentage: 50,
-          targetPercentage: 70,
-        }}
-      />,
-    );
-
-    expect(
-      await screen.findByText("Considere Renda fixa para o próximo aporte"),
-    ).toBeTruthy();
-    expect(await screen.findByText("Base analisada")).toBeTruthy();
-    expect(screen.getByText("Detalhes da carteira")).toBeTruthy();
-    expect(
-      screen.getByText(/metas pessoais legadas salvas anteriormente/),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: /Mostrar.*classifica/i }),
-    ).toBeTruthy();
-    expect(screen.queryByText(/Meta de Renda fixa/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Editar metas" })).toBeNull();
-    expect(
-      fetchMock.mock.calls.some(([, init]) => init?.method === "PUT"),
-    ).toBe(false);
-  });
-
-  it("uses the configured-source fallback when guidance has no source mode", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(response({ positions: [positions[0]] })),
-    );
-    render(<PortfolioAllocation />);
-
-    expect(
-      await screen.findByText(
-        /a fonte atualmente configurada no planejamento de aportes/,
-      ),
-    ).toBeTruthy();
-  });
-
-  it("identifies Strategy as the source when that mode is active", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(response({ positions: [positions[0]] })),
-    );
-    render(
-      <PortfolioAllocation
-        nextContributionGuidance={{
-          allocationMode: "strategy",
-          status: "no_gap",
-          title: "Composição em equilíbrio",
-          explanation: "A composição atual acompanha a escolhida.",
-        }}
-      />,
-    );
-
-    expect(await screen.findByText(/apenas posi.*de Longo Prazo/)).toBeTruthy();
   });
 });

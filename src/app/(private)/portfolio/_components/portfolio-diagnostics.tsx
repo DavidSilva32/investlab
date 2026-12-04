@@ -53,7 +53,7 @@ const findingIcons = {
   maturity: CalendarDays,
 };
 const actionLabels = {
-  positions: "Ver posições",
+  positions: "Revisar valores",
   classification: "Revisar classes",
   reserve: "Ver reserva",
   strategy: "Ver estratégia",
@@ -67,7 +67,9 @@ export function PortfolioDiagnostics({
   positionCount: number;
   onReviewClassification?: (trigger: HTMLElement) => void;
 }) {
-  const findings = getPortfolioDiagnostics(input);
+  const findings = getPortfolioDiagnostics(input).filter(
+    ({ id }) => id === "values" || id === "classification",
+  );
   return (
     <Card>
       <CardHeader className="pb-3">
@@ -106,7 +108,7 @@ export function PortfolioDiagnostics({
           </ul>
         ) : (
           <p className="rounded-lg bg-muted/40 px-3 py-4 text-sm text-muted-foreground">
-            Sem pontos de revisão nos dados disponíveis.
+            Sem pendências nos dados disponíveis.
           </p>
         )}
       </CardContent>

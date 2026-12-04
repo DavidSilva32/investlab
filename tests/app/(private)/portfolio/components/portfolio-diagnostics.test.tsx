@@ -91,12 +91,12 @@ describe("PortfolioDiagnostics", () => {
     vi.mocked(getPortfolioDiagnostics).mockReturnValue([]);
     render(<PortfolioDiagnostics {...props} />);
     expect(
-      screen.getByText("Sem pontos de revisão nos dados disponíveis."),
+      screen.getByText("Sem pendências nos dados disponíveis."),
     ).toBeTruthy();
     expect(screen.queryByRole("link")).toBeNull();
   });
 
-  it("distinguishes missing data, attention and information with relevant actions and counts", async () => {
+  it("shows only missing values and classes with direct actions", async () => {
     vi.mocked(getPortfolioDiagnostics).mockReturnValue(rows);
     const onReviewClassification = vi.fn();
     render(
@@ -108,21 +108,19 @@ describe("PortfolioDiagnostics", () => {
     expect(
       screen.getByRole("heading", { name: "Revisão da carteira" }),
     ).toBeTruthy();
-    expect(screen.getAllByText("Dados incompletos")).toHaveLength(3);
-    expect(screen.getByText("Atenção")).toBeTruthy();
-    expect(screen.getAllByText("Informação")).toHaveLength(2);
+    expect(screen.getAllByText("Dados incompletos")).toHaveLength(2);
     expect(screen.getByText("2")).toBeTruthy();
-    expect(screen.getByText("1")).toBeTruthy();
     expect(screen.getByText("3")).toBeTruthy();
+    for (const row of rows.filter(
+      ({ id }) => !["values", "classification"].includes(id),
+    )) {
+      expect(screen.queryByText(row.title)).toBeNull();
+    }
     expect(
-      screen.getByRole("link", { name: /Ver estratégia/ }).getAttribute("href"),
-    ).toBe("/estrategia");
-    expect(
-      screen.getByRole("link", { name: /Ver reserva/ }).getAttribute("href"),
-    ).toBe("/carteira?panel=objectives&objective=reserve");
-    expect(screen.getAllByRole("link", { name: /Ver posições/ })).toHaveLength(
-      3,
-    );
+      screen
+        .getByRole("link", { name: /Revisar valores/ })
+        .getAttribute("href"),
+    ).toBe("/carteira?view=positions");
     fireEvent.click(screen.getByRole("button", { name: "Revisar classes" }));
     expect(onReviewClassification).toHaveBeenCalledOnce();
     expect(onReviewClassification).toHaveBeenCalledWith(

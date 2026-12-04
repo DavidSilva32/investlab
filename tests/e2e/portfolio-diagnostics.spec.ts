@@ -6,6 +6,7 @@ import { addSignedInSession } from "./helpers/session";
 const positions = [
   { id: "valued", product: "Posição informada", totalValue: "1000.00" },
   { id: "unvalued", product: "Posição sem valor", totalValue: null },
+  { id: "etf", product: "ETF internacional", totalValue: "300.00" },
 ].map((position) => ({
   ...position,
   assetCode: null,
@@ -15,7 +16,11 @@ const positions = [
   maturityAt: null,
   quantity: "1",
   referenceDate: "2026-10-01",
-  classification: { assetClass: null, subClass: null, geography: null },
+  classification: {
+    assetClass: position.id === "etf" ? "ETF" : null,
+    subClass: null,
+    geography: position.id === "etf" ? "Exterior" : null,
+  },
   classificationSource: "unclassified",
 }));
 
@@ -112,9 +117,19 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Revisar classes" }).click();
     const dialog = page.getByRole("dialog", {
-      name: "Análise e classificação da carteira",
+      name: "Classificar posições",
     });
     await expect(dialog).toBeVisible();
+    await expect(
+      dialog.getByRole("checkbox", { name: "Só posições sem classe" }),
+    ).toBeChecked();
+    await expect(
+      dialog.getByText("Posição sem valor", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      dialog.getByText("ETF internacional", { exact: true }),
+    ).toHaveCount(0);
+    await expect(dialog.getByText("Base analisada")).toHaveCount(0);
     await expect(page).toHaveURL(/panel=classification/);
     await expect(dialog).toHaveAttribute("data-motion-side", "right");
     await expect(dialog).toHaveCSS(
