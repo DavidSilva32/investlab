@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it } from "vitest";
 import { FinancialMonthlyClose } from "@/app/(private)/financas/_components/financial-monthly-close";
 
@@ -75,4 +76,34 @@ it.each([
   expect(screen.getAllByText("Sem registro")).toHaveLength(2);
   expect(screen.getByText(/ausência de dados como zero/)).toBeTruthy();
   expect(screen.getByText(/Nenhuma diferença identificada/)).toBeTruthy();
+});
+
+it("leaves the recorded total visible and keeps the calculation details on demand", async () => {
+  const user = userEvent.setup();
+  render(
+    <FinancialMonthlyClose
+      month="2026-12"
+      monthInProgress
+      summary={closed}
+      expenses={[]}
+    />,
+  );
+  const close = screen.getByText("Fechamento do mês", { exact: true });
+  await user.click(close);
+  const total = screen.getByText(/175,00/);
+  const explain = screen.getByLabelText(
+    "Como foi calculado? Diferença realizada",
+  );
+  const details = explain.closest("details")!;
+  expect(details.open).toBe(false);
+  expect(details.contains(total)).toBe(false);
+  await user.click(explain);
+  expect(details.open).toBe(true);
+  expect(details.textContent).toContain("800,00");
+  expect(details.textContent).toContain("625,00");
+  expect(details.textContent).toContain("dezembro de 2026");
+  expect(details.textContent).toContain("Transferências identificadas");
+  expect(details.textContent).toContain("não o saldo disponível");
+  await user.click(explain);
+  expect(details.open).toBe(false);
 });
