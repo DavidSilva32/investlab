@@ -12,6 +12,7 @@ const requiredAccounts = new Set([
   "3.01",
   "3.09",
   "3.11",
+  "3.13",
   "3.11.01",
   "3.11.02",
   "2.03",
@@ -701,7 +702,10 @@ export class CvmFundamentalsProvider implements FundamentalsProvider {
       }) => {
         const netIncome = selectedAccount(
           accounts,
-          ["3.11"],
+          // Some CVM layouts (e.g. insurance holdings) place the consolidated
+          // bottom line at 3.13 and continuing operations at 3.11. The exact
+          // label is mandatory: in other layouts 3.13 is earnings per share.
+          ["3.11", "3.13"],
           consolidatedNetIncomeLabels,
         );
         const parentNetIncome = selectedAccount(

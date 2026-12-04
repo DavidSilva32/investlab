@@ -27,6 +27,10 @@ const tickerSchema = z
 const cacheDurationMs = 1000 * 60 * 60 * 24 * 7;
 const quoteFreshnessMs = 7 * 24 * 60 * 60 * 1000;
 const fundamentalsNormalizationRevision = "cvm-v8";
+const scopedBottomLineRefresh = {
+  ticker: "BBSE3",
+  cnpj: "17344597000194",
+} as const;
 const unavailableMarketCapReason =
   "Não foi possível validar a capitalização total do emissor para este ticker e data da cotação.";
 
@@ -50,8 +54,14 @@ function valuationMethod(key: "pe" | "pb") {
     : "market_cap_emissor / patrimonio_controladora_cvm";
 }
 
-function currentFundamentalsSourceVersion() {
-  return `${new Date().getUTCFullYear()}-${fundamentalsNormalizationRevision}`;
+function currentFundamentalsSourceVersion(ticker?: string, cnpj?: string) {
+  const baseVersion = `${new Date().getUTCFullYear()}-${fundamentalsNormalizationRevision}`;
+  // Invalidate only the known affected issuer, without introducing a bulk
+  // re-import. Existing verified statements remain visible as stale.
+  return ticker === scopedBottomLineRefresh.ticker &&
+    cnpj === scopedBottomLineRefresh.cnpj
+    ? `${baseVersion}-dfp-bottom-line`
+    : baseVersion;
 }
 
 function numericValue(value: string | null | undefined) {
@@ -1168,7 +1178,12 @@ export class StockAnalysisService {
       cached.length > 0 &&
       cacheIdentityMatches &&
       cached.every(
-        (period) => period.sourceVersion === currentFundamentalsSourceVersion(),
+        (period) =>
+          period.sourceVersion ===
+          currentFundamentalsSourceVersion(
+            market.ticker,
+            normalizeCnpj(market.cnpj),
+          ),
       ) &&
       Date.now() - cached[0].fetchedAt.getTime() < cacheDurationMs;
     logger.info("stock_fundamentals_cache_checked", {
@@ -1348,7 +1363,9 @@ export class StockAnalysisService {
     const cacheFresh =
       cached.length > 0 &&
       cached.every(
-        (period) => period.sourceVersion === currentFundamentalsSourceVersion(),
+        (period) =>
+          period.sourceVersion ===
+          currentFundamentalsSourceVersion(ticker, expectedCnpj),
       ) &&
       Date.now() - cached[0]!.fetchedAt.getTime() < cacheDurationMs;
     const cacheValid = cacheFresh && cacheIdentityMatches;
@@ -1487,7 +1504,8 @@ export class StockAnalysisService {
       fundamentalsFetchedAt: validated?.fetchedAt.toISOString() ?? null,
       fundamentalsIsStale: Boolean(
         validated &&
-        (cached[0]?.sourceVersion !== currentFundamentalsSourceVersion() ||
+        (cached[0]?.sourceVersion !==
+          currentFundamentalsSourceVersion(ticker, cnpj) ||
           cacheAgeMs < 0 ||
           cacheAgeMs >= cacheDurationMs),
       ),
@@ -1504,7 +1522,7 @@ export class StockAnalysisService {
     return this.repository.getRefresh(
       ticker,
       cnpj,
-      currentFundamentalsSourceVersion(),
+      currentFundamentalsSourceVersion(ticker, cnpj),
     );
   }
 
@@ -1544,7 +1562,7 @@ export class StockAnalysisService {
         503,
       );
     const ticker = parsedTicker.data;
-    const sourceVersion = currentFundamentalsSourceVersion();
+    const sourceVersion = currentFundamentalsSourceVersion(ticker, cnpj);
     const leaseToken = await this.repository.claimRefresh(
       ticker,
       cnpj,
@@ -1584,6 +1602,13 @@ export class StockAnalysisService {
     const due = await this.repository.listDueRefreshes(
       currentFundamentalsSourceVersion(),
       batchSize,
+      {
+        ...scopedBottomLineRefresh,
+        sourceVersion: currentFundamentalsSourceVersion(
+          scopedBottomLineRefresh.ticker,
+          scopedBottomLineRefresh.cnpj,
+        ),
+      },
     );
     let attemptedIssuers = 0;
     let updatedIssuers = 0;

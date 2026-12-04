@@ -334,65 +334,86 @@ describe("CvmFundamentalsProvider", () => {
     );
   });
 
-  it("does not mistake earnings per share account 3.13 for net income", async () => {
-    const currentYear = new Date().getUTCFullYear();
-    const reportingYear = currentYear - 1;
-    const bbseCnpj = "17344597000194";
-    const period = {
-      CNPJ_CIA: "17.344.597/0001-94",
-      CD_CVM: "23159",
-      DT_REFER: `${reportingYear}-12-31`,
-      DT_INI_EXERC: `${reportingYear}-01-01`,
-      DT_FIM_EXERC: `${reportingYear}-12-31`,
-    };
-    const annual = csvZip(
-      `dfp_cia_aberta_DRE_con_${reportingYear}.csv`,
-      documentCsv([
-        row("3.13", "9017329", {
-          ...period,
-          DS_CONTA: "Lucro/Prejuízo Consolidado do Período",
-        }),
-        row("2.07", "100000", {
-          ...period,
-          DS_CONTA: "Patrimônio Líquido Consolidado",
-        }),
-      ]),
-    );
-    const emptyCurrentItr = csvZip(
-      `itr_cia_aberta_DRE_con_${currentYear}.csv`,
-      documentCsv([]),
-    );
-    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.endsWith("cad_cia_aberta.csv"))
-        return new Response(
-          issuerCsv([
-            "17.344.597/0001-94;23159;BB SEGURIDADE PARTICIPAÇÕES S.A.;ATIVA",
-          ]),
-        );
-      if (url.endsWith(`/dfp_cia_aberta_${reportingYear}.zip`))
-        return new Response(annual);
-      if (url.endsWith(`/itr_cia_aberta_${currentYear}.zip`))
-        return new Response(emptyCurrentItr);
-      return new Response(null, { status: 404 });
-    });
+  it.each([
+    ["Lucro/Prejuízo Consolidado do Período", "9017329000.00"],
+    ["Lucro básico e diluído por ação", null],
+  ])(
+    "uses 3.13 as net income only with a confirmed consolidated label (%s)",
+    async (accountLabel, expected) => {
+      const currentYear = new Date().getUTCFullYear();
+      const reportingYear = currentYear - 1;
+      const bbseCnpj = "17344597000194";
+      const period = {
+        CNPJ_CIA: "17.344.597/0001-94",
+        CD_CVM: "23159",
+        DT_REFER: `${reportingYear}-12-31`,
+        DT_INI_EXERC: `${reportingYear}-01-01`,
+        DT_FIM_EXERC: `${reportingYear}-12-31`,
+      };
+      const annual = csvZip(
+        `dfp_cia_aberta_DRE_con_${reportingYear}.csv`,
+        documentCsv([
+          row("3.01", "0.0000000000", {
+            ...period,
+            DS_CONTA: "Receitas das Atividades Seguradoras/Resseguradoras",
+          }),
+          row("3.05.01", "4994545.0000000000", {
+            ...period,
+            DS_CONTA: "Receitas de Comissões",
+          }),
+          row("3.11", "12345.0000000000", {
+            ...period,
+            DS_CONTA: "Resultado Líquido das Operações Continuadas",
+          }),
+          row("3.13", "9017329.0000000000", {
+            ...period,
+            DS_CONTA: accountLabel,
+          }),
+          row("2.07", "100000", {
+            ...period,
+            DS_CONTA: "Patrimônio Líquido Consolidado",
+          }),
+        ]),
+      );
+      const emptyCurrentItr = csvZip(
+        `itr_cia_aberta_DRE_con_${currentYear}.csv`,
+        documentCsv([]),
+      );
+      const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("cad_cia_aberta.csv"))
+          return new Response(
+            issuerCsv([
+              "17.344.597/0001-94;23159;BB SEGURIDADE PARTICIPAÇÕES S.A.;ATIVA",
+            ]),
+          );
+        if (url.endsWith(`/dfp_cia_aberta_${reportingYear}.zip`))
+          return new Response(annual);
+        if (url.endsWith(`/itr_cia_aberta_${currentYear}.zip`))
+          return new Response(emptyCurrentItr);
+        return new Response(null, { status: 404 });
+      });
 
-    const periods = await new CvmFundamentalsProvider(fetcher).getByTicker({
-      ticker: "BBSE3",
-      cnpj: bbseCnpj,
-    });
+      const periods = await new CvmFundamentalsProvider(fetcher).getByTicker({
+        ticker: "BBSE3",
+        cnpj: bbseCnpj,
+      });
 
-    expect(periods).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          referenceDate: `${reportingYear}-12-31`,
-          netIncome: null,
-          netIncomeAccount: null,
-          netIncomeConcept: null,
-        }),
-      ]),
-    );
-  });
+      expect(periods).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            referenceDate: `${reportingYear}-12-31`,
+            revenue: "0.00",
+            revenueAccountLabel:
+              "Receitas das Atividades Seguradoras/Resseguradoras",
+            netIncome: expected,
+            netIncomeAccount: expected ? "3.13" : null,
+            netIncomeConcept: expected ? "consolidated_net_income" : null,
+          }),
+        ]),
+      );
+    },
+  );
 
   it("starts the current interim archive while required annual archives load", async () => {
     const currentYear = new Date().getUTCFullYear();
