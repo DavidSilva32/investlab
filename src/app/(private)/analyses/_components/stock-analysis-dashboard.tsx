@@ -451,27 +451,6 @@ export function StockAnalysisDashboard({
   }, [analysisQuery.data, requestFundamentalsRefresh, selectedTicker]);
 
   useEffect(() => {
-    const loadedAnalysis = analysisQuery.data;
-    if (!loadedAnalysis) return;
-    saveRecentTicker({
-      ticker: loadedAnalysis.ticker.toUpperCase(),
-      name: loadedAnalysis.companyName ?? loadedAnalysis.ticker.toUpperCase(),
-      ...(loadedAnalysis.logoUrl ? { logoUrl: loadedAnalysis.logoUrl } : {}),
-    });
-    if (pendingNotification.current === loadedAnalysis.ticker) {
-      toast.success(
-        loadedAnalysis.marketRateLimited
-          ? `Dados disponíveis de ${loadedAnalysis.ticker} carregados.`
-          : `Dados de ${loadedAnalysis.ticker} carregados com sucesso.`,
-        {
-          id: "stock-analysis-load",
-        },
-      );
-      pendingNotification.current = null;
-    }
-  }, [analysisQuery.data]);
-
-  useEffect(() => {
     const queryError = analysisQuery.error;
     if (!queryError) return;
     if (pendingNotification.current === selectedTicker) {
@@ -605,7 +584,12 @@ export function StockAnalysisDashboard({
   const history = useMemo(
     () =>
       (historyRetryQuery.data?.history ?? analysis?.history ?? [])
-        .slice()
+        .filter(
+          ({ date, close }) =>
+            Number.isFinite(Date.parse(date)) &&
+            Number.isFinite(close) &&
+            close > 0,
+        )
         .sort((left, right) => left.date.localeCompare(right.date)),
     [analysis, historyRetryQuery.data],
   );
@@ -625,6 +609,80 @@ export function StockAnalysisDashboard({
         (point) => new Date(`${point.date}T00:00:00Z`) >= historyStartDate,
       )
     : [];
+
+  const sectionsWithData = (analysis?.fundamentals ?? []).filter(
+    hasPeriodValues,
+  );
+  const annual = annualAnalysisPeriods(sectionsWithData);
+  const interim = sectionsWithData.filter(
+    (period) =>
+      period.sourceDocument === "ITR" &&
+      period.periodBasis === "year_to_date" &&
+      !period.isDerived,
+  );
+  const discreteQuarters = sectionsWithData.filter(
+    (period) =>
+      period.periodBasis === "quarterly" && period.exerciseOrder !== "previous",
+  );
+  const sector = classifyCvmSector(analysis?.issuerSector);
+  const visibleIndicators = (analysis?.indicators ?? []).filter(
+    (indicator) =>
+      indicator.value !== null &&
+      Number.isFinite(indicator.value) &&
+      !(indicator.key === "netMargin" && sector !== "non_financial"),
+  );
+  const price = analysis?.price ?? null;
+  const hasPrice = price !== null && Number.isFinite(price) && price > 0;
+  const quoteDate =
+    analysis?.priceUpdatedAt &&
+    Number.isFinite(Date.parse(analysis.priceUpdatedAt))
+      ? new Intl.DateTimeFormat("pt-BR", {
+          dateStyle: "short",
+          timeStyle: "short",
+          timeZone: "America/Sao_Paulo",
+        }).format(new Date(analysis.priceUpdatedAt))
+      : null;
+  const hasHistory = points.length >= 2;
+  const showInterimOrAnnual =
+    annual.length > 0 || interim.length > 0 || discreteQuarters.length > 0;
+  const hasContent =
+    hasPrice ||
+    hasHistory ||
+    showInterimOrAnnual ||
+    visibleIndicators.length > 0;
+  const hasFinancialData = annual.length > 0 || visibleIndicators.length > 0;
+
+  const canConfirmContent =
+    (hasPrice && Boolean(quoteDate)) ||
+    hasHistory ||
+    hasFinancialData ||
+    showInterimOrAnnual;
+
+  useEffect(() => {
+    const loadedAnalysis = analysisQuery.data;
+    if (!loadedAnalysis) return;
+    saveRecentTicker({
+      ticker: loadedAnalysis.ticker.toUpperCase(),
+      name: loadedAnalysis.companyName ?? loadedAnalysis.ticker.toUpperCase(),
+      ...(loadedAnalysis.logoUrl ? { logoUrl: loadedAnalysis.logoUrl } : {}),
+    });
+    if (pendingNotification.current === loadedAnalysis.ticker) {
+      if (!canConfirmContent) {
+        toast.dismiss("stock-analysis-load");
+        pendingNotification.current = null;
+        return;
+      }
+      toast.success(
+        loadedAnalysis.marketRateLimited
+          ? `Dados disponíveis de ${loadedAnalysis.ticker} carregados.`
+          : `Dados de ${loadedAnalysis.ticker} carregados com sucesso.`,
+        {
+          id: "stock-analysis-load",
+        },
+      );
+      pendingNotification.current = null;
+    }
+  }, [analysisQuery.data, canConfirmContent]);
 
   const search = (
     <AnalysisStockSearch ticker={selectedTicker} onSelect={selectTicker} />
@@ -727,25 +785,6 @@ export function StockAnalysisDashboard({
       </div>
     );
 
-  const sectionsWithData = analysis.fundamentals.filter(hasPeriodValues);
-  const annual = annualAnalysisPeriods(sectionsWithData);
-  const interim = sectionsWithData.filter(
-    (period) =>
-      period.sourceDocument === "ITR" &&
-      period.periodBasis === "year_to_date" &&
-      !period.isDerived,
-  );
-  const discreteQuarters = sectionsWithData.filter(
-    (period) =>
-      period.periodBasis === "quarterly" && period.exerciseOrder !== "previous",
-  );
-  const sector = classifyCvmSector(analysis.issuerSector);
-  const visibleIndicators = analysis.indicators.filter(
-    (indicator) =>
-      indicator.value !== null &&
-      Number.isFinite(indicator.value) &&
-      !(indicator.key === "netMargin" && sector !== "non_financial"),
-  );
   const roe = visibleIndicators.find((indicator) => indicator.key === "roe");
   const roePeriod = sectionsWithData.find(
     (period) =>
@@ -777,26 +816,6 @@ export function StockAnalysisDashboard({
       ? result
       : undefined;
   };
-  const price = analysis.price;
-  const hasPrice = price !== null && Number.isFinite(price) && price > 0;
-  const quoteDate =
-    analysis.priceUpdatedAt &&
-    Number.isFinite(Date.parse(analysis.priceUpdatedAt))
-      ? new Intl.DateTimeFormat("pt-BR", {
-          dateStyle: "short",
-          timeStyle: "short",
-          timeZone: "America/Sao_Paulo",
-        }).format(new Date(analysis.priceUpdatedAt))
-      : null;
-  const hasHistory = points.length >= 2;
-  const hasContent =
-    hasPrice ||
-    hasHistory ||
-    sectionsWithData.length > 0 ||
-    visibleIndicators.length > 0;
-  const hasFinancialData = annual.length > 0 || visibleIndicators.length > 0;
-  const showInterimOrAnnual =
-    annual.length > 0 || interim.length > 0 || discreteQuarters.length > 0;
   const selectedIntervalLabel = historyIntervals.find(
     (interval) => interval.days === selectedDays,
   )!.label;

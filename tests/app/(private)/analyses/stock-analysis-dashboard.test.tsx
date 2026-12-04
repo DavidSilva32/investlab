@@ -26,6 +26,7 @@ vi.mock("sonner", () => ({
     loading: vi.fn(),
     success: vi.fn(),
     error: vi.fn(),
+    dismiss: vi.fn(),
   },
 }));
 vi.mock("recharts", () => ({
@@ -664,6 +665,82 @@ describe("StockAnalysisDashboard", () => {
       "/api/analyses/stocks/PETR4/manual-inputs",
     );
   });
+
+  it.each([
+    ["identification only", {}, false],
+    ["undated quote", { price: 28, priceUpdatedAt: null }, false],
+    [
+      "dated quote",
+      { price: 28, priceUpdatedAt: analysis.priceUpdatedAt },
+      true,
+    ],
+    ["valid price history", { history: analysis.history }, true],
+    ["statements only", { fundamentals: analysis.fundamentals }, true],
+    ["indicators only", { indicators: analysis.indicators }, true],
+    [
+      "unusable history",
+      {
+        history: [
+          { date: "wrong-date", close: 12 },
+          { date: "2026-09-18", close: 0 },
+        ],
+      },
+      false,
+    ],
+  ] as const)(
+    "only confirms usable data after choosing a company: %s",
+    async (_, data, shouldConfirm) => {
+      const response = {
+        ...analysis,
+        ticker: "BBSE3",
+        companyName: "BB Seguridade",
+        price: null,
+        priceUpdatedAt: null,
+        history: [],
+        fundamentals: [],
+        indicators: [],
+        marketRateLimited: true,
+        historyStatus: "unavailable",
+        historyFailure: { reason: "rate_limited", retryAfterSeconds: 21600 },
+        ...data,
+      };
+      const fetcher = vi.fn((input: RequestInfo | URL) =>
+        Promise.resolve(
+          String(input).includes("/search?")
+            ? jsonResponse({
+                results: [{ ticker: "BBSE3", name: "BB Seguridade" }],
+              })
+            : jsonResponse(response),
+        ),
+      );
+      vi.stubGlobal("fetch", fetcher);
+      render(<StockAnalysisDashboard />);
+      fireEvent.change(screen.getByRole("combobox"), {
+        target: { value: "BBSE3" },
+      });
+      fireEvent.click(
+        await screen.findByRole("option", { name: /BBSE3.*BB Seguridade/ }),
+      );
+      await screen.findByRole("heading", { name: "BBSE3" });
+      expect(
+        screen.getAllByText(/A fonte limitou novas cotações/),
+      ).toHaveLength(1);
+      if (shouldConfirm) {
+        expect(toast.success).toHaveBeenCalledWith(
+          "Dados disponíveis de BBSE3 carregados.",
+          { id: "stock-analysis-load" },
+        );
+      } else {
+        expect(toast.dismiss).toHaveBeenCalledWith("stock-analysis-load");
+        expect(toast.success).not.toHaveBeenCalled();
+      }
+      expect(
+        fetcher.mock.calls
+          .map(([url]) => String(url))
+          .filter((url) => url.includes("/stocks/BBSE3")),
+      ).toEqual(["/api/analyses/stocks/BBSE3"]);
+    },
+  );
 
   it.each([true, false])(
     "uses just one status when no data is useful (limited=%s)",
