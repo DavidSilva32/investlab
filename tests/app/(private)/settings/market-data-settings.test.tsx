@@ -10,6 +10,7 @@ const render = (ui: Parameters<typeof rtlRender>[0]) =>
 const response = (body: unknown, ok = true) =>
   Promise.resolve({ ok, json: () => Promise.resolve(body) });
 const status = {
+  lastSuccessfulCompletedAt: "2026-09-24T10:03:00.000Z",
   latestQuote: {
     quoteObservedAt: "2026-09-24T10:02:30.000Z",
     sourceTicker: "AAA3",
@@ -79,6 +80,42 @@ describe("MarketDataSettings", () => {
     expect(screen.getByText("12")).toBeTruthy();
     expect(screen.getByText("5")).toBeTruthy();
     expect(screen.getByText(/sete dias/)).toBeTruthy();
+  });
+
+  it("keeps the last successful date separate from an ongoing or incomplete run", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        response({
+          ...status,
+          latestRun: {
+            ...status.latestRun,
+            status: "PARTIAL",
+            startedAt: "2026-10-01T10:00:00.000Z",
+          },
+        }),
+      ),
+    );
+    render(<MarketDataSettings />);
+    expect(
+      await screen.findByText("Status da última execução: Parcial"),
+    ).toBeTruthy();
+    const success = screen.getByText(
+      /Última atualização concluída com novas cotações/,
+    );
+    const dateTime = new Intl.DateTimeFormat("pt-BR", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+    expect(success.textContent).toContain(
+      dateTime.format(new Date(status.lastSuccessfulCompletedAt)),
+    );
+    expect(success.textContent).not.toContain(
+      dateTime.format(new Date(status.latestQuote.quoteObservedAt)),
+    );
+    expect(
+      screen.getByRole("heading", { name: "Cotações (BRAPI)" }),
+    ).toBeTruthy();
   });
 
   it.each([

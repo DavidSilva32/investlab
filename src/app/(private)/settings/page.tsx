@@ -20,7 +20,7 @@ export default async function SettingsPage() {
               Atualizações das análises
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Consulte e atualize os dados usados nas análises do InvestLab.
+              Acompanhe quando cada fonte atualizou os dados das análises.
             </p>
           </div>
         </div>

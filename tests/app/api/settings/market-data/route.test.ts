@@ -18,6 +18,7 @@ vi.mock("@/infrastructure/logging/logger", () => ({
     withContext: (_context: unknown, operation: () => unknown) => operation(),
   },
 }));
+import { getAuthenticatedUser } from "@/infrastructure/auth/authorization";
 import { GET } from "@/app/api/settings/market-data/route";
 
 describe("GET /api/settings/market-data", () => {
@@ -26,7 +27,12 @@ describe("GET /api/settings/market-data", () => {
     mocks.error.mockReset();
   });
   it("returns separate quote and refresh timestamps without caching", async () => {
-    mocks.status.mockResolvedValue({ latestQuote: null, latestRun: null });
+    const lastSuccessfulCompletedAt = "2026-09-22T10:02:30.000Z";
+    mocks.status.mockResolvedValue({
+      latestQuote: null,
+      latestRun: null,
+      lastSuccessfulCompletedAt,
+    });
     const response = await GET(
       new Request("http://localhost/api/settings/market-data", {
         headers: { "x-request-id": "market-id" },
@@ -36,9 +42,27 @@ describe("GET /api/settings/market-data", () => {
     await expect(response.json()).resolves.toEqual({
       latestQuote: null,
       latestRun: null,
+      lastSuccessfulCompletedAt,
       requestId: "market-id",
     });
   });
+  it.each([
+    [null, 401],
+    [{ id: "owner-1", role: "USER" }, 403],
+  ] as const)(
+    "does not read market status without an administrator session",
+    async (user, code) => {
+      vi.mocked(getAuthenticatedUser).mockResolvedValueOnce(
+        user as Awaited<ReturnType<typeof getAuthenticatedUser>>,
+      );
+      const response = await GET(
+        new Request("http://localhost/api/settings/market-data"),
+      );
+      expect(response.status).toBe(code);
+      expect(mocks.status).not.toHaveBeenCalled();
+    },
+  );
+
   it("returns a generic error for a failed lookup", async () => {
     mocks.status.mockRejectedValue(new Error("private detail"));
     const response = await GET(

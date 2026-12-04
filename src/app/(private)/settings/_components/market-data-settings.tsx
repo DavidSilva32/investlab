@@ -26,6 +26,7 @@ import { apiRequest } from "@/lib/api-client";
 import { queryKeys } from "@/lib/query-keys";
 
 type MarketDataStatus = {
+  lastSuccessfulCompletedAt: string | null;
   latestQuote: { quoteObservedAt: string; sourceTicker: string } | null;
   latestRun: null | {
     status: "RUNNING" | "COMPLETED" | "PARTIAL";
@@ -85,10 +86,12 @@ export function MarketDataSettings() {
       <CardHeader>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <CardTitle>Dados de mercado</CardTitle>
+            <CardTitle role="heading" aria-level={3}>
+              Cotações (BRAPI)
+            </CardTitle>
             <CardDescription className="mt-1 max-w-2xl">
-              Cotações BRAPI são observações de mercado com data própria,
-              independentes da sincronização anual da CVM.
+              Preços usados nas análises. A data da cotação é diferente da data
+              em que os dados foram atualizados.
             </CardDescription>
           </div>
         </div>
@@ -121,7 +124,7 @@ export function MarketDataSettings() {
         ) : (
           <>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="grid min-w-0 gap-2 sm:flex-1 sm:grid-cols-2 sm:items-center">
+              <div className="grid min-w-0 gap-2 sm:flex-1 sm:grid-cols-3 sm:items-center">
                 <div className="flex items-center gap-2 text-sm font-medium">
                   <Icon
                     className={`size-4 ${run?.status === "COMPLETED" ? "text-status-success" : run?.status === "PARTIAL" ? "text-status-warning" : "text-muted-foreground"} ${run?.status === "RUNNING" ? "animate-spin" : ""}`}
@@ -129,6 +132,14 @@ export function MarketDataSettings() {
                   />
                   <span>Status da última execução: {label}</span>
                 </div>
+                <p className="text-sm text-muted-foreground">
+                  Última atualização concluída com novas cotações:{" "}
+                  {status?.lastSuccessfulCompletedAt
+                    ? dateTime.format(
+                        new Date(status.lastSuccessfulCompletedAt),
+                      )
+                    : "nenhuma registrada"}
+                </p>
                 <p className="text-sm text-muted-foreground">
                   Cotação mais recente registrada:{" "}
                   {status?.latestQuote

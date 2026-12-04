@@ -19,11 +19,11 @@ vi.mock("@/infrastructure/database/client", () => ({
 
 import { ScreenerRepository } from "@/backend/repositories/screener.repository";
 
-function setup(results: Map<unknown, unknown[]>) {
+function setup(results: Map<unknown, unknown[]>, marketSuccess?: unknown[]) {
   const predicates = new Map<unknown, unknown>();
   const orderings = new Map<unknown, unknown>();
   const database = {
-    select: vi.fn(() => {
+    select: vi.fn((fields?: Record<string, unknown>) => {
       let table: unknown;
       const builder = {
         from(value: unknown) {
@@ -45,10 +45,11 @@ function setup(results: Map<unknown, unknown[]>) {
           resolve: (value: unknown[]) => unknown,
           reject: (error: unknown) => unknown,
         ) {
-          return Promise.resolve(results.get(table) ?? []).then(
-            resolve,
-            reject,
-          );
+          return Promise.resolve(
+            fields?.lastSuccessfulCompletedAt
+              ? (marketSuccess ?? [])
+              : (results.get(table) ?? []),
+          ).then(resolve, reject);
         },
       };
       return builder;
@@ -746,20 +747,37 @@ describe("ScreenerRepository", () => {
       quoteObservedAt: new Date("2026-09-24T09:55:00Z"),
       sourceTicker: "AAA3",
     };
-    const { orderings } = setup(
+    const lastSuccessfulCompletedAt = new Date("2026-09-22T10:02:30Z");
+    const { orderings, predicates } = setup(
       new Map<unknown, unknown[]>([
         [screenerMarketRefreshRuns, [run]],
         [screenerMarketSnapshots, [quote]],
       ]),
+      [{ lastSuccessfulCompletedAt }],
     );
     await expect(
       new ScreenerRepository().getMarketDataStatus(),
-    ).resolves.toEqual({ latestRun: run, latestQuote: quote });
+    ).resolves.toEqual({
+      latestRun: run,
+      latestQuote: quote,
+      lastSuccessfulCompletedAt,
+    });
+    const success = sqlFor(predicates.get(screenerMarketRefreshRuns));
+    expect(success.params).toEqual(["COMPLETED", 0]);
+    expect(success.sql).toContain('"updatedIssuers" >');
+    expect(success.sql).toContain('"completedAt" is not null');
+    expect(sqlFor(orderings.get(screenerMarketRefreshRuns)).sql).toContain(
+      '"completedAt" desc',
+    );
     expect(orderings.size).toBe(2);
 
     setup(new Map());
     await expect(
       new ScreenerRepository().getMarketDataStatus(),
-    ).resolves.toEqual({ latestRun: null, latestQuote: null });
+    ).resolves.toEqual({
+      latestRun: null,
+      latestQuote: null,
+      lastSuccessfulCompletedAt: null,
+    });
   });
 });

@@ -309,7 +309,7 @@ export class ScreenerRepository {
 
   async getMarketDataStatus() {
     const database = getDatabaseClient();
-    const [runs, quotes] = await Promise.all([
+    const [runs, quotes, successfulRuns] = await Promise.all([
       database
         .select({
           status: screenerMarketRefreshRuns.status,
@@ -332,10 +332,26 @@ export class ScreenerRepository {
         .where(isNotNull(screenerMarketSnapshots.quoteObservedAt))
         .orderBy(desc(screenerMarketSnapshots.quoteObservedAt))
         .limit(1),
+      database
+        .select({
+          lastSuccessfulCompletedAt: screenerMarketRefreshRuns.completedAt,
+        })
+        .from(screenerMarketRefreshRuns)
+        .where(
+          and(
+            eq(screenerMarketRefreshRuns.status, "COMPLETED"),
+            gt(screenerMarketRefreshRuns.updatedIssuers, 0),
+            isNotNull(screenerMarketRefreshRuns.completedAt),
+          ),
+        )
+        .orderBy(desc(screenerMarketRefreshRuns.completedAt))
+        .limit(1),
     ]);
     return {
       latestRun: runs[0] ?? null,
       latestQuote: quotes[0] ?? null,
+      lastSuccessfulCompletedAt:
+        successfulRuns[0]?.lastSuccessfulCompletedAt ?? null,
     };
   }
 

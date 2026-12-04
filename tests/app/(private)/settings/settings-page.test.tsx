@@ -46,7 +46,7 @@ describe("SettingsPage", () => {
     ).toBeTruthy();
     expect(
       screen.queryByText(
-        "Consulte e atualize os dados usados nas análises do InvestLab.",
+        "Acompanhe quando cada fonte atualizou os dados das análises.",
       ),
     ).toBeTruthy();
     const panels = container.querySelectorAll("main section");
