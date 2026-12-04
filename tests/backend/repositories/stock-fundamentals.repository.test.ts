@@ -1,3 +1,4 @@
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const database = vi.hoisted(() => ({
@@ -84,6 +85,36 @@ describe("StockFundamentalsRepository", () => {
     expect(database.select).toHaveBeenCalledOnce();
     expect(where).toHaveBeenCalledOnce();
     expect(orderBy).toHaveBeenCalledOnce();
+    expect(limit).toHaveBeenCalledWith(5);
+  });
+
+  it("keeps scheduled refreshes on the base revision except for the exact issuer override", async () => {
+    const limit = vi.fn().mockResolvedValue([]);
+    const orderBy = vi.fn().mockReturnValue({ limit });
+    const where = vi.fn().mockReturnValue({ orderBy });
+    const from = vi.fn().mockReturnValue({ where });
+    database.select.mockReturnValue({ from });
+    await repository.listDueRefreshes("v8", 5, {
+      ticker: "BBSE3",
+      cnpj: "17344597000194",
+      sourceVersion: "v8-dfp-bottom-line",
+    });
+
+    const query = new PgDialect().sqlToQuery(where.mock.calls[0]![0]);
+    expect(query.sql).toContain(
+      '("stock_fundamental_refreshes"."sourceVersion" = $1 and ("stock_fundamental_refreshes"."ticker" <> $2 or "stock_fundamental_refreshes"."cnpj" <> $3))',
+    );
+    expect(query.sql).toContain(
+      '("stock_fundamental_refreshes"."ticker" = $4 and "stock_fundamental_refreshes"."cnpj" = $5 and "stock_fundamental_refreshes"."sourceVersion" = $6)',
+    );
+    expect(query.params.slice(0, 6)).toEqual([
+      "v8",
+      "BBSE3",
+      "17344597000194",
+      "BBSE3",
+      "17344597000194",
+      "v8-dfp-bottom-line",
+    ]);
     expect(limit).toHaveBeenCalledWith(5);
   });
 

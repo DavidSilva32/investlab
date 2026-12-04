@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, or, sql } from "drizzle-orm";
+import { and, desc, eq, ne, or, sql } from "drizzle-orm";
 import type { FundamentalPeriod } from "@/backend/providers/fundamentals.provider";
 import { getDatabaseClient } from "@/infrastructure/database/client";
 import {
@@ -59,7 +59,31 @@ export class StockFundamentalsRepository {
     };
   }
 
-  async listDueRefreshes(sourceVersion: string, limit: number) {
+  async listDueRefreshes(
+    sourceVersion: string,
+    limit: number,
+    override?: { ticker: string; cnpj: string; sourceVersion: string },
+  ) {
+    const baseVersion = eq(
+      stockFundamentalRefreshes.sourceVersion,
+      sourceVersion,
+    );
+    const sourceFilter = override
+      ? or(
+          and(
+            baseVersion,
+            or(
+              ne(stockFundamentalRefreshes.ticker, override.ticker),
+              ne(stockFundamentalRefreshes.cnpj, override.cnpj),
+            ),
+          ),
+          and(
+            eq(stockFundamentalRefreshes.ticker, override.ticker),
+            eq(stockFundamentalRefreshes.cnpj, override.cnpj),
+            eq(stockFundamentalRefreshes.sourceVersion, override.sourceVersion),
+          ),
+        )
+      : baseVersion;
     return getDatabaseClient()
       .select({
         ticker: stockFundamentalRefreshes.ticker,
@@ -69,7 +93,7 @@ export class StockFundamentalsRepository {
       .from(stockFundamentalRefreshes)
       .where(
         and(
-          eq(stockFundamentalRefreshes.sourceVersion, sourceVersion),
+          sourceFilter,
           or(
             and(
               eq(stockFundamentalRefreshes.status, "COMPLETED"),
