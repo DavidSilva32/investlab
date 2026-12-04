@@ -415,6 +415,8 @@ export class FinancialStatementImportRepository {
       let duplicateCount = 0;
       const linkedAccountDuplicateEntryIds = new Set<string>();
       const importedDates: string[] = [];
+      const entriesByMonth: Record<string, string[]> = {};
+      let pendingReviewCount = 0;
       const rememberedRows: Array<
         StatementConfirmInput["rows"][number] & { categoryId: string }
       > = [];
@@ -545,6 +547,8 @@ export class FinancialStatementImportRepository {
             "Escolha uma categoria para cada lançamento novo.",
             400,
           );
+        const needsReview =
+          row.kind === "INCOME" && isLikelyReversal(row.description);
         const [entry] = await transaction
           .insert(financialEntries)
           .values({
@@ -555,10 +559,7 @@ export class FinancialStatementImportRepository {
             recurrenceId: null,
             channel: "ACCOUNT",
             accountAlias: input.accountAlias?.trim() || null,
-            reviewStatus:
-              row.kind === "INCOME" && isLikelyReversal(row.description)
-                ? "REVERSAL_PENDING"
-                : "NONE",
+            reviewStatus: needsReview ? "REVERSAL_PENDING" : "NONE",
             sourceCategory: null,
             cardSettlementStatus: null,
             expectedAmount: null,
@@ -574,6 +575,8 @@ export class FinancialStatementImportRepository {
           .set({ entryId: entry.id })
           .where(eq(financialStatementImportRows.id, reservedRow.id));
         importedDates.push(row.actualDate);
+        (entriesByMonth[row.actualDate.slice(0, 7)] ??= []).push(entry.id);
+        if (needsReview) pendingReviewCount += 1;
         rememberedRows.push({ ...row, categoryId });
         importedCount += 1;
       }
@@ -611,6 +614,8 @@ export class FinancialStatementImportRepository {
         importedCount,
         alreadyImportedCount,
         duplicateCount,
+        pendingReviewCount,
+        entriesByMonth,
       };
     });
   }
