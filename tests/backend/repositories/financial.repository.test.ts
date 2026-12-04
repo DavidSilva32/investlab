@@ -80,6 +80,58 @@ describe("FinancialRepository", () => {
     );
   });
 
+  it("searches the authenticated owner's records with literal parameters and bounded pagination", async () => {
+    const offset = vi.fn().mockResolvedValue([{ id: "entry" }]);
+    const limit = vi.fn().mockReturnValue({ offset });
+    const orderBy = vi.fn().mockReturnValue({ limit });
+    const where = vi.fn().mockReturnValue({ orderBy });
+    const leftJoin = vi.fn().mockReturnValue({ where });
+    const innerJoin = vi.fn().mockReturnValue({ leftJoin });
+    const from = vi.fn().mockReturnValue({ innerJoin });
+    database.select.mockReturnValue({ from });
+    const options = {
+      start: "2026-01-01",
+      end: "2026-12-31",
+      term: "ca%_',",
+      limit: 21,
+      offset: 20,
+    };
+    await expect(
+      runWithDataOwner("private-owner", () =>
+        repository.searchEntries({
+          ...options,
+          categoryId: "category",
+          amount: "99.99",
+        }),
+      ),
+    ).resolves.toEqual([{ id: "entry" }]);
+    const dialect = new PgDialect();
+    const filtered = dialect.sqlToQuery(where.mock.calls[0][0]);
+    expect(filtered.sql).toContain("strpos(");
+    expect(filtered.sql).not.toContain(options.term);
+    expect(filtered.params).toEqual(
+      expect.arrayContaining([
+        "private-owner",
+        "CARD",
+        options.start,
+        options.end,
+        options.term,
+        "category",
+        "99.99",
+      ]),
+    );
+    expect(limit).toHaveBeenCalledWith(21);
+    expect(offset).toHaveBeenCalledWith(20);
+
+    await runWithDataOwner("different-owner", () =>
+      repository.searchEntries(options),
+    );
+    const plain = dialect.sqlToQuery(where.mock.calls[1][0]);
+    expect(plain.params).toContain("different-owner");
+    expect(plain.params).not.toContain("private-owner");
+    expect(plain.params).not.toContain("99.99");
+  });
+
   it("finds entries only for the current owner and returns null for missing rows", async () => {
     const limit = vi.fn().mockResolvedValue([{ id: "entry" }]);
     const where = vi.fn().mockReturnValue({ limit });

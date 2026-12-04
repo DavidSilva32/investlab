@@ -107,6 +107,31 @@ describe("withApiRequestLogging", () => {
     expect(terms.hasAcceptedCurrentTerms).toHaveBeenCalledWith("owner-1");
   });
 
+  it("permits the private search POST as a read even after beta expiration but not in support mode", async () => {
+    authorization.user = {
+      id: "owner-1",
+      role: "USER",
+      betaExpiresAt: new Date(0),
+    };
+    const path = "/api/financial-entries/search";
+    const endpoint = vi.fn(async (_request: Request) =>
+      Response.json({ owner: getDataOwnerId() }),
+    );
+    const request = () =>
+      new Request(`https://investlab.test${path}`, { method: "POST" });
+    const handler = withApiRequestLogging("POST", path, endpoint);
+    const own = await handler(request());
+    expect(own.status).toBe(200);
+    expect(await own.json()).toEqual({ owner: "owner-1" });
+    expect(billing.hasPaidAccess).not.toHaveBeenCalled();
+
+    authorization.user.role = "ADMIN";
+    support.token = "support";
+    support.active = { targetUserId: "different-owner" };
+    expect((await handler(request())).status).toBe(403);
+    expect(endpoint).toHaveBeenCalledOnce();
+  });
+
   it("only enters the upcoming-bills handler as the authenticated account owner", async () => {
     const route = "/api/financial-entries/upcoming-bills";
     const endpoint = vi.fn(async (_request: Request) =>

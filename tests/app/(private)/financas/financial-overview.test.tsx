@@ -358,6 +358,65 @@ describe("FinancialOverview", () => {
     ).toBeTruthy();
   });
 
+  it("only changes the visible month when a search result is chosen", async () => {
+    vi.setSystemTime(new Date("2027-01-03T14:00:00Z"));
+    const example = {
+      id: "old-a",
+      kind: "EXPENSE",
+      description: "Compra de outro mês",
+      categoryId,
+      categoryName: "Moradia",
+      expectedDate: null,
+      expectedAmount: null,
+      actualDate: "2026-12-12",
+      actualAmount: "39.90",
+    };
+    api.request.mockImplementation((url: string) => {
+      if (url === "/api/financial-entries/search")
+        return Promise.resolve({
+          start: "2026-02-01",
+          end: "2027-01-31",
+          matches: [
+            {
+              id: example.id,
+              description: example.description,
+              date: example.actualDate,
+              amount: example.actualAmount,
+              category: "Moradia",
+              basis: "actual",
+            },
+          ],
+          hasMore: false,
+        });
+      if (url === "/api/finance-overview?month=2026-12")
+        return Promise.resolve({ ...overview, entries: [example] });
+      if (url.startsWith("/api/finance-overview"))
+        return Promise.resolve(overview);
+      if (url.startsWith("/api/portfolio/monthly-review"))
+        return Promise.resolve(noPortfolioHistory);
+      return Promise.resolve({ recurrences: [] });
+    });
+    renderFinance();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Buscar lançamento" }));
+    await user.type(screen.getByLabelText("Descrição"), "Compra");
+    await user.click(screen.getByRole("button", { name: "Buscar" }));
+    const match = await screen.findByRole("button", {
+      name: /Compra de outro mês/,
+    });
+    expect(
+      api.request.mock.calls.some(
+        ([url]) => url === "/api/finance-overview?month=2026-12",
+      ),
+    ).toBe(false);
+    await user.click(match);
+    expect(
+      await screen.findByText("Mostrando o lançamento selecionado."),
+    ).toBeTruthy();
+    expect(screen.getByText("dezembro de 2026")).toBeTruthy();
+    expect(screen.getByText(example.description)).toBeTruthy();
+  });
+
   it.each(["panel", "finances", "removed"])(
     "locates a previous-year expense saved from %s only when requested",
     async (source) => {

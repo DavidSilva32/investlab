@@ -15,6 +15,7 @@ import { FinancialMonthlyPortfolioReview } from "@/app/(private)/financas/_compo
 import { FinancialRecurrencesSheet as RecurrencesSheet } from "@/app/(private)/financas/_components/financial-recurrences-sheet";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { FinancialEntrySearch } from "@/app/(private)/financas/_components/financial-entry-search";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
@@ -195,6 +196,7 @@ export function FinancialOverview() {
     month: string;
   } | null>(null);
   const [focusedEntryId, setFocusedEntryId] = useState(targetEntry);
+  const [selectionFromSearch, setSelectionFromSearch] = useState(false);
   const [targetRecurrence, setTargetRecurrence] = useState(
     searchParams.get("recorrencia"),
   );
@@ -262,7 +264,7 @@ export function FinancialOverview() {
   const overviewLoaded = overview.isSuccess;
   useEffect(() => {
     if (focusedEntryId && overviewLoaded) entriesHeading.current?.focus();
-  }, [focusedEntryId, overviewLoaded]);
+  }, [focusedEntryId, overviewLoaded, month]);
 
   function handleEntrySaved(saved: SavedFinancialEntry) {
     void invalidateFinances(client);
@@ -349,6 +351,18 @@ export function FinancialOverview() {
           </Button>
         </div>
       </header>
+      {canEdit && (
+        <FinancialEntrySearch
+          categories={data?.categories ?? []}
+          onFocusResult={() => entriesHeading.current?.focus()}
+          onSelect={(entry) => {
+            setSavedLocation(null);
+            setSelectionFromSearch(true);
+            setMonth(entry.date.slice(0, 7));
+            setFocusedEntryId(entry.id);
+          }}
+        />
+      )}
       {savedLocation && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3">
           <p role="status" className="text-sm font-medium">
@@ -360,6 +374,7 @@ export function FinancialOverview() {
               className="min-h-11"
               onClick={() => {
                 setMonth(savedLocation.month);
+                setSelectionFromSearch(false);
                 setFocusedEntryId(savedLocation.id);
                 setSavedLocation(null);
               }}
@@ -471,7 +486,7 @@ export function FinancialOverview() {
                 <div className="flex flex-wrap items-center gap-2">
                   <p role="status" className="text-sm text-muted-foreground">
                     {savedEntryInMonth
-                      ? focusedEntryId === targetEntry
+                      ? focusedEntryId === targetEntry || selectionFromSearch
                         ? "Mostrando o lançamento selecionado."
                         : "Mostrando o lançamento salvo."
                       : "O lançamento não está mais disponível neste mês."}

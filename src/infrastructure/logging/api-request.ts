@@ -5,6 +5,7 @@ import { getAuthenticatedUser } from "@/infrastructure/auth/authorization";
 import { privacyCenterService } from "@/backend/services/privacy-center.service";
 import { billingService } from "@/backend/services/billing.service";
 import { runWithDataOwner } from "@/infrastructure/auth/data-owner-context";
+import { financialEntrySearchPath } from "@/lib/financial-entry-search";
 import {
   ADMIN_SUPPORT_VIEW_COOKIE,
   adminSupportViewService,
@@ -111,6 +112,13 @@ function supportError(message: string, status: number, clearCookie = false) {
   return clearCookie ? clearSupportCookie(response) : response;
 }
 
+function applySupportCachePolicy(
+  response: Response,
+  supportModeActive: boolean,
+) {
+  if (supportModeActive) response.headers.set("Cache-Control", "no-store");
+}
+
 export function withApiRequestLogging<Arguments extends unknown[]>(
   method: string,
   route: string,
@@ -204,6 +212,8 @@ export function withApiRequestLogging<Arguments extends unknown[]>(
             !route.startsWith("/api/billing") &&
             isExpiredBeta(user) &&
             isWriteRequest &&
+            // POST keeps private search terms in the body; this one route never writes.
+            !(method === "POST" && route === financialEntrySearchPath) &&
             !isReadOnlySupportRequest(method.toUpperCase(), route) &&
             !(await billingService.hasPaidAccess(user.id))
           ) {
@@ -225,8 +235,7 @@ export function withApiRequestLogging<Arguments extends unknown[]>(
               handler(...arguments_),
             )
           : await handler(...arguments_);
-        if (supportModeActive)
-          response.headers.set("Cache-Control", "no-store");
+        applySupportCachePolicy(response, supportModeActive);
         response.headers.set("x-request-id", requestId);
         logger.info("api_request_completed", {
           method,
