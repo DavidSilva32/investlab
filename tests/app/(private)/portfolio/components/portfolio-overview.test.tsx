@@ -192,7 +192,7 @@ describe("PortfolioOverview", () => {
     expect(html).not.toContain("100,0% da carteira conhecida");
   });
 
-  it("reports provisional, unavailable and upcoming maturity facts", () => {
+  it("keeps estimates and maturities out of the review summary", () => {
     const html = renderToStaticMarkup(
       <PortfolioOverview
         classifiedPositions={[]}
@@ -215,14 +215,14 @@ describe("PortfolioOverview", () => {
       />,
     );
 
-    expect(html).toContain("Estimativas de CDB com ressalvas");
+    expect(html).not.toContain("Estimativas de CDB com ressalvas");
     expect(html).not.toContain("Qualidade dos valores");
     expect(html).not.toContain("posições com ressalva");
-    expect(html).toContain("Próximo vencimento informado");
-    expect(html).toContain("Informação");
+    expect(html).not.toContain("Próximo vencimento informado");
+    expect(html).toContain("Sem pendências nos dados disponíveis.");
   });
 
-  it("keeps one CDB caveat in the actionable diagnostics instead of repeating it in the summary", () => {
+  it("does not show a generic CDB estimate caveat as a correctable item", () => {
     const html = renderToStaticMarkup(
       <PortfolioOverview
         classifiedPositions={[]}
@@ -238,8 +238,8 @@ describe("PortfolioOverview", () => {
 
     expect(html).not.toContain("Qualidade dos valores");
     expect(html).not.toContain("1 posição com ressalva");
-    expect(html).toContain("Estimativas de CDB com ressalvas");
-    expect(html).toContain("Ver posições");
+    expect(html).not.toContain("Estimativas de CDB com ressalvas");
+    expect(html).not.toContain("Revisar valores");
   });
 
   it("explains empty and unavailable chart data without financial judgment", () => {
@@ -257,7 +257,7 @@ describe("PortfolioOverview", () => {
     expect(html).toContain("Adicione suas posições para começar.");
   });
 
-  it("uses neutral wording for zero-value positions and plural attention counts", () => {
+  it("uses neutral wording for zero and keeps actual missing values visible", () => {
     const html = renderToStaticMarkup(
       <PortfolioOverview
         classifiedPositions={[]}
@@ -287,7 +287,7 @@ describe("PortfolioOverview", () => {
     expect(html).toContain("Instituição não informada");
     expect(html).not.toContain("0,0% da carteira conhecida");
     expect(html).toContain("Valores ausentes");
-    expect(html).toContain("Estimativas de CDB com ressalvas");
+    expect(html).not.toContain("Estimativas de CDB com ressalvas");
     expect(html).not.toContain("Não foi possível atualizar 2 estimativas");
   });
 });

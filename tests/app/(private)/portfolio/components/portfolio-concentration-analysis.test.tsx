@@ -76,6 +76,18 @@ const positions = [
 afterEach(cleanup);
 
 describe("PortfolioConcentrationAnalysis", () => {
+  it("uses plural when multiple positions have no value", () => {
+    render(
+      <PortfolioConcentrationAnalysis
+        positions={[positions[2], { ...positions[2], id: "4" }]}
+      />,
+    );
+    expect(screen.getByRole("status").textContent).toContain(
+      "2 posições estão sem valor informado",
+    );
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
   it("explains concentration, classification coverage, dates, and limits by dimension", async () => {
     const user = userEvent.setup();
     render(<PortfolioConcentrationAnalysis positions={positions} />);

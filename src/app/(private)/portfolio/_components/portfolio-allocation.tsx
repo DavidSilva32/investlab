@@ -6,34 +6,20 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
   PortfolioClassificationList,
   type BulkClassification,
   type PortfolioPosition,
 } from "@/app/(private)/portfolio/_components/portfolio-classification-list";
-import { StrategyGuidance } from "@/app/(private)/portfolio/_components/strategy-guidance";
-import { PortfolioConcentrationAnalysis } from "@/app/(private)/portfolio/_components/portfolio-concentration-analysis";
-import type { ContributionGuidance } from "@/lib/next-contribution-guidance";
-import type {
-  ConcentrationDimension,
-  PortfolioConcentration,
-} from "@/lib/portfolio-concentration";
 import { getApiMessage } from "@/lib/api-message";
 import { apiRequest } from "@/lib/api-client";
 import { queryKeys } from "@/lib/query-keys";
 
-const loadErrorMessage = "Não foi possível carregar a alocação.";
+const loadErrorMessage = "Não foi possível carregar as posições.";
 
 export function PortfolioAllocation({
-  nextContributionGuidance,
+  reviewMissingClass = false,
 }: {
-  nextContributionGuidance?: ContributionGuidance;
+  reviewMissingClass?: boolean;
 }) {
   const [saving, setSaving] = useState(false);
   const allocationQuery = useQuery({
@@ -41,11 +27,9 @@ export function PortfolioAllocation({
     queryFn: () =>
       apiRequest<{
         positions: PortfolioPosition[];
-        concentrations: Record<ConcentrationDimension, PortfolioConcentration>;
       }>("/api/portfolio/allocation", undefined, loadErrorMessage),
   });
   const positions = allocationQuery.data?.positions ?? null;
-  const concentrations = allocationQuery.data?.concentrations ?? null;
   const error = allocationQuery.error?.message ?? null;
 
   async function patchClassification(
@@ -105,81 +89,54 @@ export function PortfolioAllocation({
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Detalhes da carteira</CardTitle>
-        <CardDescription>
-          A classificação pode ser ajustada quando necessário. A orientação de
-          aportes usa{" "}
-          {nextContributionGuidance?.allocationMode === "strategy"
-            ? "a Estratégia e apenas posições de Longo Prazo"
-            : nextContributionGuidance?.allocationMode === "legacy"
-              ? "as metas pessoais legadas salvas anteriormente"
-              : "a fonte atualmente configurada no planejamento de aportes"}
-          .
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        {error ? (
-          <div role="alert" className="space-y-3 text-sm text-destructive">
-            <p>{error}</p>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void allocationQuery.refetch()}
-            >
-              Tentar novamente
-            </Button>
-          </div>
-        ) : positions === null ? (
-          <div
-            role="status"
-            aria-label="Carregando classificação da carteira"
-            aria-busy="true"
-            className="space-y-4"
+    <div className="space-y-4">
+      {error ? (
+        <div role="alert" className="space-y-3 text-sm text-destructive">
+          <p>{error}</p>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void allocationQuery.refetch()}
           >
-            <span className="sr-only">Carregando distribuição…</span>
-            <div className="flex items-center justify-between gap-3">
-              <Skeleton className="h-5 w-44" />
-              <Skeleton className="h-9 w-36" />
-            </div>
-            {Array.from({ length: 4 }, (_, index) => (
-              <div key={index} className="rounded-lg border p-4">
-                <Skeleton className="h-4 w-48 max-w-full" />
-                <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                  <Skeleton className="h-10 w-full" />
-                  <Skeleton className="h-10 w-full" />
-                  <Skeleton className="h-10 w-full" />
-                </div>
-              </div>
-            ))}
+            Tentar novamente
+          </Button>
+        </div>
+      ) : positions === null ? (
+        <div
+          role="status"
+          aria-label="Carregando classificação da carteira"
+          aria-busy="true"
+          className="space-y-4"
+        >
+          <span className="sr-only">Carregando posições…</span>
+          <div className="flex items-center justify-between gap-3">
+            <Skeleton className="h-5 w-44" />
+            <Skeleton className="h-9 w-36" />
           </div>
-        ) : positions.length === 0 ? (
-          <>
-            <p className="text-sm text-muted-foreground">
-              Importe posições para visualizar a classificação e a alocação.
-            </p>
-            <StrategyGuidance
-              nextContributionGuidance={nextContributionGuidance}
-            />
-          </>
-        ) : (
-          <>
-            {concentrations && (
-              <PortfolioConcentrationAnalysis analyses={concentrations} />
-            )}
-            <StrategyGuidance
-              nextContributionGuidance={nextContributionGuidance}
-            />
-            <PortfolioClassificationList
-              positions={positions}
-              saving={saving}
-              onSave={saveSingle}
-              onSaveBulk={saveBulk}
-            />
-          </>
-        )}
-      </CardContent>
-    </Card>
+          {Array.from({ length: 4 }, (_, index) => (
+            <div key={index} className="rounded-lg border p-4">
+              <Skeleton className="h-4 w-48 max-w-full" />
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 w-full" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : positions.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Adicione posições para começar a classificar.
+        </p>
+      ) : (
+        <PortfolioClassificationList
+          positions={positions}
+          saving={saving}
+          onSave={saveSingle}
+          onSaveBulk={saveBulk}
+          reviewMissingClass={reviewMissingClass}
+        />
+      )}
+    </div>
   );
 }

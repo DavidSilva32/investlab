@@ -60,6 +60,7 @@ type BulkField = keyof Classification;
 type Props = {
   positions: PortfolioPosition[];
   saving: boolean;
+  reviewMissingClass?: boolean;
   onSave: (position: PortfolioPosition, formData: FormData) => Promise<boolean>;
   onSaveBulk: (input: BulkClassification) => Promise<boolean>;
 };
@@ -85,9 +86,11 @@ export function PortfolioClassificationList({
   saving,
   onSave,
   onSaveBulk,
+  reviewMissingClass = false,
 }: Props) {
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(reviewMissingClass);
+  const [onlyMissingClass, setOnlyMissingClass] = useState(reviewMissingClass);
   const [search, setSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [enabledBulkFields, setEnabledBulkFields] = useState<Set<BulkField>>(
@@ -105,12 +108,16 @@ export function PortfolioClassificationList({
 
   const visiblePositions = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("pt-BR");
-    return positions.filter((position) =>
-      `${position.product} ${position.institution ?? ""}`
-        .toLocaleLowerCase("pt-BR")
-        .includes(query),
+    return positions.filter(
+      (position) =>
+        (!onlyMissingClass ||
+          !position.classification.assetClass ||
+          editingId === position.id) &&
+        `${position.product} ${position.institution ?? ""}`
+          .toLocaleLowerCase("pt-BR")
+          .includes(query),
     );
-  }, [positions, search]);
+  }, [editingId, onlyMissingClass, positions, search]);
   const selectedVisibleCount = visiblePositions.filter((position) =>
     selectedIds.has(position.id),
   ).length;
@@ -266,6 +273,16 @@ export function PortfolioClassificationList({
                 Selecionar resultados ({visiblePositions.length})
               </label>
             </div>
+            <label className="flex min-h-9 items-center gap-2 text-sm">
+              <Checkbox
+                checked={onlyMissingClass}
+                onCheckedChange={(checked) => {
+                  setOnlyMissingClass(checked === true);
+                  setSelectedIds(new Set());
+                }}
+              />
+              Só posições sem classe
+            </label>
             <fieldset className="grid gap-3 rounded-md border bg-muted/20 p-3 sm:grid-cols-2 lg:grid-cols-3">
               <legend className="sr-only">Campos a aplicar</legend>
               {bulkFields.map(({ key, label }) => (
@@ -380,7 +397,9 @@ export function PortfolioClassificationList({
             >
               {visiblePositions.length === 0 ? (
                 <p className="py-4 text-center text-sm text-muted-foreground">
-                  Nenhuma posição corresponde à busca.
+                  {onlyMissingClass && !search.trim()
+                    ? "Nenhuma posição sem classe."
+                    : "Nenhuma posição corresponde à busca."}
                 </p>
               ) : (
                 visiblePositions.map((position) => (
