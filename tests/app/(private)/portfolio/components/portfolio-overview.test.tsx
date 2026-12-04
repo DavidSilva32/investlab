@@ -160,38 +160,20 @@ describe("PortfolioOverview", () => {
     expect(html).toContain("Valores ausentes");
   });
 
-  it.each([
-    ["2026-12-03", "03/12/2026"],
-    ["2026-02-31", "Não informada"],
-  ])(
-    "shows the reference and disclosed scope without changing the total (%s)",
-    async (valuationDate, dateLabel) => {
-      const user = userEvent.setup();
-      render(
-        <PortfolioOverview
-          positions={[
-            position("a", "Posição", "220"),
-            position("b", "Sem valor", null),
-          ]}
-          classificationStatus="loaded"
-          valuationDate={valuationDate}
-        />,
-      );
-      const trigger = screen.getByLabelText(
-        "Como foi calculado? Valor conhecido da carteira",
-      );
-      const details = trigger.closest("details")!;
-      expect(details.open).toBe(false);
-      expect(details.previousElementSibling?.textContent).toMatch(/220,00/);
-      await user.click(trigger);
-      expect(details.open).toBe(true);
-      expect(details.textContent).toContain(dateLabel);
-      expect(details.textContent).toContain("Posições somadas1");
-      expect(details.textContent).toContain("Sem valor, fora da soma1");
-      expect(details.textContent).toContain("estimados para CDBs");
-      expect(details.textContent).toContain("não é rendimento");
-    },
-  );
+  it("shows the known total and coverage without a calculation disclosure", () => {
+    const html = renderToStaticMarkup(
+      <PortfolioOverview
+        positions={[
+          position("a", "Posição", "220"),
+          position("b", "Sem valor", null),
+        ]}
+        classificationStatus="loaded"
+      />,
+    );
+    expect(html).toContain("220,00");
+    expect(html).toContain("1 de 2");
+    expect(html).not.toContain("Como foi calculado");
+  });
 
   it("shows class coverage and keeps unknown classifications visible", () => {
     const html = renderToStaticMarkup(

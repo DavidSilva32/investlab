@@ -193,7 +193,6 @@ export function PortfolioClient({
             }}
             positions={overview.positions}
             insights={overview.insights}
-            valuationDate={overview.valuationDate}
             classDistribution={
               classification.status === "loaded"
                 ? classification.classDistribution

@@ -1,5 +1,11 @@
 import { decimalToCents, formatCurrencyCents } from "@/lib/portfolio-money";
-import { TotalCalculation } from "@/components/total-calculation";
+import { ChevronDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Card, CardContent } from "@/components/ui/card";
 
 type CategoryAmount = {
@@ -65,17 +71,25 @@ export function FinancialMonthlyClose({
           : left.categoryName.localeCompare(right.categoryName, "pt-BR"),
     )
     .slice(0, 3);
-  const missingRealized =
-    summary.realizedIncome === null || summary.realizedExpenses === null;
 
   return (
     <Card>
       <CardContent className="p-4 sm:p-5">
-        <details>
-          <summary className="w-fit cursor-pointer rounded text-base font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            Fechamento do mês
-          </summary>
-          <div className="mt-4 space-y-4 text-sm">
+        <Collapsible>
+          <CollapsibleTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              className="group min-h-11 w-full justify-between px-2 text-left text-base font-semibold"
+            >
+              Fechamento do mês
+              <ChevronDown
+                aria-hidden="true"
+                className="transition-transform group-data-[state=open]:rotate-180"
+              />
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="mt-4 space-y-4 text-sm">
             <p className="text-muted-foreground">
               {displayMonth(month)} ·{" "}
               {monthInProgress ? "Resumo parcial" : "Resumo dos registros"}
@@ -83,41 +97,26 @@ export function FinancialMonthlyClose({
             <div className="grid gap-3 sm:grid-cols-2">
               <section className="min-w-0 rounded-lg border bg-muted/20 p-3">
                 <h3 className="font-medium">Realizado</h3>
-                <p className="mt-1 text-xs text-muted-foreground">Diferença</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Diferença registrada
+                </p>
                 <p className="break-words text-2xl font-semibold tabular-nums">
                   {displayAmount(summary.recordedBalance)}
                 </p>
-                <TotalCalculation label="Diferença realizada">
-                  <dl className="space-y-1">
-                    <div className="flex flex-wrap justify-between gap-x-2">
-                      <dt>Entradas</dt>
-                      <dd className="font-medium tabular-nums">
-                        {displayAmount(summary.realizedIncome)}
-                      </dd>
-                    </div>
-                    <div className="flex flex-wrap justify-between gap-x-2">
-                      <dt>Saídas</dt>
-                      <dd className="font-medium tabular-nums">
-                        {displayAmount(summary.realizedExpenses)}
-                      </dd>
-                    </div>
-                  </dl>
-                  <p className="text-xs text-muted-foreground">
-                    Entradas menos saídas de {displayMonth(month)}. A diferença
-                    é o fluxo do período, não o saldo disponível em uma conta.
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Transferências identificadas, compras do cartão e estornos
-                    pendentes ficam de fora. Estornos vinculados reduzem a
-                    despesa.
-                  </p>
-                  {missingRealized && (
-                    <p className="text-xs text-muted-foreground">
-                      Faltam registros de entradas ou saídas. O resultado não é
-                      calculado tratando ausência de dados como zero.
-                    </p>
-                  )}
-                </TotalCalculation>
+                <dl className="mt-2 space-y-1">
+                  <div className="flex flex-wrap justify-between gap-x-2">
+                    <dt className="text-muted-foreground">Entradas</dt>
+                    <dd className="font-medium tabular-nums">
+                      {displayAmount(summary.realizedIncome)}
+                    </dd>
+                  </div>
+                  <div className="flex flex-wrap justify-between gap-x-2">
+                    <dt className="text-muted-foreground">Saídas</dt>
+                    <dd className="font-medium tabular-nums">
+                      {displayAmount(summary.realizedExpenses)}
+                    </dd>
+                  </div>
+                </dl>
               </section>
               <section className="min-w-0 rounded-lg border bg-muted/20 p-3">
                 <h3 className="font-medium">Previsão registrada</h3>
@@ -144,8 +143,7 @@ export function FinancialMonthlyClose({
               <h3 className="font-medium">O que mudou nas despesas</h3>
               {previous && (
                 <p className="mb-2 text-xs text-muted-foreground">
-                  Comparação com {displayMonth(previous.month)}. Só considera
-                  categorias com valores registrados nos dois períodos.
+                  Comparação com {displayMonth(previous.month)}.
                 </p>
               )}
               {changes.length > 0 ? (
@@ -169,8 +167,8 @@ export function FinancialMonthlyClose({
                 </p>
               )}
             </section>
-          </div>
-        </details>
+          </CollapsibleContent>
+        </Collapsible>
       </CardContent>
     </Card>
   );

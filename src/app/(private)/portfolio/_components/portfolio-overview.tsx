@@ -1,7 +1,5 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { TotalCalculation } from "@/components/total-calculation";
-import { isValidValuationDate } from "@/lib/valuation-date";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import type { PortfolioInsights } from "@/lib/portfolio-insights";
 import type { PortfolioConcentration } from "@/lib/portfolio-concentration";
@@ -77,7 +75,6 @@ export type ClassifiedPosition = {
 export function PortfolioOverview({
   positions,
   insights,
-  valuationDate,
   classDistribution,
   classificationStatus,
   summaryContent,
@@ -88,7 +85,6 @@ export function PortfolioOverview({
 }: {
   positions: PortfolioPosition[];
   insights: PortfolioInsights;
-  valuationDate?: string;
   classDistribution: PortfolioConcentration | null;
   classificationStatus: "loading" | "loaded" | "unavailable";
   summaryContent?: React.ReactNode;
@@ -108,14 +104,6 @@ export function PortfolioOverview({
     percentage: item.percentage,
   }));
 
-  const referenceDate =
-    valuationDate && isValidValuationDate(valuationDate)
-      ? new Intl.DateTimeFormat("pt-BR", {
-          dateStyle: "short",
-          timeZone: "UTC",
-        }).format(new Date(valuationDate + "T00:00:00Z"))
-      : "Não informada";
-
   return (
     <div className="space-y-5">
       <Card className="motion-content-reveal">
@@ -129,27 +117,6 @@ export function PortfolioOverview({
                 ? formatCurrency(insights.totalValue)
                 : "—"}
             </p>
-            <TotalCalculation label="Valor conhecido da carteira">
-              <dl className="space-y-1">
-                <div className="flex flex-wrap justify-between gap-x-2">
-                  <dt>Data da consulta</dt>
-                  <dd className="font-medium">{referenceDate}</dd>
-                </div>
-                <div className="flex flex-wrap justify-between gap-x-2">
-                  <dt>Posições somadas</dt>
-                  <dd className="font-medium">{insights.valuedPositions}</dd>
-                </div>
-                <div className="flex flex-wrap justify-between gap-x-2">
-                  <dt>Sem valor, fora da soma</dt>
-                  <dd className="font-medium">{insights.unvaluedPositions}</dd>
-                </div>
-              </dl>
-              <p className="text-xs text-muted-foreground">
-                Soma valores em reais informados, importados ou estimados para
-                CDBs. As posições podem ter datas diferentes. Esse total não é
-                rendimento.
-              </p>
-            </TotalCalculation>
           </div>
           <div className="border-t pt-4 lg:border-t-0 lg:px-6 lg:pt-0 lg:first:pl-0 lg:last:pr-0">
             <p className="text-sm font-medium text-muted-foreground">
