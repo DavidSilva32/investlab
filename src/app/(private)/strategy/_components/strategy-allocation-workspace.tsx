@@ -244,13 +244,20 @@ export function StrategyAllocationWorkspace({
       currentById.get(id)?.currentPercentage ?? 0,
     ]),
   ) as StrategyAllocationPercentages;
-  const allocationToShow = draftChanged
+  const hasUnsavedAllocation =
+    draftChanged &&
+    (saved === null ||
+      targetPercentages === null ||
+      strategyAssetClasses.some(
+        ({ id }) => targetPercentages[id] !== saved[id],
+      ));
+  const allocationToShow = hasUnsavedAllocation
     ? targetPercentages
     : (saved ?? currentPercentages);
   const hasAllocationToShow =
     allocationToShow !== null &&
     strategyAssetClasses.some(({ id }) => allocationToShow[id] > 0);
-  const allocationLabel = draftChanged
+  const allocationLabel = hasUnsavedAllocation
     ? targetPercentages
       ? "Composição em edição"
       : "Ajustando composição"
@@ -264,7 +271,12 @@ export function StrategyAllocationWorkspace({
       ? [{ name: "Atual", ...currentPercentages }]
       : []),
     ...(targetPercentages && (saved || draftChanged)
-      ? [{ name: saved ? "Planejada" : "Em edição", ...targetPercentages }]
+      ? [
+          {
+            name: hasUnsavedAllocation ? "Em edição" : "Planejada",
+            ...targetPercentages,
+          },
+        ]
       : []),
     ...(simulation?.simulation
       ? [
