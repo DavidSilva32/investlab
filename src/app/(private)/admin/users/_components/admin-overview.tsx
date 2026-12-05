@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Clock3, UserRoundCheck, UsersRound } from "lucide-react";
+import { ArrowRight, UserRoundCheck, UsersRound } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -36,15 +36,32 @@ export function AdminOverview({
       value: stats?.activeUsers,
       icon: UserRoundCheck,
     },
-    {
-      label: "Convites aguardando",
-      value: stats?.invitationsPending,
-      icon: Clock3,
-      hideWhenZero: true,
-    },
   ];
-  const attentionCount =
-    (stats?.expiringTrials ?? 0) + (stats?.expiredTrials ?? 0);
+  const attention = stats
+    ? [
+        {
+          key: "convites-pendentes",
+          anchor: "convites",
+          count: stats.invitationsPending,
+          singular: "convite pendente",
+          plural: "convites pendentes",
+        },
+        {
+          key: "beta-a-vencer",
+          anchor: "usuarios",
+          count: stats.expiringTrials,
+          singular: "acesso vence nos próximos 7 dias",
+          plural: "acessos vencem nos próximos 7 dias",
+        },
+        {
+          key: "beta-vencido",
+          anchor: "usuarios",
+          count: stats.expiredTrials,
+          singular: "acesso vencido",
+          plural: "acessos vencidos",
+        },
+      ].filter(({ count }) => count > 0)
+    : [];
 
   return (
     <div className="space-y-5">
@@ -59,35 +76,30 @@ export function AdminOverview({
 
       <section
         aria-label="Resumo de pessoas e acessos"
-        className="grid gap-3 sm:grid-cols-3"
+        className="grid gap-3 sm:grid-cols-2"
       >
-        {metrics
-          .filter(
-            ({ hideWhenZero, value }) =>
-              !hideWhenZero || stats === undefined || (value ?? 0) > 0,
-          )
-          .map(({ label, value, icon: Icon }) => (
-            <Card key={label}>
-              <CardContent className="flex items-center justify-between gap-3 p-4 sm:p-5">
-                <div className="space-y-1">
-                  <p className="text-sm font-medium text-muted-foreground">
-                    {label}
-                  </p>
-                  <p className="text-2xl font-semibold tabular-nums">
-                    {stats === undefined ? "—" : (value ?? 0)}
-                  </p>
-                </div>
-                <span className="rounded-xl bg-primary/10 p-2.5 text-primary">
-                  <Icon aria-hidden="true" className="size-5" />
-                </span>
-              </CardContent>
-            </Card>
-          ))}
+        {metrics.map(({ label, value, icon: Icon }) => (
+          <Card key={label}>
+            <CardContent className="flex items-center justify-between gap-3 p-4 sm:p-5">
+              <div className="space-y-1">
+                <p className="text-sm font-medium text-muted-foreground">
+                  {label}
+                </p>
+                <p className="text-2xl font-semibold tabular-nums">
+                  {stats === undefined ? "—" : (value ?? 0)}
+                </p>
+              </div>
+              <span className="rounded-xl bg-primary/10 p-2.5 text-primary">
+                <Icon aria-hidden="true" className="size-5" />
+              </span>
+            </CardContent>
+          </Card>
+        ))}
       </section>
 
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">Acessos beta</CardTitle>
+          <CardTitle className="text-base">Pendências do beta</CardTitle>
           <CardDescription>
             Consulta após o vencimento permanece disponível.
           </CardDescription>
@@ -99,30 +111,23 @@ export function AdminOverview({
                 ? "Consultando acessos…"
                 : "Os indicadores de acesso não estão disponíveis."}
             </p>
-          ) : attentionCount > 0 ? (
-            <p className="text-sm">
-              {stats.expiringTrials > 0 && (
-                <span>
-                  {stats.expiringTrials}{" "}
-                  {stats.expiringTrials === 1
-                    ? "acesso vence"
-                    : "acessos vencem"}{" "}
-                  em 7 dias
-                </span>
-              )}
-              {stats.expiringTrials > 0 && stats.expiredTrials > 0 && " · "}
-              {stats.expiredTrials > 0 && (
-                <span>
-                  {stats.expiredTrials}{" "}
-                  {stats.expiredTrials === 1
-                    ? "acesso vencido"
-                    : "acessos vencidos"}
-                </span>
-              )}
-            </p>
+          ) : attention.length > 0 ? (
+            <ul className="flex flex-col flex-wrap gap-2 sm:flex-row">
+              {attention.map(({ key, anchor, count, singular, plural }) => (
+                <li key={key}>
+                  <Link
+                    href={`/admin/usuarios?pendencia=${key}#${anchor}`}
+                    className="inline-flex min-h-10 items-center gap-2 rounded-md border px-3 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {count} {count === 1 ? singular : plural}
+                    <ArrowRight aria-hidden="true" className="size-4" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
           ) : (
             <p className="text-sm text-muted-foreground">
-              Nenhum acesso precisa de atenção agora.
+              Nenhuma pendência do beta agora.
             </p>
           )}
           <Link

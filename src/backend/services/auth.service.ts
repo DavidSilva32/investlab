@@ -1,3 +1,4 @@
+import { classifyBetaDeadline } from "@/lib/admin-access-attention";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { authRepository } from "@/backend/repositories/auth.repository";
 import { ApplicationError } from "@/backend/errors/application-error";
@@ -230,7 +231,6 @@ export class AuthService {
       authRepository.listPasswordResets(),
     ]);
     const now = Date.now();
-    const expiringSoonCutoff = now + 7 * 24 * 60 * 60 * 1000;
     const statusOf = (item: {
       usedAt: Date | null;
       revokedAt: Date | null;
@@ -245,6 +245,7 @@ export class AuthService {
             : "pending";
     return {
       users,
+      statsAsOf: now,
       stats: {
         totalUsers: users.length,
         activeUsers: users.filter((user) => user.accountStatus === "ACTIVE")
@@ -255,13 +256,11 @@ export class AuthService {
           .length,
         expiringTrials: users.filter(
           (user) =>
-            user.betaExpiresAt !== null &&
-            user.betaExpiresAt.getTime() > now &&
-            user.betaExpiresAt.getTime() <= expiringSoonCutoff,
+            classifyBetaDeadline(user.betaExpiresAt, now) === "beta-a-vencer",
         ).length,
         expiredTrials: users.filter(
           (user) =>
-            user.betaExpiresAt !== null && user.betaExpiresAt.getTime() <= now,
+            classifyBetaDeadline(user.betaExpiresAt, now) === "beta-vencido",
         ).length,
         invitationsPending: invitations.filter(
           (invitation) =>

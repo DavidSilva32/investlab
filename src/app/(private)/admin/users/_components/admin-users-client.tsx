@@ -1,5 +1,10 @@
 "use client";
 
+import Link from "next/link";
+import {
+  classifyBetaDeadline,
+  type AdminAttentionFilter,
+} from "@/lib/admin-access-attention";
 import { useEffect, useState } from "react";
 import { ChevronDown, Copy, Link2, RefreshCw, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
@@ -32,6 +37,7 @@ type AccessData = {
   invitations: AccessLink[];
   passwordResets: AccessLink[];
   stats: AdminStats;
+  statsAsOf: number;
 };
 
 type AccessLink = {
@@ -50,8 +56,10 @@ const statusLabels: Record<string, string> = {
 
 export function AdminUsersClient({
   initialTab = "people",
+  attentionFilter = null,
 }: {
   initialTab?: "overview" | "people";
+  attentionFilter?: AdminAttentionFilter | null;
 }) {
   const [data, setData] = useState<AccessData>();
   const [loading, setLoading] = useState(true);
@@ -61,6 +69,23 @@ export function AdminUsersClient({
   const [resetEmail, setResetEmail] = useState("");
   const [issuedLink, setIssuedLink] = useState("");
   const [issuedLabel, setIssuedLabel] = useState("");
+
+  const trialFilter =
+    attentionFilter === "beta-a-vencer" || attentionFilter === "beta-vencido"
+      ? attentionFilter
+      : null;
+  const pendingInvitations = attentionFilter === "convites-pendentes";
+  const visibleUsers =
+    data && trialFilter
+      ? data.users.filter(
+          (user) =>
+            classifyBetaDeadline(user.betaExpiresAt, data.statsAsOf) ===
+            trialFilter,
+        )
+      : (data?.users ?? []);
+  const visibleInvitations = pendingInvitations
+    ? (data?.invitations ?? []).filter((item) => item.status === "pending")
+    : (data?.invitations ?? []);
 
   async function loadData() {
     setLoading(true);
@@ -236,6 +261,23 @@ export function AdminUsersClient({
         <AdminOverview stats={data?.stats} loading={loading} />
       ) : (
         <div className="space-y-6">
+          {attentionFilter ? (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+              <p role="status">
+                {pendingInvitations
+                  ? "Filtro: convites pendentes"
+                  : trialFilter === "beta-a-vencer"
+                    ? "Filtro: acessos que vencem nos próximos 7 dias"
+                    : "Filtro: acessos vencidos"}
+              </p>
+              <Link
+                href="/admin/usuarios"
+                className="inline-flex min-h-10 items-center font-medium text-primary hover:underline"
+              >
+                Limpar filtro
+              </Link>
+            </div>
+          ) : null}
           <Card>
             <CardHeader>
               <CardTitle>Acessos</CardTitle>
@@ -388,7 +430,7 @@ export function AdminUsersClient({
             </CardContent>
           </Card>
 
-          <Card>
+          <Card id="usuarios" className="scroll-mt-24">
             <CardHeader>
               <div className="flex items-center justify-between gap-3">
                 <div>
@@ -415,9 +457,13 @@ export function AdminUsersClient({
                 <p className="p-5 text-sm text-muted-foreground" role="status">
                   Carregando usuários…
                 </p>
-              ) : !data ? null : (
+              ) : !data ? null : trialFilter && visibleUsers.length === 0 ? (
+                <p role="status" className="p-5 text-sm text-muted-foreground">
+                  Nenhum acesso neste filtro.
+                </p>
+              ) : (
                 <AdminUsersTable
-                  users={data.users}
+                  users={visibleUsers}
                   invitations={[]}
                   onUpdate={updateUser}
                   onDelete={deleteUser}
@@ -429,8 +475,9 @@ export function AdminUsersClient({
           {(data || loading) && (
             <>
               <AccessLinkList
-                title="Convites"
-                items={data?.invitations ?? []}
+                title={pendingInvitations ? "Convites pendentes" : "Convites"}
+                items={visibleInvitations}
+                showEmpty={pendingInvitations}
                 onRevoke={(id) => void revoke(`/api/admin/invitations/${id}`)}
                 loading={loading}
               />
@@ -447,16 +494,18 @@ function AccessLinkList({
   items,
   onRevoke,
   loading,
+  showEmpty = false,
 }: {
   title: string;
   items: AccessLink[];
   onRevoke: (id: string) => void;
   loading: boolean;
+  showEmpty?: boolean;
 }) {
-  if (!loading && items.length === 0) return null;
+  if (!loading && items.length === 0 && !showEmpty) return null;
 
   return (
-    <Card>
+    <Card id="convites" className="scroll-mt-24">
       <CardHeader>
         <CardTitle>{title}</CardTitle>
         <CardDescription>
@@ -466,6 +515,8 @@ function AccessLinkList({
       <CardContent>
         {loading ? (
           <p role="status">Carregando…</p>
+        ) : items.length === 0 ? (
+          <p role="status">Nenhum convite pendente.</p>
         ) : (
           <ul className="divide-y">
             {items.map((item) => (

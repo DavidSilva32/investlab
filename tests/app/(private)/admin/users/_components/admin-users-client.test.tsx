@@ -48,6 +48,111 @@ describe("AdminUsersClient remaining action states", () => {
     expect(screen.queryByText("Nenhum registro.")).toBeNull();
   });
 
+  it.each(["beta-a-vencer", "beta-vencido", "convites-pendentes"] as const)(
+    "shows only the selected attention group (%s)",
+    async (attentionFilter) => {
+      const statsAsOf = new Date("2026-01-01T12:00:00Z").getTime();
+      const common = {
+        role: "USER",
+        accountStatus: "ACTIVE",
+        createdAt: "2025-12-01",
+        betaActivatedAt: null,
+        lastLoginAt: null,
+        phone: null,
+      };
+      const users = [
+        {
+          ...common,
+          id: "late",
+          name: "Já venceu",
+          email: "late@example.test",
+          betaExpiresAt: "2026-01-01T12:00:00Z",
+        },
+        {
+          ...common,
+          id: "soon",
+          name: "Vai vencer",
+          email: "soon@example.test",
+          betaExpiresAt: "2026-01-08T12:00:00Z",
+        },
+        {
+          ...common,
+          id: "far",
+          name: "Mais adiante",
+          email: "far@example.test",
+          betaExpiresAt: "2026-01-08T12:00:00.001Z",
+        },
+      ];
+      const invitations = [
+        {
+          id: "i1",
+          email: "pending@example.test",
+          status: "pending",
+          expiresAt: "2026-05-10",
+        },
+        {
+          id: "i2",
+          email: "other@example.test",
+          status: "expired",
+          expiresAt: "2025-12-31",
+        },
+      ];
+      vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockResolvedValue(
+            Response.json({
+              users,
+              invitations,
+              statsAsOf,
+              passwordResets: [],
+            }),
+          ),
+      );
+      render(<AdminUsersClient attentionFilter={attentionFilter} />);
+      const clear = screen.getByRole("link", { name: "Limpar filtro" });
+      expect(clear.getAttribute("href")).toBe("/admin/usuarios");
+      if (attentionFilter === "convites-pendentes") {
+        expect(await screen.findByText("pending@example.test")).toBeTruthy();
+        expect(screen.queryByText("other@example.test")).toBeNull();
+      } else if (attentionFilter === "beta-a-vencer") {
+        expect(await screen.findByText("Vai vencer")).toBeTruthy();
+        expect(screen.queryByText("Já venceu")).toBeNull();
+        expect(screen.queryByText("Mais adiante")).toBeNull();
+      } else {
+        expect(await screen.findByText("Já venceu")).toBeTruthy();
+        expect(screen.queryByText("Vai vencer")).toBeNull();
+      }
+    },
+  );
+
+  it("keeps a clear empty result when a linked pending invite has already been used", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          Response.json({ users: [], invitations: [], passwordResets: [] }),
+        ),
+    );
+    render(<AdminUsersClient attentionFilter="convites-pendentes" />);
+    expect(await screen.findByText("Nenhum convite pendente.")).toBeTruthy();
+  });
+
+  it("shows an empty account filter without replacing it with the full list", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          Response.json({ users: [], invitations: [], passwordResets: [] }),
+        ),
+    );
+    render(<AdminUsersClient attentionFilter="beta-vencido" />);
+    expect(await screen.findByText("Nenhum acesso neste filtro.")).toBeTruthy();
+  });
+
   it("shows an inline load error, suppresses empty states, and retries", async () => {
     const fetchMock = vi
       .fn()
@@ -318,7 +423,7 @@ describe("AdminUsersClient administration overview", () => {
     render(<AdminUsersClient initialTab="overview" />);
 
     expect(await screen.findByText("Visão geral")).toBeTruthy();
-    expect(screen.getByText("Acessos beta")).toBeTruthy();
+    expect(screen.getByText("Pendências do beta")).toBeTruthy();
     expect(screen.getByText("Pessoas cadastradas")).toBeTruthy();
     expect(
       screen
