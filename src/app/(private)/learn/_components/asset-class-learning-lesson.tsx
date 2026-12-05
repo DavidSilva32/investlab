@@ -92,7 +92,7 @@ const analysisRoadmaps: Record<
     },
     {
       title: "Indicadores e contexto",
-      detail: "Leia P/L, P/VP e ROE considerando setor e qualidade dos dados.",
+      detail: "Compare negócios parecidos e não use o P/L isoladamente.",
     },
     {
       title: "Preço e riscos",
@@ -166,22 +166,19 @@ const lessonVisuals: Record<
       ],
     },
     2: {
-      title: "Cada indicador responde uma pergunta",
+      title: "Veja de onde vem o P/L",
       steps: [
+        { label: "Preço", detail: "A ação custa R$ 20.", icon: Coins },
         {
-          label: "P/L",
-          detail: "Relaciona preço e lucro por ação",
-          icon: Scale,
-        },
-        {
-          label: "P/VP",
-          detail: "Compara preço e patrimônio por ação",
+          label: "Lucro por ação",
+          detail: "R$ 2 nos últimos 12 meses.",
           icon: FileSearch,
         },
         {
-          label: "ROE",
-          detail: "Relaciona lucro e patrimônio da empresa",
-          icon: Coins,
+          label: "P/L",
+          detail:
+            "R$ 20 ÷ R$ 2 = 10. O preço equivale a 10 vezes o lucro daquele período.",
+          icon: Scale,
         },
       ],
     },

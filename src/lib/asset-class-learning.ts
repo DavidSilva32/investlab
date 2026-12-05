@@ -501,22 +501,17 @@ export const assetClassLearningContent: Record<
         ),
       },
       {
-        title: "Indicadores respondem perguntas diferentes",
+        title: "Quanto o preço representa do lucro?",
         content:
-          "P/L compara preço e lucro por ação; P/VP compara preço e valor patrimonial por ação; ROE relaciona lucro ao patrimônio. Setor, período e qualidade dos dados importam.",
+          "P/L significa preço sobre lucro. Ele compara o preço de uma ação com o lucro por ação dos últimos 12 meses. Não diz quando você recuperaria o dinheiro. Se a empresa não teve lucro, não use o P/L para dizer que a ação está barata.",
         question: question(
-          "Quais valores são usados para calcular o P/L de uma ação?",
+          "Uma ação custa R$ 36 e o lucro por ação nos últimos 12 meses foi de R$ 3. Qual é o P/L?",
+          ["12 vezes", "3 vezes", "33 vezes", "108 vezes"],
           [
-            "Preço da ação e lucro por ação.",
-            "Preço da ação e patrimônio por ação.",
-            "Lucro e patrimônio da empresa.",
-            "Preço da ação e receita por ação.",
-          ],
-          [
-            "Isso. P/L é o preço de uma ação dividido pelo lucro por ação.",
-            "Essa relação é o P/VP, que usa o valor patrimonial por ação em vez do lucro.",
-            "Essa relação é o ROE: o lucro em relação ao patrimônio.",
-            "Receita é o valor das vendas. O P/L usa o lucro, que é o que sobra depois dos custos, despesas e impostos.",
+            "Isso! Divida o preço pelo lucro por ação: R$ 36 ÷ R$ 3 = 12.",
+            "R$ 3 é o lucro por ação. O P/L é quantas vezes esse valor cabe no preço.",
+            "R$ 33 é a diferença entre os valores. Para saber quantas vezes um cabe no outro, use a divisão.",
+            "108 sai da multiplicação. Para calcular o P/L, divida o preço pelo lucro por ação.",
           ],
         ),
       },
