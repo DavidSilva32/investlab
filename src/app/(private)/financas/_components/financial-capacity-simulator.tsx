@@ -88,6 +88,10 @@ export function FinancialCapacitySimulator({ month }: Props) {
   const [incomeCents, setIncomeCents] = useState<string | null>(null);
   const [expenseCents, setExpenseCents] = useState<string | null>(null);
   const [rentMode, setRentMode] = useState(false);
+  const [incomeLossMode, setIncomeLossMode] = useState(false);
+  const [lostIncomeCents, setLostIncomeCents] = useState<string | null>(null);
+  const lostIncomeInputRef = useRef<HTMLInputElement>(null);
+  const lostIncomeSelectionRef = useRef<CurrencyInputSelection | null>(null);
   const [currentRentCents, setCurrentRentCents] = useState<string | null>(null);
   const [newRentCents, setNewRentCents] = useState<string | null>(null);
   const currentRentInputRef = useRef<HTMLInputElement>(null);
@@ -114,12 +118,31 @@ export function FinancialCapacitySimulator({ month }: Props) {
       : null
     : expenseCents;
 
+  const lostIncomeInvalid = exceedsMaximum(lostIncomeCents);
+  const lossTooHigh =
+    incomeLossMode &&
+    incomeCents !== null &&
+    lostIncomeCents !== null &&
+    !incomeInvalid &&
+    !lostIncomeInvalid &&
+    BigInt(lostIncomeCents) > BigInt(incomeCents);
+  const simulationIncomeCents = incomeLossMode
+    ? incomeCents !== null &&
+      lostIncomeCents !== null &&
+      !incomeInvalid &&
+      !lostIncomeInvalid &&
+      !lossTooHigh
+      ? (BigInt(incomeCents) - BigInt(lostIncomeCents)).toString()
+      : null
+    : incomeCents;
+
   useLayoutEffect(() => {
     const fields = [
       [incomeInputRef.current, incomeSelectionRef],
       [expenseInputRef.current, expenseSelectionRef],
       [currentRentInputRef.current, currentRentSelectionRef],
       [newRentInputRef.current, newRentSelectionRef],
+      [lostIncomeInputRef.current, lostIncomeSelectionRef],
     ] as const;
     for (const [input, selectionRef] of fields) {
       const selection = selectionRef.current;
@@ -133,6 +156,7 @@ export function FinancialCapacitySimulator({ month }: Props) {
     expenseCents,
     currentRentCents,
     newRentCents,
+    lostIncomeCents,
     selectionVersion,
   ]);
 
@@ -170,6 +194,8 @@ export function FinancialCapacitySimulator({ month }: Props) {
       setLoading(false);
       setSimulation(null);
       setRentMode(false);
+      setIncomeLossMode(false);
+      setLostIncomeCents(null);
       setCurrentRentCents(null);
       setNewRentCents(null);
       return;
@@ -352,6 +378,7 @@ export function FinancialCapacitySimulator({ month }: Props) {
                       disabled={baselineLoading || loading}
                       onCheckedChange={(checked) => {
                         setRentMode(checked === true);
+                        if (checked) setIncomeLossMode(false);
                         setSimulation(null);
                       }}
                     />
@@ -434,16 +461,86 @@ export function FinancialCapacitySimulator({ month }: Props) {
                     </div>
                   )}
                 </div>
+                <div className="space-y-3 rounded-lg border p-3">
+                  <label className="flex min-h-8 items-center gap-2 text-sm font-medium">
+                    <Checkbox
+                      checked={incomeLossMode}
+                      disabled={baselineLoading || loading}
+                      onCheckedChange={(checked) => {
+                        setIncomeLossMode(checked === true);
+                        if (checked) setRentMode(false);
+                        setSimulation(null);
+                      }}
+                    />
+                    Simular perda de renda
+                  </label>
+                  {incomeLossMode && (
+                    <div className="space-y-2">
+                      <p className="text-sm text-muted-foreground">
+                        Inclua essa fonte na renda do mês acima. O simulador vai
+                        retirar apenas o valor abaixo.
+                      </p>
+                      <Label htmlFor="capacity-income-loss">
+                        Renda que deixaria de entrar
+                      </Label>
+                      <Input
+                        ref={lostIncomeInputRef}
+                        id="capacity-income-loss"
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="R$ 0,00"
+                        value={formatInputCents(lostIncomeCents)}
+                        disabled={baselineLoading || loading}
+                        aria-invalid={lossTooHigh || lostIncomeInvalid}
+                        onChange={(event) =>
+                          handleAmountChange(
+                            event.target.value,
+                            event.target.selectionStart,
+                            event.target.selectionEnd,
+                            event.target.selectionDirection,
+                            lostIncomeSelectionRef,
+                            setLostIncomeCents,
+                          )
+                        }
+                      />
+                      {lostIncomeInvalid && (
+                        <p role="alert" className="text-sm text-status-danger">
+                          Informe uma perda de até R$ 999.999.999.999,99.
+                        </p>
+                      )}
+                      {lossTooHigh && (
+                        <p role="alert" className="text-sm text-status-danger">
+                          O valor retirado não pode ser maior que a renda do
+                          mês.
+                        </p>
+                      )}
+                      {simulationIncomeCents !== null &&
+                        lostIncomeCents !== null && (
+                          <p className="text-sm" aria-live="polite">
+                            Renda restante:{" "}
+                            <strong>
+                              {formatCurrencyCents(simulationIncomeCents)}
+                            </strong>
+                            . Redução de {formatCurrencyCents(lostIncomeCents)}{" "}
+                            no mês.
+                          </p>
+                        )}
+                    </div>
+                  )}
+                </div>
                 <Button
                   onClick={() =>
-                    void simulate(incomeCents!, simulationExpenseCents!)
+                    void simulate(
+                      simulationIncomeCents!,
+                      simulationExpenseCents!,
+                    )
                   }
                   disabled={
                     baselineLoading ||
                     loading ||
                     incomeInvalid ||
                     expensesInvalid ||
-                    incomeCents === null ||
+                    simulationIncomeCents === null ||
                     simulationExpenseCents === null
                   }
                 >
@@ -509,7 +606,8 @@ export function FinancialCapacitySimulator({ month }: Props) {
                         Nesse cenário, as despesas superam a renda informada.
                       </p>
                     )}
-                    {currentSimulation.canSimulateStrategy &&
+                    {!incomeLossMode &&
+                      currentSimulation.canSimulateStrategy &&
                       currentSimulation.simulatedBalanceCents && (
                         <Button asChild variant="link" className="h-auto p-0">
                           <Link
