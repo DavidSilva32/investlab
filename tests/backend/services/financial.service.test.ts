@@ -957,6 +957,25 @@ describe("FinancialService", () => {
         },
       ],
     });
+    expect(result.categoryContributions.income).toEqual([
+      expect.objectContaining({
+        entryId: incomeId,
+        amount: "150.00",
+        originalAmount: "150.00",
+      }),
+    ]);
+    expect(result.categoryContributions.expenses).toEqual([
+      expect.objectContaining({
+        entryId: investmentId,
+        amount: "80.00",
+        originalAmount: "100.00",
+      }),
+      expect.objectContaining({
+        entryId: groceryId,
+        amount: "50.00",
+        originalAmount: "50.00",
+      }),
+    ]);
     expect(result.summary).toMatchObject({
       realizedIncome: "150.00",
       realizedExpenses: "130.00",

@@ -513,6 +513,17 @@ export class FinancialService {
         string,
         { categoryId: string; categoryName: string; cents: bigint }
       >();
+      const contributionById = new Map<
+        string,
+        {
+          entryId: string;
+          categoryId: string;
+          description: string;
+          date: string | null;
+          originalAmount: string;
+          cents: bigint;
+        }
+      >();
       for (const entry of included) {
         if (!entry.actualAmount) continue;
         const current = totals.get(entry.categoryId) ?? {
@@ -520,7 +531,16 @@ export class FinancialService {
           categoryName: entry.categoryName,
           cents: 0n,
         };
-        current.cents += parseCents(entry.actualAmount);
+        const cents = parseCents(entry.actualAmount);
+        current.cents += cents;
+        contributionById.set(entry.id, {
+          entryId: entry.id,
+          categoryId: entry.categoryId,
+          description: entry.description,
+          date: entry.actualDate,
+          originalAmount: entry.actualAmount,
+          cents,
+        });
         totals.set(entry.categoryId, current);
       }
       if (kind === "EXPENSE") {
@@ -533,18 +553,26 @@ export class FinancialService {
           const original = entryById.get(relation.relatedEntryId);
           if (!original || !isIncludedExpense(original)) continue;
           // Persisted reversals reference realized expenses already in this month's totals.
-          totals.get(original.categoryId)!.cents -= parseCents(
-            relation.entryAmount,
-          );
+          const cents = parseCents(relation.entryAmount);
+          totals.get(original.categoryId)!.cents -= cents;
+          contributionById.get(original.id)!.cents -= cents;
         }
       }
-      return [...totals.values()].map(
-        ({ categoryId, categoryName, cents }) => ({
-          categoryId,
-          categoryName,
-          amount: formatCents(cents),
-        }),
-      );
+      return {
+        totals: [...totals.values()].map(
+          ({ categoryId, categoryName, cents }) => ({
+            categoryId,
+            categoryName,
+            amount: formatCents(cents),
+          }),
+        ),
+        contributions: [...contributionById.values()].map(
+          ({ cents, ...entry }) => ({
+            ...entry,
+            amount: formatCents(cents),
+          }),
+        ),
+      };
     };
     const currentRange = { startDate: month.startDate, endDate: month.endDate };
     const occurrenceByKey = new Map(
@@ -899,6 +927,16 @@ export class FinancialService {
         (entry) => entry.actualDate?.slice(0, 7) === previousMonth,
       ),
       previousMonth,
+    ).totals;
+    const incomeByCategory = getCategoryBreakdown(
+      "INCOME",
+      actualEntries,
+      monthValue!,
+    );
+    const expensesByCategory = getCategoryBreakdown(
+      "EXPENSE",
+      actualEntries,
+      monthValue!,
     );
     const expectedIncome = expectedIncomeWithRecurrences;
     const realizedIncome = realizedIncomeWithRecurrences;
@@ -925,8 +963,12 @@ export class FinancialService {
           : ("no_data" as const),
       },
       categoryBreakdown: {
-        income: getCategoryBreakdown("INCOME", actualEntries, monthValue!),
-        expenses: getCategoryBreakdown("EXPENSE", actualEntries, monthValue!),
+        income: incomeByCategory.totals,
+        expenses: expensesByCategory.totals,
+      },
+      categoryContributions: {
+        income: incomeByCategory.contributions,
+        expenses: expensesByCategory.contributions,
       },
       previousExpenseBreakdown: {
         month: previousMonth,
