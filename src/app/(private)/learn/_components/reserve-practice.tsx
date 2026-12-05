@@ -1,0 +1,85 @@
+"use client";
+
+import { useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+
+const costs = [
+  { name: "Moradia", amount: "R$ 900" },
+  { name: "Alimentação", amount: "R$ 450" },
+  { name: "Contas básicas", amount: "R$ 150" },
+  { name: "Lazer que pode esperar", amount: "R$ 300" },
+];
+const options = ["R$ 900", "R$ 1.500", "R$ 1.800"];
+
+export function ReservePractice() {
+  const [answer, setAnswer] = useState<string | null>(null);
+
+  return (
+    <Collapsible className="rounded-xl border bg-muted/30">
+      <CollapsibleTrigger asChild>
+        <Button
+          variant="ghost"
+          type="button"
+          className="group min-h-11 w-full justify-between px-3 text-left"
+        >
+          Praticar com um exemplo
+          <ChevronDown
+            aria-hidden="true"
+            className="size-4 transition-transform group-data-[state=open]:rotate-180"
+          />
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="space-y-3 px-3 pb-3 text-sm">
+        <p>Se a renda do Davi parar, o que ele precisa pagar primeiro?</p>
+        <dl className="divide-y rounded-lg border bg-background px-2.5">
+          {costs.map(({ name, amount }) => (
+            <div
+              key={name}
+              className="flex flex-wrap justify-between gap-x-2 py-1.5"
+            >
+              <dt>{name}</dt>
+              <dd className="font-medium tabular-nums">{amount}</dd>
+            </div>
+          ))}
+        </dl>
+        <fieldset className="space-y-2">
+          <legend className="font-medium">
+            Quanto dá um mês só de gastos essenciais?
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            {options.map((amount) => (
+              <Button
+                key={amount}
+                type="button"
+                size="sm"
+                variant={answer === amount ? "default" : "outline"}
+                aria-pressed={answer === amount}
+                className="min-h-10"
+                onClick={() => setAnswer(amount)}
+              >
+                {amount}
+              </Button>
+            ))}
+          </div>
+        </fieldset>
+        <p role="status" className="text-muted-foreground">
+          {answer === "R$ 1.500"
+            ? "Isso: R$ 1.500 cobre um mês dos gastos essenciais desse exemplo."
+            : answer === null
+              ? null
+              : "Tente somar moradia, alimentação e contas básicas. O lazer pode esperar."}
+        </p>
+        <p className="text-muted-foreground">
+          Num imprevisto, o dinheiro precisa estar acessível. A meta depende das
+          suas despesas e de quão previsível é sua renda.
+        </p>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
