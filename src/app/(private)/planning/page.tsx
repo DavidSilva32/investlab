@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { AppShell } from "@/components/app-shell";
 import { PlanningSimulator } from "@/app/(private)/planning/_components/planning-simulator";
+import { WithdrawalScenarioCalculator } from "./_components/withdrawal-scenario";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,7 @@ export default async function PlanningPage({
           </p>
         </div>
         <PlanningSimulator initialObjectiveId={objective ?? null} />
+        <WithdrawalScenarioCalculator />
       </div>
     </AppShell>
   );
