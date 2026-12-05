@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type Ref } from "react";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PracticeAnswerFeedback } from "./practice-answer-feedback";
@@ -18,13 +18,26 @@ const costs = [
 ];
 const options = ["R$ 900", "R$ 1.500", "R$ 1.800"];
 
-export function ReservePractice() {
+export function ReservePractice({
+  open,
+  onOpenChange,
+  triggerRef,
+}: {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  triggerRef?: Ref<HTMLButtonElement>;
+}) {
   const [answer, setAnswer] = useState<string | null>(null);
 
   return (
-    <Collapsible className="rounded-xl border bg-muted/30">
+    <Collapsible
+      open={open}
+      onOpenChange={onOpenChange}
+      className="rounded-xl border bg-muted/30"
+    >
       <CollapsibleTrigger asChild>
         <Button
+          ref={triggerRef}
           variant="ghost"
           type="button"
           className="group min-h-11 w-full justify-between px-3 text-left"

@@ -6,7 +6,7 @@ import {
   getLearningClassHref,
 } from "@/lib/asset-class-learning";
 import { AssetClassLearningCard } from "./asset-class-learning-card";
-import { ReservePractice } from "./reserve-practice";
+import { ReserveLearning } from "./reserve-learning";
 import { MonthlyBalanceLesson } from "./monthly-balance-lesson";
 import { AssetClassLearningDetail } from "./asset-class-learning-detail";
 
@@ -23,11 +23,8 @@ const learningPaths = [
     stage: "02 · Poupar",
     title: "Monte sua reserva",
     reservePractice: true,
-    subtitle:
-      "Separe imprevistos de gastos planejados e use suas despesas essenciais para pensar na meta.",
+    subtitle: "Descubra quanto custa manter o básico num imprevisto.",
     icon: ShieldCheck,
-    practice:
-      "Exemplo fictício: Davi separa aluguel e alimentação dos gastos que pode adiar. Assim, sabe quanto precisa cobrir se a renda parar.",
     links: [
       {
         label: "Abrir minha reserva",
@@ -106,7 +103,7 @@ function LearningPaths() {
                 </p>
               ) : null}
               {monthlyBalance ? <MonthlyBalanceLesson /> : null}
-              {reservePractice ? <ReservePractice /> : null}
+              {reservePractice ? <ReserveLearning /> : null}
               <div className="mt-auto flex flex-wrap items-center gap-x-4">
                 {links.map(({ label, href }) => (
                   <Link
