@@ -156,7 +156,7 @@ describe("login form", () => {
     );
 
     const firstCode = await screen.findByLabelText("Código do aplicativo");
-    expect(document.activeElement).toBe(firstCode);
+    await vi.waitFor(() => expect(document.activeElement).toBe(firstCode));
     expect(screen.queryByLabelText("Senha")).toBeNull();
     expect(push).not.toHaveBeenCalled();
     fireEvent.change(firstCode, { target: { value: "123456" } });
@@ -172,7 +172,7 @@ describe("login form", () => {
       screen.getByRole("button", { name: "Usar código de recuperação" }),
     );
     const recovery = screen.getByLabelText("Código de recuperação");
-    expect(document.activeElement).toBe(recovery);
+    await vi.waitFor(() => expect(document.activeElement).toBe(recovery));
     fireEvent.change(recovery, { target: { value: "abcde-f1234" } });
     fireEvent.submit(
       screen.getByRole("button", { name: "Confirmar código" }).closest("form")!,

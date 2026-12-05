@@ -44,7 +44,7 @@ describe("AuthenticatorSetup", () => {
         .closest("form")!,
     );
     const code = await screen.findByLabelText("Código do aplicativo");
-    expect(document.activeElement).toBe(code);
+    await vi.waitFor(() => expect(document.activeElement).toBe(code));
     expect(screen.queryByLabelText("Sua senha")).toBeNull();
     expect(screen.queryByText("ABCde-12345")).toBeNull();
     fireEvent.change(code, { target: { value: "000000" } });
@@ -66,7 +66,7 @@ describe("AuthenticatorSetup", () => {
     const heading = await screen.findByRole("heading", {
       name: "Guarde seus códigos de recuperação",
     });
-    expect(document.activeElement).toBe(heading);
+    await vi.waitFor(() => expect(document.activeElement).toBe(heading));
     expect(screen.getByText("ABCde-12345")).toBeTruthy();
     expect(screen.queryByLabelText("Chave de configuração")).toBeNull();
     expect(
