@@ -702,10 +702,10 @@ export class CvmFundamentalsProvider implements FundamentalsProvider {
       }) => {
         const netIncome = selectedAccount(
           accounts,
-          // Some CVM layouts (e.g. insurance holdings) place the consolidated
-          // bottom line at 3.13 and continuing operations at 3.11. The exact
-          // label is mandatory: in other layouts 3.13 is earnings per share.
-          ["3.11", "3.13"],
+          // Banks, industrial issuers and insurers can publish the bottom line
+          // under different CVM codes. The exact label excludes profit before
+          // tax, continuing operations and earnings per share.
+          ["3.09", "3.11", "3.13"],
           consolidatedNetIncomeLabels,
         );
         const parentNetIncome = selectedAccount(

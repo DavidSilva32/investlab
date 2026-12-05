@@ -348,93 +348,106 @@ describe("StockAnalysisService fundamentals refresh leases", () => {
     },
   );
 
-  it("refreshes BBSE3 with its own revision, retaining old verified equity until the CVM replacement completes", async () => {
-    const bbse = { ticker: "BBSE3", cnpj: "17344597000194" };
-    const fetchedAt = new Date();
-    const baseVersion = `${fetchedAt.getUTCFullYear()}-cvm-v8`;
-    const refreshedVersion = `${baseVersion}-dfp-bottom-line`;
-    const { service, repository, state, provider, expectNoMarketCalls } =
-      localFundamentals([{ ...issuer, ...bbse, issuerName: "BB Seguridade" }]);
-    const oldPeriod = {
-      ...reportedPeriod,
-      revenue: "0.00",
-      netIncome: null,
-      netIncomeAccount: null,
-      netIncomeConcept: null,
-      sourceVersion: baseVersion,
-      cnpj: bbse.cnpj,
-      fetchedAt,
-    };
-    repository.listByTicker.mockResolvedValue([oldPeriod]);
-
-    await expect(
-      service.getFundamentalsSnapshot(bbse.ticker),
-    ).resolves.toMatchObject({
-      fundamentalsRefresh: state("idle"),
-      fundamentalsIsStale: true,
-      fundamentals: [expect.objectContaining({ equity: "50" })],
-    });
-    expect(repository.getRefresh).toHaveBeenCalledWith(
-      bbse.ticker,
-      bbse.cnpj,
-      refreshedVersion,
-    );
-    const refresh = await service.requestFundamentalsRefreshByTicker(
-      bbse.ticker,
-    );
-    expect(repository.claimRefresh).toHaveBeenCalledWith(
-      bbse.ticker,
-      bbse.cnpj,
-      refreshedVersion,
-    );
-
-    repository.getRefresh.mockResolvedValue(state("running"));
-    await expect(
-      service.getFundamentalsSnapshot(bbse.ticker),
-    ).resolves.toMatchObject({
-      fundamentalsRefresh: state("running"),
-      fundamentalsIsStale: true,
-      fundamentals: [expect.objectContaining({ equity: "50" })],
-    });
-
-    const refreshedPeriod = {
-      ...reportedPeriod,
-      revenue: "0.00",
-      netIncome: "9017329000.00",
-      netIncomeAccount: "3.13",
-    };
-    provider.getByTicker.mockResolvedValueOnce([refreshedPeriod]);
-    await refresh.run?.();
-    expect(repository.completeRefresh).toHaveBeenCalledExactlyOnceWith(
-      bbse.ticker,
-      bbse.cnpj,
-      refreshedVersion,
-      "lease-token",
-      [refreshedPeriod],
-    );
-    repository.getRefresh.mockResolvedValue(state("completed"));
-    repository.listByTicker.mockResolvedValue([
-      {
-        ...refreshedPeriod,
-        cnpj: bbse.cnpj,
+  it.each([
+    [
+      { ticker: "BBSE3", cnpj: "17344597000194", issuerName: "BB Seguridade" },
+      "3.13",
+      "9017329000.00",
+    ],
+    [
+      { ticker: "ITUB4", cnpj: "60872504000123", issuerName: "Itaú Unibanco" },
+      "3.09",
+      "45849000000.00",
+    ],
+  ])(
+    "refreshes the affected issuer with its own revision and keeps old verified equity (%j)",
+    async (affected, account, netIncome) => {
+      const fetchedAt = new Date();
+      const baseVersion = `${fetchedAt.getUTCFullYear()}-cvm-v8`;
+      const refreshedVersion = `${baseVersion}-dfp-bottom-line`;
+      const { service, repository, state, provider, expectNoMarketCalls } =
+        localFundamentals([{ ...issuer, ...affected }]);
+      const oldPeriod = {
+        ...reportedPeriod,
+        revenue: "0.00",
+        netIncome: null,
+        netIncomeAccount: null,
+        netIncomeConcept: null,
+        sourceVersion: baseVersion,
+        cnpj: affected.cnpj,
         fetchedAt,
-        sourceVersion: refreshedVersion,
-      },
-    ]);
-    await expect(
-      service.getFundamentalsSnapshot(bbse.ticker),
-    ).resolves.toMatchObject({
-      fundamentalsRefresh: state("completed"),
-      fundamentalsIsStale: false,
-      fundamentals: [
-        expect.objectContaining({
-          revenue: "0.00",
-          netIncome: "9017329000.00",
-        }),
-      ],
-    });
-    expectNoMarketCalls();
-  });
+      };
+      repository.listByTicker.mockResolvedValue([oldPeriod]);
+
+      await expect(
+        service.getFundamentalsSnapshot(affected.ticker),
+      ).resolves.toMatchObject({
+        fundamentalsRefresh: state("idle"),
+        fundamentalsIsStale: true,
+        fundamentals: [expect.objectContaining({ equity: "50" })],
+      });
+      expect(repository.getRefresh).toHaveBeenCalledWith(
+        affected.ticker,
+        affected.cnpj,
+        refreshedVersion,
+      );
+      const refresh = await service.requestFundamentalsRefreshByTicker(
+        affected.ticker,
+      );
+      expect(repository.claimRefresh).toHaveBeenCalledWith(
+        affected.ticker,
+        affected.cnpj,
+        refreshedVersion,
+      );
+
+      repository.getRefresh.mockResolvedValue(state("running"));
+      await expect(
+        service.getFundamentalsSnapshot(affected.ticker),
+      ).resolves.toMatchObject({
+        fundamentalsRefresh: state("running"),
+        fundamentalsIsStale: true,
+        fundamentals: [expect.objectContaining({ equity: "50" })],
+      });
+
+      const refreshedPeriod = {
+        ...reportedPeriod,
+        revenue: "0.00",
+        netIncome,
+        netIncomeAccount: account,
+      };
+      provider.getByTicker.mockResolvedValueOnce([refreshedPeriod]);
+      await refresh.run?.();
+      expect(repository.completeRefresh).toHaveBeenCalledExactlyOnceWith(
+        affected.ticker,
+        affected.cnpj,
+        refreshedVersion,
+        "lease-token",
+        [refreshedPeriod],
+      );
+      repository.getRefresh.mockResolvedValue(state("completed"));
+      repository.listByTicker.mockResolvedValue([
+        {
+          ...refreshedPeriod,
+          cnpj: affected.cnpj,
+          fetchedAt,
+          sourceVersion: refreshedVersion,
+        },
+      ]);
+      await expect(
+        service.getFundamentalsSnapshot(affected.ticker),
+      ).resolves.toMatchObject({
+        fundamentalsRefresh: state("completed"),
+        fundamentalsIsStale: false,
+        fundamentals: [
+          expect.objectContaining({
+            revenue: "0.00",
+            netIncome,
+          }),
+        ],
+      });
+      expectNoMarketCalls();
+    },
+  );
 
   it("does not use the BBSE3 cache revision for a different issuer identity", async () => {
     const { service, repository } = localFundamentals();

@@ -94,25 +94,37 @@ describe("StockFundamentalsRepository", () => {
     const where = vi.fn().mockReturnValue({ orderBy });
     const from = vi.fn().mockReturnValue({ where });
     database.select.mockReturnValue({ from });
-    await repository.listDueRefreshes("v8", 5, {
-      ticker: "BBSE3",
-      cnpj: "17344597000194",
-      sourceVersion: "v8-dfp-bottom-line",
-    });
+    await repository.listDueRefreshes("v8", 5, [
+      {
+        ticker: "BBSE3",
+        cnpj: "17344597000194",
+        sourceVersion: "v8-dfp-bottom-line",
+      },
+      {
+        ticker: "ITUB4",
+        cnpj: "60872504000123",
+        sourceVersion: "v8-dfp-bottom-line",
+      },
+    ]);
 
     const query = new PgDialect().sqlToQuery(where.mock.calls[0]![0]);
     expect(query.sql).toContain(
-      '("stock_fundamental_refreshes"."sourceVersion" = $1 and ("stock_fundamental_refreshes"."ticker" <> $2 or "stock_fundamental_refreshes"."cnpj" <> $3))',
+      '("stock_fundamental_refreshes"."ticker" <> $2 or "stock_fundamental_refreshes"."cnpj" <> $3) and ("stock_fundamental_refreshes"."ticker" <> $4 or "stock_fundamental_refreshes"."cnpj" <> $5)',
     );
     expect(query.sql).toContain(
-      '("stock_fundamental_refreshes"."ticker" = $4 and "stock_fundamental_refreshes"."cnpj" = $5 and "stock_fundamental_refreshes"."sourceVersion" = $6)',
+      '("stock_fundamental_refreshes"."ticker" = $9 and "stock_fundamental_refreshes"."cnpj" = $10 and "stock_fundamental_refreshes"."sourceVersion" = $11)',
     );
-    expect(query.params.slice(0, 6)).toEqual([
+    expect(query.params.slice(0, 11)).toEqual([
       "v8",
       "BBSE3",
       "17344597000194",
+      "ITUB4",
+      "60872504000123",
       "BBSE3",
       "17344597000194",
+      "v8-dfp-bottom-line",
+      "ITUB4",
+      "60872504000123",
       "v8-dfp-bottom-line",
     ]);
     expect(limit).toHaveBeenCalledWith(5);
