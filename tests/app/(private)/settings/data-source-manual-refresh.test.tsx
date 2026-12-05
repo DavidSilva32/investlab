@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
+import { toast } from "sonner";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -15,6 +17,16 @@ import { BrapiManualRefresh } from "@/app/(private)/settings/_components/brapi-m
 
 import { DataSourceBatch } from "@/app/(private)/settings/_components/data-source-batch";
 
+vi.mock("sonner", () => ({
+  toast: {
+    error: vi.fn(),
+    info: vi.fn(),
+    loading: vi.fn(),
+    success: vi.fn(),
+    warning: vi.fn(),
+  },
+}));
+
 const lastSucceededAt = "2026-12-04T07:00:00Z";
 const retryAfter = "2026-12-05T10:30:00Z";
 const clients: QueryClient[] = [];
@@ -22,6 +34,7 @@ afterEach(() => {
   cleanup();
   clients.splice(0).forEach((client) => client.clear());
   vi.unstubAllGlobals();
+  vi.clearAllMocks();
 });
 function mount(component: ReactNode) {
   const client = new QueryClient({
@@ -241,6 +254,15 @@ it("starts both sources without a ticker and separates partial success from a li
     }),
   );
   expect(await screen.findByText(/Empresas atualizadas: 1/)).toBeTruthy();
+  expect(toast.loading).toHaveBeenCalledExactlyOnceWith(
+    "Verificando balanços e cotações…",
+    { id: "data-source-batch" },
+  );
+  expect(toast.warning).toHaveBeenCalledExactlyOnceWith(
+    "Verificação parcial das fontes.",
+    expect.objectContaining({ id: "data-source-batch" }),
+  );
+  expect(toast.success).not.toHaveBeenCalled();
   expect(screen.getByText(/Ainda há dados pendentes/)).toBeTruthy();
   expect(screen.getByText(/A fonte limitou novas consultas/)).toBeTruthy();
   expect(fetcher).toHaveBeenCalledExactlyOnceWith(
@@ -291,4 +313,56 @@ it("reports request failure without pretending either source ran", async () => {
   expect((await screen.findByRole("alert")).textContent).toContain(
     "Não foi possível iniciar",
   );
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+    "Não foi possível iniciar a atualização.",
+    expect.objectContaining({ id: "data-source-batch" }),
+  );
 });
+
+it.each([
+  [
+    "checked",
+    "checked",
+    false,
+    "success",
+    "Verificação concluída nas duas fontes.",
+  ],
+  ["checked", "checked", true, "info", "Ainda há dados pendentes."],
+  ["limited", "busy", false, "warning", "Há limite de consultas nas fontes."],
+  ["busy", "busy", false, "info", "Já existe uma atualização em andamento."],
+  [
+    "unavailable",
+    "unavailable",
+    false,
+    "error",
+    "Não foi possível verificar as duas fontes.",
+  ],
+] as const)(
+  "updates the existing notification for %s/%s (pending: %s)",
+  async (cvm, brapi, hasPending, type, message) => {
+    const fetcher = network(() =>
+      Response.json({
+        cvm: { status: cvm, attempted: 1, updated: 1, hasPending },
+        brapi: { status: brapi, attempted: 0, updated: 0, hasPending: false },
+      }),
+    );
+    mount(<DataSourceBatch />);
+    const button = screen.getByRole("button", {
+      name: "Atualizar balanços e cotações",
+    });
+    // React has not yet committed disabled for this second click.
+    act(() => {
+      button.click();
+      button.click();
+    });
+    await waitFor(() =>
+      expect(toast[type]).toHaveBeenCalledExactlyOnceWith(
+        message,
+        expect.objectContaining({ id: "data-source-batch" }),
+      ),
+    );
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(toast.loading).toHaveBeenCalledTimes(1);
+    if (type !== "success") expect(toast.success).not.toHaveBeenCalled();
+  },
+);
