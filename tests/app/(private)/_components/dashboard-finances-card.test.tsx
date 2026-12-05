@@ -25,17 +25,22 @@ import {
   useDashboardFinanceOverview,
 } from "@/app/(private)/_components/dashboard-finances-card";
 
-function FinancesHarness() {
-  return <DashboardFinancesCard query={useDashboardFinanceOverview()} />;
+function FinancesHarness({ offerFirstEntry }: { offerFirstEntry?: boolean }) {
+  return (
+    <DashboardFinancesCard
+      query={useDashboardFinanceOverview()}
+      offerFirstEntry={offerFirstEntry}
+    />
+  );
 }
 
-function renderCard() {
+function renderCard(offerFirstEntry?: boolean) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   return render(
     <QueryClientProvider client={client}>
-      <FinancesHarness />
+      <FinancesHarness offerFirstEntry={offerFirstEntry} />
     </QueryClientProvider>,
   );
 }
@@ -47,6 +52,25 @@ afterEach(() => {
 });
 
 describe("DashboardFinancesCard", () => {
+  it.each([false, true])(
+    "uses a direct form shortcut only outside read-only support (%s)",
+    async (readOnly) => {
+      supportView.active = readOnly;
+      api.request.mockResolvedValue({ summary: { completeness: "no_data" } });
+      renderCard(true);
+
+      await screen.findByText("Comece por aqui");
+      expect(
+        screen
+          .getByRole("link", {
+            name: readOnly ? "Abrir Finanças" : "Registrar lançamento",
+          })
+          .getAttribute("href"),
+      ).toBe(readOnly ? "/financas" : "/financas?novo=lancamento");
+      expect(screen.getAllByRole("link")).toHaveLength(1);
+    },
+  );
+
   it("loads a compact summary independently and links to Finanças", async () => {
     api.request.mockResolvedValue({
       summary: {

@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, ChevronDown, RefreshCw } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
 import { queryKeys } from "@/lib/query-keys";
+import { newFinancialEntryHref } from "@/lib/financial-entry-navigation";
 import { formatCurrency } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -55,11 +56,18 @@ export function useDashboardFinanceOverview() {
 
 export function DashboardFinancesCard({
   query,
+  offerFirstEntry = false,
 }: {
   query: ReturnType<typeof useDashboardFinanceOverview>;
+  offerFirstEntry?: boolean;
 }) {
   const supportView = useAdminSupportView();
   const data = query.data;
+  const showFirstEntry =
+    offerFirstEntry &&
+    supportView === false &&
+    query.isSuccess &&
+    data?.summary.completeness === "no_data";
   return (
     <Card className="overflow-hidden border-primary/20 bg-gradient-to-br from-primary/5 via-card to-card">
       <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
@@ -186,9 +194,13 @@ export function DashboardFinancesCard({
             </p>
           )}
         </div>
-        <Button asChild variant="outline" className="min-h-10 shrink-0">
-          <Link href="/financas">
-            Abrir Finanças
+        <Button
+          asChild
+          variant={showFirstEntry ? "default" : "outline"}
+          className="min-h-10 shrink-0"
+        >
+          <Link href={showFirstEntry ? newFinancialEntryHref : "/financas"}>
+            {showFirstEntry ? "Registrar lançamento" : "Abrir Finanças"}
             <ArrowRight aria-hidden="true" className="ml-2 size-4" />
           </Link>
         </Button>
