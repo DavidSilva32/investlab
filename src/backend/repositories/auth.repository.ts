@@ -35,8 +35,14 @@ import {
   tradingItems,
 } from "@/infrastructure/database/schema";
 import { getDatabaseClient } from "@/infrastructure/database/client";
+import {
+  adminAuditRepository,
+  type AdminAuditRepository,
+} from "./admin-audit.repository";
 
 export class AuthRepository {
+  constructor(private readonly audit?: Pick<AdminAuditRepository, "append">) {}
+
   async checkAuthenticationRateLimits(input: {
     keys: Array<{ key: string; maximum: number }>;
     now: number;
@@ -179,6 +185,22 @@ export class AuthRepository {
     betaExpiresAt?: Date;
   }) {
     return getDatabaseClient().transaction(async (transaction) => {
+      const auditResult = async <T>(
+        kind: T,
+        targetId: string | null,
+        result: "APPLIED" | "DENIED",
+      ) => {
+        await this.audit?.append(
+          {
+            actorId: input.actorId,
+            targetId,
+            action: "ACCOUNT_UPDATED",
+            result,
+          },
+          transaction,
+        );
+        return { kind };
+      };
       await transaction.execute(
         sql`select pg_advisory_xact_lock(hashtext('investlab-auth-user-lifecycle'))`,
       );
@@ -193,16 +215,16 @@ export class AuthRepository {
         .where(eq(authUsers.id, input.id))
         .for("update")
         .limit(1);
-      if (!target) return { kind: "not-found" as const };
+      if (!target) return auditResult("not-found" as const, null, "DENIED");
       if (
         input.betaExpiresAt &&
         target.betaExpiresAt &&
         input.betaExpiresAt.getTime() <= target.betaExpiresAt.getTime()
       ) {
-        return { kind: "trial-not-extended" as const };
+        return auditResult("trial-not-extended" as const, target.id, "DENIED");
       }
       if (input.actorId === target.id && input.isActive === false) {
-        return { kind: "self-deactivation" as const };
+        return auditResult("self-deactivation" as const, target.id, "DENIED");
       }
 
       const removesActiveAdmin =
@@ -220,7 +242,7 @@ export class AuthRepository {
             ),
           );
         if (result.total <= 1) {
-          return { kind: "last-admin" as const };
+          return auditResult("last-admin" as const, target.id, "DENIED");
         }
       }
 
@@ -245,18 +267,35 @@ export class AuthRepository {
         .set(updates)
         .where(eq(authUsers.id, target.id))
         .returning({ id: authUsers.id });
-      if (!updated) return { kind: "not-found" as const };
+      if (!updated)
+        return auditResult("not-found" as const, target.id, "DENIED");
       if (target.accountStatus !== "DISABLED" && input.isActive === false) {
         await transaction
           .delete(authSessions)
           .where(eq(authSessions.userId, target.id));
       }
-      return { kind: "updated" as const };
+      return auditResult("updated" as const, target.id, "APPLIED");
     });
   }
 
   async deleteManagedUser(input: { id: string; actorId: string }) {
     return getDatabaseClient().transaction(async (transaction) => {
+      const auditResult = async <T>(
+        kind: T,
+        targetId: string | null,
+        result: "APPLIED" | "DENIED",
+      ) => {
+        await this.audit?.append(
+          {
+            actorId: input.actorId,
+            targetId,
+            action: "ACCOUNT_REMOVED",
+            result,
+          },
+          transaction,
+        );
+        return { kind };
+      };
       await transaction.execute(
         sql`select pg_advisory_xact_lock(hashtext('investlab-auth-user-lifecycle'))`,
       );
@@ -271,8 +310,9 @@ export class AuthRepository {
         .where(eq(authUsers.id, input.id))
         .for("update")
         .limit(1);
-      if (!target) return { kind: "not-found" as const };
-      if (target.id === input.actorId) return { kind: "self-delete" as const };
+      if (!target) return auditResult("not-found" as const, null, "DENIED");
+      if (target.id === input.actorId)
+        return auditResult("self-delete" as const, target.id, "DENIED");
 
       if (target.role === "ADMIN" && target.accountStatus !== "DISABLED") {
         const [result] = await transaction
@@ -284,7 +324,8 @@ export class AuthRepository {
               sql`${authUsers.accountStatus} <> 'DISABLED'`,
             ),
           );
-        if (result.total <= 1) return { kind: "last-admin" as const };
+        if (result.total <= 1)
+          return auditResult("last-admin" as const, target.id, "DENIED");
       }
 
       // Remove restrictive history links before the account-owned records.
@@ -374,8 +415,8 @@ export class AuthRepository {
         .where(eq(authUsers.id, target.id))
         .returning({ id: authUsers.id });
       return deleted
-        ? { kind: "deleted" as const }
-        : { kind: "not-found" as const };
+        ? auditResult("deleted" as const, target.id, "APPLIED")
+        : auditResult("not-found" as const, target.id, "DENIED");
     });
   }
 
@@ -681,4 +722,4 @@ export class AuthRepository {
   }
 }
 
-export const authRepository = new AuthRepository();
+export const authRepository = new AuthRepository(adminAuditRepository);

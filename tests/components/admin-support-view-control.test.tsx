@@ -74,13 +74,19 @@ describe("AdminSupportViewControl", () => {
     await user.click(
       await screen.findByRole("option", { name: /Marcos Paulo/ }),
     );
+    await user.click(
+      await screen.findByRole("button", { name: "Pedido de ajuda" }),
+    );
 
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/admin/support-view",
         expect.objectContaining({
           method: "POST",
-          body: JSON.stringify({ targetUserId: target.id }),
+          body: JSON.stringify({
+            targetUserId: target.id,
+            reason: "HELP_REQUEST",
+          }),
         }),
       ),
     );
@@ -165,6 +171,9 @@ describe("AdminSupportViewControl", () => {
     await user.click(
       await screen.findByRole("option", { name: /Marcos Paulo/ }),
     );
+    await user.click(
+      await screen.findByRole("button", { name: "Pedido de ajuda" }),
+    );
     await waitFor(() =>
       expect(mocks.error).toHaveBeenCalledWith("Conta indisponível."),
     );
@@ -200,6 +209,9 @@ describe("AdminSupportViewControl", () => {
     );
     await user.click(
       await screen.findByRole("option", { name: /Marcos Paulo/ }),
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Pedido de ajuda" }),
     );
     await waitFor(() =>
       expect(mocks.error).toHaveBeenCalledWith(
@@ -252,7 +264,12 @@ describe("AdminSupportViewControl", () => {
     await user.click(
       await screen.findByRole("option", { name: /Marcos Paulo/ }),
     );
+    await user.click(
+      await screen.findByRole("button", { name: "Pedido de ajuda" }),
+    );
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeTruthy();
 
     mocks.pathname = "/outra-pagina";
     view.rerender(<AdminSupportViewControl />);
@@ -265,6 +282,38 @@ describe("AdminSupportViewControl", () => {
       ),
     );
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("can dismiss the reason without opening the customer's account", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ targets: [target], supportView: null }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      configurable: true,
+      value: vi.fn(),
+    });
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const user = userEvent.setup();
+    render(<AdminSupportViewControl />);
+    await user.click(
+      await screen.findByRole("button", { name: /Selecionar cliente/ }),
+    );
+    await user.click(
+      await screen.findByRole("option", { name: /Marcos Paulo/ }),
+    );
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("rejects target records without an identifier before issuing a request", async () => {

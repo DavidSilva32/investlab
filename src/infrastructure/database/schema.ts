@@ -1977,3 +1977,40 @@ export const valuationAccountingFacts = pgTable(
 );
 
 /* v8 ignore stop */
+
+export const adminAuditEvents = pgTable(
+  "admin_audit_events",
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    occurredAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+    actorId: varchar({ length: 128 }).notNull(),
+    targetId: varchar({ length: 128 }),
+    action: varchar({ length: 24 }).notNull(),
+    result: varchar({ length: 10 }).notNull(),
+    supportReason: varchar({ length: 24 }),
+  },
+  (table) => [
+    index("admin_audit_events_occurred_idx").on(
+      table.occurredAt.desc(),
+      table.id.desc(),
+    ),
+    index("admin_audit_events_actor_idx").on(
+      table.actorId,
+      table.occurredAt.desc(),
+    ),
+    check(
+      "admin_audit_events_action_check",
+      sql`${table.action} IN ('SUPPORT_STARTED', 'SUPPORT_ENDED', 'ACCOUNT_UPDATED', 'ACCOUNT_REMOVED')`,
+    ),
+    check(
+      "admin_audit_events_result_check",
+      sql`${table.result} IN ('APPLIED', 'DENIED')`,
+    ),
+    check(
+      "admin_audit_events_reason_check",
+      sql`(${table.supportReason} IS NULL OR
+        (${table.action} = 'SUPPORT_STARTED' AND ${table.supportReason} IN ('HELP_REQUEST', 'INVESTIGATE_ISSUE', 'CHECK_ACCESS')))
+        AND (${table.action} <> 'SUPPORT_STARTED' OR ${table.result} <> 'APPLIED' OR ${table.supportReason} IS NOT NULL)`,
+    ),
+  ],
+);

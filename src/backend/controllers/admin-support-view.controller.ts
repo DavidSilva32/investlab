@@ -7,9 +7,19 @@ import {
   readAdminSupportViewToken,
 } from "@/backend/services/admin-support-view.service";
 import { requireRole } from "@/infrastructure/auth/authorization";
+import {
+  adminAuditRepository,
+  type AdminAuditRepository,
+  type AdminAuditEvent,
+} from "@/backend/repositories/admin-audit.repository";
+import { adminSupportReasons } from "@/backend/security/admin-audit";
+import { logger } from "@/infrastructure/logging/logger";
 
 const startSchema = z
-  .object({ targetUserId: z.string().trim().min(1).max(128) })
+  .object({
+    targetUserId: z.string().trim().min(1).max(128),
+    reason: z.enum(adminSupportReasons),
+  })
   .strict();
 
 function isSameOrigin(request: Request) {
@@ -61,6 +71,13 @@ function noStore(response: Response) {
 }
 
 export class AdminSupportViewController {
+  constructor(
+    private readonly audit?: Pick<
+      AdminAuditRepository,
+      "append" | "appendMany"
+    >,
+  ) {}
+
   async get(request: Request) {
     try {
       const actor = await requireRole("ADMIN", request.headers);
@@ -92,7 +109,7 @@ export class AdminSupportViewController {
 
   async start(request: Request) {
     try {
-      await requireRole("ADMIN", request.headers);
+      const actor = await requireRole("ADMIN", request.headers);
       if (!isSameOrigin(request))
         throw new ApplicationError("Requisição não autorizada.", 403);
       let input: unknown;
@@ -103,11 +120,46 @@ export class AdminSupportViewController {
       }
       const body = startSchema.safeParse(input);
       if (!body.success)
-        throw new ApplicationError("Selecione uma conta válida.", 400);
-      const result = await adminSupportViewService.start(
-        body.data.targetUserId,
-        request.headers,
-      );
+        throw new ApplicationError(
+          "Selecione uma conta válida e o motivo do acesso.",
+          400,
+        );
+      const { targetUserId, reason } = body.data;
+      const result = await adminSupportViewService
+        .start(targetUserId, request.headers)
+        .catch(async (error: unknown) => {
+          await this.audit?.append({
+            actorId: actor.id,
+            targetId: null,
+            action: "SUPPORT_STARTED",
+            result: "DENIED",
+            supportReason: reason,
+          });
+          throw error;
+        });
+      if (this.audit) {
+        const priorToken = readAdminSupportViewToken(request.headers);
+        const prior = priorToken
+          ? await adminSupportViewService.getActive(priorToken, actor.id)
+          : null;
+        const events: AdminAuditEvent[] = [];
+        if (prior) {
+          events.push({
+            actorId: actor.id,
+            targetId: prior.targetUserId,
+            action: "SUPPORT_ENDED",
+            result: "APPLIED",
+          });
+        }
+        events.push({
+          actorId: actor.id,
+          targetId: result.target.id,
+          action: "SUPPORT_STARTED",
+          result: "APPLIED",
+          supportReason: reason,
+        });
+        await this.audit.appendMany(events);
+      }
       const response = Response.json({
         supportView: {
           target: result.target,
@@ -122,9 +174,31 @@ export class AdminSupportViewController {
 
   async end(request: Request) {
     try {
-      await requireRole("ADMIN", request.headers);
+      const actor = await requireRole("ADMIN", request.headers);
       if (!isSameOrigin(request))
         throw new ApplicationError("Requisição não autorizada.", 403);
+      const token = readAdminSupportViewToken(request.headers);
+      if (this.audit && token) {
+        try {
+          const previous = await adminSupportViewService.getActive(
+            token,
+            actor.id,
+          );
+          if (previous) {
+            await this.audit.append({
+              actorId: actor.id,
+              targetId: previous.targetUserId,
+              action: "SUPPORT_ENDED",
+              result: "APPLIED",
+            });
+          }
+        } catch (error) {
+          // Always allow an administrator to leave support mode.
+          logger.error("support_end_audit_failed", {
+            errorType: error instanceof Error ? error.name : typeof error,
+          });
+        }
+      }
       return clearSupportCookie(Response.json({ supportView: null }));
     } catch (error) {
       return this.errorResponse(error);
@@ -146,4 +220,6 @@ export class AdminSupportViewController {
   }
 }
 
-export const adminSupportViewController = new AdminSupportViewController();
+export const adminSupportViewController = new AdminSupportViewController(
+  adminAuditRepository,
+);
