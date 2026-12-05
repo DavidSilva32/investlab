@@ -159,9 +159,11 @@ describe("Trilhas de aprendizado", () => {
       "Monte sua reserva",
       "Conheça as classes de ativos",
     ]);
-    expect(within(trails).getAllByText(/Exemplo fictício:/)).toHaveLength(3);
+    expect(within(trails).getAllByText(/Exemplo fictício:/)).toHaveLength(2);
     expect(
-      within(steps[0]).getByText(/custo total de cada dívida/),
+      within(steps[0]).getByRole("button", {
+        name: "Praticar: quanto sobrou?",
+      }),
     ).toBeTruthy();
 
     expect(

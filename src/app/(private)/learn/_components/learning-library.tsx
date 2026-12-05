@@ -7,16 +7,16 @@ import {
 } from "@/lib/asset-class-learning";
 import { AssetClassLearningCard } from "./asset-class-learning-card";
 import { ReservePractice } from "./reserve-practice";
+import { MonthlyBalanceLesson } from "./monthly-balance-lesson";
 import { AssetClassLearningDetail } from "./asset-class-learning-detail";
 
 const learningPaths = [
   {
     stage: "01 · Organizar",
     title: "Entenda seu dinheiro",
-    subtitle: "Veja o que entra, o que sai e quais dívidas merecem atenção.",
+    monthlyBalance: true,
+    subtitle: "Veja quanto entrou, quanto saiu e quanto sobrou.",
     icon: ListChecks,
-    practice:
-      "Exemplo fictício: Ana anota as parcelas, os vencimentos e o custo total de cada dívida antes de comparar propostas.",
     links: [{ label: "Abrir Finanças", href: "/financas" }],
   },
   {
@@ -82,6 +82,7 @@ function LearningPaths() {
             practice,
             links,
             reservePractice,
+            monthlyBalance,
           }) => (
             <li
               key={title}
@@ -99,9 +100,12 @@ function LearningPaths() {
                   {subtitle}
                 </p>
               </div>
-              <p className="rounded-xl bg-muted px-3 py-2 text-sm leading-relaxed text-muted-foreground">
-                {practice}
-              </p>
+              {practice ? (
+                <p className="rounded-xl bg-muted px-3 py-2 text-sm leading-relaxed text-muted-foreground">
+                  {practice}
+                </p>
+              ) : null}
+              {monthlyBalance ? <MonthlyBalanceLesson /> : null}
               {reservePractice ? <ReservePractice /> : null}
               <div className="mt-auto flex flex-wrap items-center gap-x-4">
                 {links.map(({ label, href }) => (
