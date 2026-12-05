@@ -90,9 +90,20 @@ describe("DashboardObservations", () => {
     expect(html).toContain("01/10/2026");
     expect(html).toContain("Distribuição não mede risco");
     expect(html).toContain("não confirma disponibilidade");
-    expect(html).toContain('href="/carteira?view=positions"');
+    expect(html).not.toContain("Ver esta posição");
     expect(html).not.toContain("O que merece atenção");
   });
+  it("links the largest individual record by id even when names match", () => {
+    const position = { product: "CDB", institution: "Banco", maturityAt: null };
+    const html = renderObservations([
+      { ...position, id: "cdb-smaller", totalValue: "100" },
+      { ...position, id: "cdb-larger", totalValue: "900" },
+    ]);
+    expect(html).toContain("Ver esta posição");
+    expect(html).toContain("/carteira?view=positions&amp;position=cdb-larger");
+    expect(html).not.toContain("cdb-smaller");
+  });
+
   it("does not add a redundant empty state when values are unknown or positions absent", () => {
     expect(renderObservations([])).toBe("");
     expect(

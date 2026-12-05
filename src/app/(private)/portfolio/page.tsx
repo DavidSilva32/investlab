@@ -15,25 +15,31 @@ export default async function PortfolioPage({
     panel?: string;
     objective?: string;
     screen?: string;
+    position?: string | string[];
   }>;
 }) {
-  const { view, panel, objective, screen } = await searchParams;
+  const { view, panel, objective, screen, position } = await searchParams;
   const activeView: PortfolioView =
     panel === "objectives" || panel === "classification"
       ? "overview"
       : view === "positions" || view === "movements"
         ? view
         : "overview";
+  const positionId =
+    activeView === "positions" && typeof position === "string"
+      ? position
+      : null;
   return (
     <AppShell title="Carteira">
       <PortfolioNavigation activeView={activeView} />
       <PortfolioClient
-        key={`${activeView}:${panel ?? ""}:${objective ?? ""}:${screen ?? ""}`}
+        key={`${activeView}:${panel ?? ""}:${objective ?? ""}:${screen ?? ""}:${positionId ?? ""}`}
         activeView={activeView}
         initialObjectivesOpen={panel === "objectives"}
         initialClassificationOpen={panel === "classification"}
         initialObjectiveId={objective ?? null}
         initialObjectiveScreen={screen ?? null}
+        selectedPositionId={positionId}
       />
     </AppShell>
   );
