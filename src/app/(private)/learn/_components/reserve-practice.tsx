@@ -14,7 +14,7 @@ const costs = [
   { name: "Moradia", amount: "R$ 900" },
   { name: "Alimentação", amount: "R$ 450" },
   { name: "Contas básicas", amount: "R$ 150" },
-  { name: "Lazer que pode esperar", amount: "R$ 300" },
+  { name: "Lazer que pode esperar", amount: "R$ 300", optional: true },
 ];
 const options = ["R$ 900", "R$ 1.500", "R$ 1.800"];
 
@@ -52,13 +52,19 @@ export function ReservePractice({
       <CollapsibleContent className="space-y-3 px-3 pb-3 text-sm">
         <p>Se a renda do Davi parar, o que ele precisa pagar primeiro?</p>
         <dl className="divide-y rounded-lg border bg-background px-2.5">
-          {costs.map(({ name, amount }) => (
+          {costs.map(({ name, amount, optional }) => (
             <div
               key={name}
-              className="flex flex-wrap justify-between gap-x-2 py-1.5"
+              className="flex flex-wrap justify-between gap-x-2 py-1.5 data-[used=true]:font-semibold data-[used=true]:text-primary"
+              data-used={answer !== null && !optional}
             >
               <dt>{name}</dt>
               <dd className="font-medium tabular-nums">{amount}</dd>
+              {answer !== null && optional && (
+                <dd className="basis-full text-xs text-muted-foreground">
+                  Fora dos gastos essenciais
+                </dd>
+              )}
             </div>
           ))}
         </dl>
@@ -88,8 +94,10 @@ export function ReservePractice({
           }
           message={
             answer === "R$ 1.500"
-              ? "R$ 1.500 cobre um mês dos gastos essenciais desse exemplo."
-              : "Tente somar moradia, alimentação e contas básicas. O lazer pode esperar."
+              ? "R$ 900 + R$ 450 + R$ 150 = R$ 1.500 para um mês."
+              : answer === "R$ 1.800"
+                ? "Esse total inclui lazer. O que fica se você tirar os R$ 300?"
+                : "R$ 900 cobre só a moradia. Tente somar alimentação e contas básicas também."
           }
         />
         <p className="text-muted-foreground">

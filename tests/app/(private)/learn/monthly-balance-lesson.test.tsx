@@ -30,7 +30,13 @@ it("opens the lesson on demand and explains why planned receipts don't count", a
       lesson.getByRole("heading", { name: "Quanto sobrou nos registros?" }),
     ),
   ).toBe(true);
+  expect(lesson.queryByText("Fora da conta por enquanto")).toBeNull();
+  await user.click(lesson.getByRole("button", { name: "R$ 700" }));
+  expect(lesson.getByRole("status").textContent).toContain(
+    "R$ 700 foi o que saiu",
+  );
   await user.click(lesson.getByRole("button", { name: "R$ 500" }));
+  expect(lesson.getByText("Fora da conta por enquanto")).toBeTruthy();
   expect(lesson.getByRole("status").textContent).toContain(
     "Deixe a previsão de fora",
   );
