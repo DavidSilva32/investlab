@@ -225,6 +225,7 @@ export function FinancialStatementImportDialog({
   renderMonthSummary?: (month: string) => ReactNode;
 }) {
   const requestGeneration = useRef(0);
+  const confirmingRequest = useRef(false);
   const receiptHeading = useRef<HTMLHeadingElement>(null);
   const [receipt, setReceipt] = useState<StatementImportReceipt | null>(null);
   const [selectedReviewMonth, setSelectedReviewMonth] = useState<string>();
@@ -243,6 +244,10 @@ export function FinancialStatementImportDialog({
   const [accountChoice, setAccountChoice] = useState("unknown");
   const [linkLegacyDuplicates, setLinkLegacyDuplicates] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [confirmationError, setConfirmationError] = useState<string | null>(
+    null,
+  );
   const [showAllRows, setShowAllRows] = useState(false);
 
   const includedRows = useMemo(
@@ -388,6 +393,7 @@ export function FinancialStatementImportDialog({
     setAccountChoice("unknown");
     setLinkLegacyDuplicates(false);
     setLoading(false);
+    setConfirmationError(null);
     setShowAllRows(false);
   };
 
@@ -449,12 +455,11 @@ export function FinancialStatementImportDialog({
     }
   };
 
-  const confirm = async (
-    selectedFile: File,
-    selectedPreview: PreviewResponse,
-  ) => {
-    const generation = ++requestGeneration.current;
-    setLoading(true);
+  const confirm = async (selectedPreview: PreviewResponse) => {
+    if (confirmingRequest.current) return;
+    confirmingRequest.current = true;
+    setConfirming(true);
+    setConfirmationError(null);
     try {
       const result = await apiRequest<StatementImportReceipt>(
         "/api/financial-statement-import/confirm",
@@ -481,31 +486,21 @@ export function FinancialStatementImportDialog({
             })),
           }),
         },
+        "Não foi possível confirmar o resultado da importação.",
       );
-      if (
-        generation !== requestGeneration.current ||
-        selectedFile !== file ||
-        selectedPreview !== preview
-      )
-        return;
       onImported();
       reset();
       setSelectedReviewMonth(undefined);
       setReceipt(result);
     } catch (caught) {
-      if (
-        generation !== requestGeneration.current ||
-        selectedFile !== file ||
-        selectedPreview !== preview
-      )
-        return;
-      const message =
+      setConfirmationError(
         caught instanceof Error
           ? caught.message
-          : "Não foi possível concluir a importação.";
-      toast.error(message);
+          : "Não foi possível confirmar o resultado da importação.",
+      );
     } finally {
-      if (generation === requestGeneration.current) setLoading(false);
+      confirmingRequest.current = false;
+      setConfirming(false);
     }
   };
 
@@ -573,6 +568,7 @@ export function FinancialStatementImportDialog({
     });
   };
   function handleOpenChange(next: boolean) {
+    if (confirmingRequest.current) return;
     onOpenChange(next);
     reset();
   }
@@ -678,7 +674,7 @@ export function FinancialStatementImportDialog({
         <DialogHeader>
           <DialogTitle>Importar extrato</DialogTitle>
         </DialogHeader>
-        <div className="min-w-0 space-y-4">
+        <fieldset disabled={confirming} className="min-w-0 space-y-4">
           <label className="relative flex min-w-0 cursor-pointer flex-wrap items-center gap-3 rounded-lg border border-dashed p-3 text-sm focus-within:ring-2 focus-within:ring-ring hover:bg-muted/40 sm:flex-nowrap sm:p-4">
             <FileSpreadsheet className="size-5 shrink-0 text-primary" />
             <span className="min-w-0 flex-1 break-words">
@@ -1435,20 +1431,37 @@ export function FinancialStatementImportDialog({
               </label>
             </section>
           )}
-        </div>
+        </fieldset>
+        {confirming && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Importando… Aguarde a confirmação.
+          </p>
+        )}
+        {confirmationError && (
+          <div role="alert" className="space-y-1 text-sm text-destructive">
+            <p>{confirmationError}</p>
+            <p>Confira seus lançamentos antes de tentar novamente.</p>
+          </div>
+        )}
         <DialogFooter className="min-w-0 flex-wrap gap-2 sm:space-x-0">
           <Button
             type="button"
             variant="outline"
-            onClick={() => onOpenChange(false)}
+            disabled={confirming}
+            onClick={() => handleOpenChange(false)}
           >
             Cancelar
           </Button>
           {reviewRows.length > 0 && (
             <Button
               type="button"
-              onClick={() => void confirm(file!, preview!)}
-              disabled={loading || includedRows.length === 0 || invalidIncluded}
+              onClick={() => void confirm(preview!)}
+              disabled={
+                confirming ||
+                loading ||
+                includedRows.length === 0 ||
+                invalidIncluded
+              }
             >
               Confirmar importação
             </Button>

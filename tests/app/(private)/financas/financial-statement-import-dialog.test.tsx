@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -852,6 +853,7 @@ describe("FinancialStatementImportDialog", () => {
         onOpenChange={() => {}}
         categories={categories}
         onReview={onReview}
+        renderMonthSummary={(month) => <span>Resumo: {month}</span>}
         onImported={() => {}}
       />,
     );
@@ -888,6 +890,7 @@ describe("FinancialStatementImportDialog", () => {
       expect(api.request).toHaveBeenCalledWith(
         "/api/financial-statement-import/confirm",
         expect.objectContaining({ method: "POST" }),
+        "Não foi possível confirmar o resultado da importação.",
       ),
     );
     const confirmation = JSON.parse(api.request.mock.calls[0][1].body) as {
@@ -899,6 +902,7 @@ describe("FinancialStatementImportDialog", () => {
       name: "Importação concluída",
     });
     expect(document.activeElement).toBe(heading);
+    expect(screen.getByText("Resumo: 2026-11")).toBeTruthy();
     expect(
       screen.getByText("Já existiam ou foram associados").nextElementSibling
         ?.textContent,
@@ -983,6 +987,7 @@ describe("FinancialStatementImportDialog", () => {
       expect(api.request).toHaveBeenCalledWith(
         "/api/financial-statement-import/confirm",
         expect.objectContaining({ method: "POST" }),
+        "Não foi possível confirmar o resultado da importação.",
       ),
     );
     const confirmation = JSON.parse(api.request.mock.calls[0][1].body) as {
@@ -1647,7 +1652,7 @@ describe("FinancialStatementImportDialog", () => {
     ).toMatchObject({ actualDate: null });
   });
 
-  it("ignores a failed confirmation when its request becomes stale", async () => {
+  it("keeps the reviewed entries and an uncertain result visible after failure", async () => {
     const user = userEvent.setup();
     const pending = deferred<{ message?: string }>();
     const onOpenChange = vi.fn();
@@ -1686,9 +1691,30 @@ describe("FinancialStatementImportDialog", () => {
       screen.getByRole("button", { name: "Confirmar importação" }),
     );
     await user.keyboard("{Escape}");
-    pending.reject(new Error("Falha após o fechamento"));
+    expect(onOpenChange).not.toHaveBeenCalled();
+    pending.reject(new Error("A conexão foi interrompida."));
 
-    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Confira seus lançamentos antes de tentar novamente.",
+    );
+    expect(screen.getByRole("alert").textContent).toContain(
+      "A conexão foi interrompida.",
+    );
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Confirmar importação",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false);
+    expect(
+      (
+        firstMatch(
+          screen.getAllByLabelText("Descrição da linha 2"),
+        ) as HTMLInputElement
+      ).value,
+    ).toBe("Mercado");
+    expect(api.request).toHaveBeenCalledTimes(1);
     expect(toast.error).not.toHaveBeenCalled();
   });
 
@@ -1927,10 +1953,8 @@ describe("FinancialStatementImportDialog", () => {
       screen.getByRole("button", { name: "Confirmar importação" }),
     );
 
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        "Não foi possível concluir a importação.",
-      ),
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Não foi possível confirmar o resultado da importação.",
     );
   });
 
@@ -1971,10 +1995,8 @@ describe("FinancialStatementImportDialog", () => {
       screen.getByRole("button", { name: "Confirmar importação" }),
     );
 
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        "Não foi possível concluir a importação.",
-      ),
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Não foi possível confirmar o resultado da importação.",
     );
   });
 
@@ -2017,14 +2039,20 @@ describe("FinancialStatementImportDialog", () => {
       screen.getByRole("button", { name: "Confirmar importação" }),
     );
 
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith("Confira o extrato novamente."),
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Confira o extrato novamente.",
     );
   });
 
-  it("ignores a confirmation response that arrives after the dialog closes", async () => {
+  it("keeps confirmation open and shows the receipt after attempted dismissal", async () => {
     const user = userEvent.setup();
-    const pending = deferred<{ message?: string }>();
+    const pending = deferred<{
+      importedCount: number;
+      alreadyImportedCount: number;
+      duplicateCount: number;
+      pendingReviewCount: number;
+      entriesByMonth: Record<string, string[]>;
+    }>();
     const onImported = vi.fn();
     const onOpenChange = vi.fn();
     vi.stubGlobal(
@@ -2058,15 +2086,42 @@ describe("FinancialStatementImportDialog", () => {
     await user.click(
       await screen.findByRole("option", { name: "Alimentação" }),
     );
-    await user.click(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    );
-    await user.keyboard("{Escape}");
+    const confirmButton = screen.getByRole("button", {
+      name: "Confirmar importação",
+    });
+    act(() => {
+      fireEvent.click(confirmButton);
+      fireEvent.click(confirmButton);
+    });
+    expect(api.request).toHaveBeenCalledTimes(1);
+    expect((confirmButton as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: "Cancelar" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    expect(screen.getByText("Importando… Aguarde a confirmação.")).toBeTruthy();
 
+    await user.keyboard("{Escape}");
+    fireEvent.pointerDown(document.body);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+
+    pending.resolve({
+      importedCount: 1,
+      alreadyImportedCount: 0,
+      duplicateCount: 0,
+      pendingReviewCount: 0,
+      entriesByMonth: {},
+    });
+
+    expect(
+      await screen.findByRole("heading", { name: "Importação concluída" }),
+    ).toBeTruthy();
+    expect(onImported).toHaveBeenCalledTimes(1);
+    expect(api.request).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Fechar" }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
-    pending.resolve({ message: "Importação concluída." });
-    await waitFor(() => expect(onImported).not.toHaveBeenCalled());
-    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it("applies a category to exact same-description rows and can opt out of remembering", async () => {
@@ -2207,6 +2262,7 @@ describe("FinancialStatementImportDialog", () => {
           method: "POST",
           body: expect.stringContaining('"rememberCategories":false'),
         }),
+        "Não foi possível confirmar o resultado da importação.",
       ),
     );
     const confirmation = JSON.parse(api.request.mock.calls[0][1].body) as {
