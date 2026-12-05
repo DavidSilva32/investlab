@@ -100,6 +100,8 @@ const positionColumns = (
 ): PortfolioTableColumn<PortfolioPosition>[] => [
   {
     id: "product",
+    mobileRole: "primary",
+    mobileRender: (row) => row.product,
     label: "Produto",
     width: "17%",
     value: (row) => row.product,
@@ -164,6 +166,7 @@ const positionColumns = (
   },
   {
     id: "assetCode",
+    mobileRole: "secondary",
     label: "Código",
     width: "10%",
     value: (row) => textValue(row.assetCode),
@@ -238,6 +241,7 @@ const positionColumns = (
   },
   {
     id: "totalValue",
+    mobileRole: "value",
     label: "Valor atual",
     width: "16%",
     className: "text-right",
@@ -448,6 +452,7 @@ const movementColumns = (
 ): PortfolioTableColumn<PortfolioMovement>[] => [
   {
     id: "occurredAt",
+    mobileRole: "secondary",
     label: "Data",
     width: "12%",
     value: (row) => new Date(`${row.occurredAt}T00:00:00Z`).getTime(),
@@ -480,6 +485,7 @@ const movementColumns = (
   },
   {
     id: "product",
+    mobileRole: "primary",
     label: "Produto / código",
     width: "22%",
     value: (row) => row.product,
@@ -526,6 +532,7 @@ const movementColumns = (
   },
   {
     id: "operationValue",
+    mobileRole: "value",
     label: "Valor",
     width: "11%",
     className: "text-right",
@@ -645,7 +652,11 @@ export function PositionDetails({
               analysisTickersByPositionId,
             )}
             rows={positions}
-            initialSort={{ id: "product", direction: "asc" }}
+            initialSort={{
+              id: "product",
+              mobileRole: "primary",
+              direction: "asc",
+            }}
             emptyMessage="Importe um arquivo da B3 ou adicione uma posição manual."
             toolbarSummary={`${positions.length} ${positions.length === 1 ? "posição disponível" : "posições disponíveis"}`}
             toolbar={
@@ -784,7 +795,11 @@ export function MovementDetails({
           <PortfolioTable
             columns={movementColumns(setMovementToDelete)}
             rows={movements}
-            initialSort={{ id: "occurredAt", direction: "desc" }}
+            initialSort={{
+              id: "occurredAt",
+              mobileRole: "secondary",
+              direction: "desc",
+            }}
             emptyMessage="Importe um arquivo de movimentações da B3 para visualizá-las."
             toolbarSummary={`${movements.length} ${movements.length === 1 ? "movimentação registrada" : "movimentações registradas"}`}
             toolbar={

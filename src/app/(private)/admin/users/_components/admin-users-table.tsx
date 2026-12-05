@@ -187,17 +187,19 @@ export function AdminUsersTable({
   const columns: PortfolioTableColumn<UserTableRow>[] = [
     {
       id: "name",
+      mobileRole: "primary",
       label: "Nome",
       width: "16rem",
-      stackedCellClassName: "col-span-2",
+
       value: (row) => row.name,
       render: (row) => <p className="font-medium wrap-anywhere">{row.name}</p>,
     },
     {
       id: "email",
+      mobileRole: "secondary",
       label: "E-mail",
       width: "20rem",
-      stackedCellClassName: "col-span-2",
+
       value: (row) => row.email,
       render: (row) => (
         <p className="text-sm text-muted-foreground wrap-anywhere">
@@ -209,7 +211,7 @@ export function AdminUsersTable({
       id: "role",
       label: "Papel",
       width: "11rem",
-      stackedLabel: "Papel",
+
       value: (row) => row.role ?? "Aguardando",
       searchValue: (row) => row.role ?? "Aguardando",
       filterOptions: accessRoleOptions,
@@ -245,9 +247,10 @@ export function AdminUsersTable({
     },
     {
       id: "status",
+      mobileRole: "value",
       label: "Situação",
       width: "11rem",
-      stackedLabel: "Situação",
+
       value: (row) => row.status,
       searchValue: (row) => row.status,
       filterOptions: statusOptions,
@@ -268,7 +271,7 @@ export function AdminUsersTable({
       id: "lastLoginAt",
       label: "Último acesso registrado",
       width: "13rem",
-      stackedLabel: "Último acesso",
+
       value: (row) => row.lastLoginAt ?? "",
       render: (row) => (
         <span className="text-sm text-muted-foreground">
@@ -388,11 +391,10 @@ export function AdminUsersTable({
         columns={columns}
         rows={rows}
         emptyMessage="Nenhum usuário ou convite aguardando ativação."
-        initialSort={{ id: "name", direction: "asc" }}
+        initialSort={{ id: "name", mobileRole: "primary", direction: "asc" }}
         toolbarSummary={
           invitations.length ? "Contas e convites" : "Filtrar contas"
         }
-        stackOnMobile
       />
       <Dialog
         open={editingUser !== null}
