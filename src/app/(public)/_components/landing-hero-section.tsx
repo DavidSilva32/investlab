@@ -1,3 +1,4 @@
+import { LandingDemoVideo } from "./landing-demo-video";
 import Link from "next/link";
 import { ArrowRight, ChartNoAxesCombined, Target } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -98,6 +99,9 @@ export function LandingHeroSection() {
               <p className="mt-2 text-sm tabular-nums text-muted-foreground">
                 R$ 7.500 de R$ 10.000
               </p>
+            </div>
+            <div className="mt-4 border-t border-border pt-2">
+              <LandingDemoVideo />
             </div>
           </CardContent>
         </Card>
