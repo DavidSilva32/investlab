@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import {
   Award,
   BookOpenCheck,
@@ -85,7 +85,8 @@ export function AssetClassLearningAssessment({
         }
       : null,
   );
-  const [attemptId, setAttemptId] = useState<string | null>(null);
+  const attemptId = useRef<string | null>(null);
+  const submissionInProgress = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const question = questions[questionIndex];
@@ -105,11 +106,15 @@ export function AssetClassLearningAssessment({
     const completedAnswers = answers.map((answer, index) =>
       index === questionIndex ? selectedAnswer : answer,
     );
-    if (!hasAllLearningAnswers(completedAnswers)) return;
+    if (
+      submissionInProgress.current ||
+      !hasAllLearningAnswers(completedAnswers)
+    )
+      return;
+    const id = (attemptId.current ??= crypto.randomUUID());
+    submissionInProgress.current = true;
     setSubmitting(true);
     setSubmitError(null);
-    const id = attemptId ?? crypto.randomUUID();
-    setAttemptId(id);
     try {
       const localScore = calculateLearningAssessmentScore(
         nextCorrectAnswers,
@@ -151,6 +156,7 @@ export function AssetClassLearningAssessment({
         "Não foi possível salvar o resultado. Tente novamente; suas respostas foram mantidas.",
       );
     } finally {
+      submissionInProgress.current = false;
       setSubmitting(false);
     }
   }
@@ -162,7 +168,7 @@ export function AssetClassLearningAssessment({
     setCurrentAnswerCorrect(null);
     setAnswers(questions.map(() => null));
     setResult(null);
-    setAttemptId(null);
+    attemptId.current = null;
     setSubmitError(null);
     setAttempt((current) => current + 1);
   }
@@ -297,7 +303,9 @@ export function AssetClassLearningAssessment({
               {submitting ? "Salvando resultado…" : null}
               {!submitting &&
                 (questionIndex === questions.length - 1
-                  ? "Ver resultado"
+                  ? submitError
+                    ? "Tentar salvar o resultado novamente"
+                    : "Ver resultado"
                   : "Próxima pergunta")}
             </Button>
           )}
