@@ -116,39 +116,39 @@ export const assetClassLearningContent: Record<
         question: fiiQuestion,
       },
       {
-        title: "FIIs podem investir em imóveis e créditos imobiliários",
+        title: "De onde vem o dinheiro de um FII?",
         content:
-          "A estratégia de um FII pode envolver imóveis prontos, créditos ligados ao setor imobiliário, cotas de outros fundos ou projetos de desenvolvimento. No mercado, você pode encontrar grupos como fundos de renda, de títulos, de desenvolvimento e híbridos, além dos fundos de fundos. Confira a política do fundo: ela explica o que ele pode ter na carteira.",
+          "Um fundo pode receber aluguéis de imóveis, pagamentos de dívidas ligadas a imóveis ou combinar formas de investir. A política de investimentos diz em que o fundo pode aplicar.",
         examples: [
           {
             title: "Imóveis de renda (tijolo)",
             icon: "building",
             description:
-              "Investe em imóveis prontos, como shoppings, galpões ou escritórios, e pode receber receitas previstas nos contratos.",
+              "Exemplo: empresas pagam aluguel para usar os galpões do fundo.",
           },
           {
             title: "Títulos imobiliários (papel)",
             icon: "file",
             description:
-              "O fundo investe em títulos de crédito ligados ao mercado imobiliário. A renda depende das condições e dos pagamentos desses créditos.",
+              "Exemplo: o fundo recebe pagamentos de uma dívida ligada a um projeto imobiliário.",
           },
           {
             title: "Fundos de fundos",
             icon: "layers",
             description:
-              "O portfólio reúne cotas de outros FIIs. Para entender a exposição, vale olhar também os fundos que estão dentro dele.",
+              "Compra cotas de outros fundos imobiliários. Olhe também em que esses fundos investem.",
           },
           {
             title: "Desenvolvimento",
             icon: "trend",
             description:
-              "Pode participar de projetos de incorporação para locação ou venda futura. O prazo e os riscos dependem do projeto.",
+              "Participa de obras para vender ou alugar o imóvel depois.",
           },
           {
             title: "Híbridos",
             icon: "layers",
             description:
-              "Têm política que pode combinar diferentes tipos de ativos imobiliários. Confira os limites definidos para cada fundo.",
+              "Pode juntar imóveis e dívidas ligadas ao setor na mesma carteira.",
           },
         ],
         visuals: [
@@ -178,18 +178,18 @@ export const assetClassLearningContent: Record<
           },
         ],
         question: question(
-          "O que ajuda a entender a estratégia de um FII?",
+          "Um fundo recebe aluguel de galpões; outro recebe pagamentos de dívidas imobiliárias. Qual é a diferença?",
           [
-            "Ver os imóveis ou ativos e a forma como o fundo pretende obter receitas.",
-            "Concluir que todos os FIIs investem nos mesmos imóveis.",
-            "Escolher apenas pelo nome do fundo.",
-            "Assumir que todo imóvel ficará sempre alugado.",
+            "O primeiro recebe aluguéis; o segundo recebe pagamentos dos créditos.",
+            "Os dois recebem aluguéis dos mesmos galpões.",
+            "O primeiro recebe juros; o segundo recebe aluguéis.",
+            "Os dois garantem o mesmo rendimento todo mês.",
           ],
           [
-            "Correto. Portfólio, contratos e estratégia ajudam a explicar como o fundo busca gerar receitas.",
-            "FIIs podem ter estratégias e carteiras bastante diferentes.",
-            "O nome não substitui a leitura do portfólio e dos documentos do fundo.",
-            "Imóveis podem ficar vagos; ocupação e contratos podem mudar.",
+            "Isso! No primeiro, a receita vem de quem aluga os galpões. No segundo, de quem paga as dívidas.",
+            "Só o primeiro recebe aluguel no exemplo. O segundo investe em créditos.",
+            "Está invertido: no exemplo, o primeiro recebe aluguel. O outro recebe pagamentos dos créditos.",
+            "Nenhum dos dois garante rendimento fixo. Aluguéis e pagamentos podem mudar.",
           ],
         ),
       },

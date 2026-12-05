@@ -307,7 +307,10 @@ export function AssetClassLearningLesson({
       )}
     </section>
   );
-  const lessonExamples = lesson.examples;
+  const isFiiTypes = isFii && lessonIndex === 1;
+  const lessonExamples = isFiiTypes
+    ? lesson.examples?.slice(2)
+    : lesson.examples;
   const examplesSection = lessonExamples && (
     <section
       aria-label={`Exemplos: ${className}`}
@@ -389,47 +392,44 @@ export function AssetClassLearningLesson({
 
   return (
     <div className="mt-1 space-y-4">
-      {isFii && lessonIndex === 1 && (
+      {isFiiTypes && (
         <section
-          aria-label="Como funciona a participação em um fundo"
-          className="grid gap-4 rounded-2xl border border-border/60 bg-gradient-to-br from-asset-class-fiis/10 via-card to-card p-4 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] sm:p-5"
+          aria-label="Duas formas de receber"
+          className="grid gap-2 sm:grid-cols-2"
         >
-          <div className="flex flex-col justify-center">
-            <div className="flex size-11 items-center justify-center rounded-xl bg-asset-class-fiis/10 text-asset-class-fiis">
-              <Layers3 aria-hidden="true" className="size-5" />
-            </div>
-            <h4 className="mt-3 font-semibold">Você participa como cotista</h4>
-            <p className="mt-1 text-sm leading-6 text-muted-foreground">
-              O fundo reúne cotistas e segue uma estratégia definida. Sua cota
-              representa uma parte dessa participação.
-            </p>
-          </div>
-          <div className="rounded-xl bg-background/75 p-4">
-            <p className="text-xs font-medium text-muted-foreground">
-              Um fundo · várias pessoas
-            </p>
+          {[
+            {
+              Icon: Building2,
+              title: "Imóveis de renda (tijolo)",
+              from: "Empresa aluga o galpão",
+              to: "O fundo recebe aluguel",
+            },
+            {
+              Icon: FileSearch,
+              title: "Títulos imobiliários (papel)",
+              from: "Empresa paga uma dívida",
+              to: "O fundo recebe esse pagamento",
+            },
+          ].map(({ Icon, title, from, to }) => (
             <div
-              role="img"
-              aria-label="Cotas de seis investidores participam do mesmo fundo imobiliário"
-              className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-6"
+              key={title}
+              className="rounded-xl border border-asset-class-fiis/25 bg-asset-class-fiis/5 p-3 sm:p-4"
             >
-              {Array.from({ length: 6 }, (_, index) => (
-                <span
-                  key={index}
-                  className={`grid aspect-[1.4/1] place-items-center rounded-xl text-xs font-semibold sm:aspect-square ${
-                    index === 0
-                      ? "bg-asset-class-fiis/15 text-asset-class-fiis"
-                      : "bg-muted text-muted-foreground"
-                  }`}
-                >
-                  {index === 0 ? "Você" : "Cotista"}
-                </span>
-              ))}
+              <Icon
+                aria-hidden="true"
+                className="mb-2 size-5 text-asset-class-fiis"
+              />
+              <h4 className="text-sm font-semibold">{title}</h4>
+              <p className="mt-2 text-sm text-muted-foreground">{from}</p>
+              <p className="mt-1 flex items-start gap-1.5 text-sm font-medium">
+                <ArrowRight
+                  aria-hidden="true"
+                  className="mt-0.5 size-4 shrink-0"
+                />
+                {to}
+              </p>
             </div>
-            <p className="mt-3 text-xs text-muted-foreground">
-              Cada cotista participa conforme suas cotas e as regras do fundo.
-            </p>
-          </div>
+          ))}
         </section>
       )}
 

@@ -34,7 +34,9 @@ it("opens the lesson on demand and explains why planned receipts don't count", a
   expect(lesson.getByRole("status").textContent).toContain(
     "Deixe a previsão de fora",
   );
+  expect(lesson.getByRole("status").textContent).toContain("Tente de novo.");
   await user.click(lesson.getByRole("button", { name: "R$ 300" }));
+  expect(lesson.getByRole("status").textContent).toContain("Acertou!");
   expect(lesson.getByRole("status").textContent).toContain(
     "Os R$ 200 ainda não entraram",
   );

@@ -20,7 +20,7 @@ vi.mock("next/image", () => ({
 afterEach(cleanup);
 
 describe("AssetClassLearningLesson", () => {
-  it("illustrates how cotistas share participation in the fund", () => {
+  it("keeps real estate examples available alongside the comparison", () => {
     render(
       <AssetClassLearningLesson
         selectedClass="fiis"
@@ -29,12 +29,6 @@ describe("AssetClassLearningLesson", () => {
       />,
     );
 
-    expect(
-      screen.getByLabelText("Como funciona a participação em um fundo"),
-    ).toBeTruthy();
-    expect(screen.getByRole("img", { name: /seis investidores/ })).toBeTruthy();
-    expect(screen.getAllByText("Cotista")).toHaveLength(5);
-    expect(screen.queryByText("Cota", { exact: true })).toBeNull();
     expect(
       screen.getByRole("heading", { name: "Explore exemplos de imóveis" }),
     ).toBeTruthy();
@@ -127,18 +121,36 @@ describe("AssetClassLearningLesson", () => {
     ).toBeNull();
   });
 
+  it("connects the second FII lesson to the question with two different sources", () => {
+    const lesson = assetClassLearningContent.fiis.courseLessons[1];
+    render(
+      <AssetClassLearningLesson
+        selectedClass="fiis"
+        lessonIndex={1}
+        lesson={lesson}
+      />,
+    );
+    const sources = screen.getByRole("region", {
+      name: "Duas formas de receber",
+    });
+    expect(within(sources).getByText("O fundo recebe aluguel")).toBeTruthy();
+    expect(
+      within(sources).getByText("O fundo recebe esse pagamento"),
+    ).toBeTruthy();
+    expect(lesson.question.question).toContain("aluguel de galpões");
+    expect(
+      lesson.question.options[lesson.question.correctOptionIndex].text,
+    ).toBe(
+      "O primeiro recebe aluguéis; o segundo recebe pagamentos dos créditos.",
+    );
+  });
+
   it("shows visual examples for each asset class", () => {
     const examples = [
       ["fixed_income", 0, "CDB", "LCI e LCA", "A ‘caixinha’ do aplicativo"],
       ["brazilian_equities", 1, "Uma padaria", "Demanda recorrente"],
       ["international_etfs", 1, "Mercado amplo", "Setor ou renda fixa"],
-      [
-        "fiis",
-        1,
-        "Imóveis de renda (tijolo)",
-        "Títulos imobiliários (papel)",
-        "Fundos de fundos",
-      ],
+      ["fiis", 1, "Fundos de fundos"],
     ] as const;
 
     for (const [selectedClass, lessonIndex, ...titles] of examples) {
@@ -215,7 +227,7 @@ describe("AssetClassLearningLesson", () => {
   it("uses a package icon when a visual example has no specific icon", () => {
     const lesson = assetClassLearningContent.fiis.courseLessons[1];
     const examples = lesson.examples?.map((example, index) =>
-      index === 0 ? { ...example, icon: undefined } : example,
+      index === 2 ? { ...example, icon: undefined } : example,
     );
 
     render(
@@ -233,10 +245,10 @@ describe("AssetClassLearningLesson", () => {
       within(section).getByRole("heading", { name: "Na prática" }),
     ).toBeTruthy();
     expect(within(section).getAllByRole("listitem")).toHaveLength(
-      examples?.length ?? 0,
+      examples?.slice(2).length ?? 0,
     );
     const firstExample = within(section).getByRole("heading", {
-      name: "Imóveis de renda (tijolo)",
+      name: "Fundos de fundos",
     });
     expect(
       firstExample.closest("li")?.querySelector("svg.lucide-package-open"),

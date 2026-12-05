@@ -27,8 +27,10 @@ it("lets a learner retry a fictional expense exercise using only the keyboard", 
   await user.tab();
   await user.keyboard("{Enter}");
   expect(screen.getByRole("status").textContent).toContain("Tente somar");
+  expect(screen.getByRole("status").textContent).toContain("Tente de novo.");
   await user.tab();
   await user.keyboard(" ");
+  expect(screen.getByRole("status").textContent).toContain("Acertou!");
   expect(screen.getByRole("status").textContent).toContain("R$ 1.500");
   expect(
     screen
