@@ -1542,7 +1542,11 @@ describe("StockAnalysisDashboard", () => {
     ).toBeNull();
   });
 
-  it("retries only history after the initial analysis preserved a rate limit", async () => {
+  it("shows a loading message while retrying only the history", async () => {
+    let resolveHistory!: (response: Response) => void;
+    const pendingHistory = new Promise<Response>((resolve) => {
+      resolveHistory = resolve;
+    });
     const fetcher = vi
       .fn()
       .mockResolvedValueOnce(
@@ -1553,33 +1557,39 @@ describe("StockAnalysisDashboard", () => {
           historyFailure: { reason: "rate_limited" },
         }),
       )
-      .mockResolvedValueOnce(
-        jsonResponse({
-          ticker: "PETR4",
-          history: [
-            { date: "2025-09-19", close: 25 },
-            { date: "2026-09-19", close: 31 },
-          ],
-          historyStatus: "available",
-        }),
-      );
+      .mockReturnValueOnce(pendingHistory);
     vi.stubGlobal("fetch", fetcher);
-    render(<StockAnalysisDashboard initialTicker={"PETR4"} />);
+    render(<StockAnalysisDashboard initialTicker="PETR4" />);
+
     expect(
       await screen.findByText("Histórico temporariamente indisponível"),
     ).toBeTruthy();
-    const retry = await screen.findByRole("button", {
-      name: "Tentar novamente",
-    });
-    await userEvent.setup().click(retry);
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Tentar novamente" }));
+
+    expect(
+      await screen.findByText("Carregando histórico de cotações"),
+    ).toBeTruthy();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher.mock.calls[1]?.[0]).toBe(
+      "/api/analyses/stocks/PETR4/history",
+    );
+
+    resolveHistory(
+      jsonResponse({
+        ticker: "PETR4",
+        history: [
+          { date: "2025-09-19", close: 25 },
+          { date: "2026-09-19", close: 31 },
+        ],
+        historyStatus: "available",
+      }),
+    );
     await waitFor(() =>
       expect(screen.getByTestId("price-chart").dataset.points).toBe(
         "2025-09-19,2026-09-19",
       ),
-    );
-    expect(fetcher).toHaveBeenCalledTimes(2);
-    expect(fetcher.mock.calls[1]?.[0]).toBe(
-      "/api/analyses/stocks/PETR4/history",
     );
   });
 
