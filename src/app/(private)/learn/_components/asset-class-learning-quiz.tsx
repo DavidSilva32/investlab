@@ -47,14 +47,9 @@ export function AssetClassLearningQuiz({
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
-      setShuffledOptions((previousOptions) =>
-        shuffleLearningOptions(
-          options,
-          correctOptionIndex,
-          Math.random,
-          previousOptions.map((option) => option.sourceIndex),
-        ),
-      );
+      // The written order is not a previous attempt. Excluding it here
+      // would make the first visible answer position impossible on entry.
+      setShuffledOptions(shuffleLearningOptions(options, correctOptionIndex));
       setOptionsReady(true);
     }, 0);
     return () => window.clearTimeout(timeoutId);
