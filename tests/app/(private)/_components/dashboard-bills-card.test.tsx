@@ -59,11 +59,11 @@ it("labels projection, includes direct links, keeps the list short and lets the 
     "/financas?mes=2027-01&gerenciar=recorrencias&recorrencia=weekly",
   );
   expect(screen.getAllByText("Sem valor").length).toBeGreaterThan(0);
-  const showMore = screen.getByText("Ver mais (1)");
-  const detail = showMore.closest("details");
-  expect(detail?.open).toBe(false);
+  const showMore = screen.getByRole("button", { name: "Ver mais (1)" });
+  expect(showMore.getAttribute("aria-expanded")).toBe("false");
+  expect(showMore.className).toContain("xl:hidden");
   await user.click(showMore);
-  expect(detail?.open).toBe(true);
+  expect(showMore.getAttribute("aria-expanded")).toBe("true");
   expect(screen.getByRole("link", { name: /^Conta 3/ })).toBeTruthy();
 });
 
@@ -110,4 +110,33 @@ it("shows read failure separately from an empty period and retries without mutat
       "Não foi possível carregar as contas.",
     ]),
   );
+});
+
+it("uses the right column for the extra bills when only one group has items", async () => {
+  request.mockResolvedValue({
+    overdueSince: "2026-01-01",
+    through: "2027-01-07",
+    overdue: [],
+    upcoming: Array.from({ length: 4 }, (_, index) => ({
+      id: `upcoming-${index}`,
+      source: "entry",
+      description: `Conta futura ${index + 1}`,
+      amount: "20.00",
+      dueDate: "2027-01-05",
+    })),
+  });
+  show();
+  const heading = await screen.findByRole("heading", {
+    name: "Hoje e próximos 7 dias",
+  });
+  expect(heading.className).toContain("xl:col-span-2");
+  expect(heading.parentElement?.className).toContain("xl:grid-cols-2");
+
+  const button = screen.getByRole("button", { name: "Ver mais (1)" });
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  const content = screen
+    .getByText("Conta futura 4")
+    .closest('div[data-state="closed"]');
+  expect(content?.className).toContain("xl:data-[state=closed]:block");
+  expect(content?.textContent).toContain("Conta futura 4");
 });

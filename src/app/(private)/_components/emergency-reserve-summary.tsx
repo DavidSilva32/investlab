@@ -102,9 +102,7 @@ export function EmergencyReserveSummary({
 
         {calculation && (
           <div className="mt-4 rounded-lg border bg-muted/20 px-4 py-3">
-            <p className="text-xs text-muted-foreground">
-              Saldo informado no banco
-            </p>
+            <p className="text-xs text-muted-foreground">Saldo informado</p>
             <p className="mt-1 text-lg font-semibold tabular-nums">
               {reserveObservation
                 ? formatCurrencyCents(reserveObservation.observedAmountCents)
@@ -152,9 +150,6 @@ export function EmergencyReserveSummary({
                   {months.format(goalCalculation!.coveredMonths!)} meses de
                   despesas
                 </p>
-                <p className="text-xs text-muted-foreground">
-                  Calculada pelo saldo informado
-                </p>
                 {hasPersonalTarget &&
                   goalCalculation!.progressPercentage !== null && (
                     <div className="mt-2 space-y-1.5">
@@ -177,7 +172,7 @@ export function EmergencyReserveSummary({
             {availableHorizons.length > 0 && (
               <Collapsible className="border-t pt-3">
                 <CollapsibleTrigger className="group flex min-h-10 w-fit cursor-pointer items-center gap-2 text-sm font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                  Comparar metas de 3, 6, 9 e 12 meses
+                  Comparar metas
                   <ChevronDown
                     aria-hidden="true"
                     className="size-4 transition-transform group-data-[state=open]:rotate-180"
@@ -249,7 +244,7 @@ export function EmergencyReserveSummary({
         {calculation && (
           <Collapsible className="mt-4 border-t pt-3 text-sm text-muted-foreground">
             <CollapsibleTrigger className="group flex w-fit cursor-pointer items-center gap-2 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              Origem, cálculo e limitações
+              Como calculamos
               <ChevronDown
                 aria-hidden="true"
                 className="size-4 transition-transform group-data-[state=open]:rotate-180"
@@ -263,10 +258,7 @@ export function EmergencyReserveSummary({
                 Sem uma meta salva, começamos por 6 meses; você pode alterar
                 esse prazo na Reserva.
               </p>
-              <p>
-                Os cenários usam essa despesa mensal e não estimam aportes nem
-                rendimentos futuros.
-              </p>
+              <p>Os cenários não estimam aportes nem rendimentos.</p>
               {calculation.essentialMonthlyExpenses !== null &&
                 calculation.essentialMonthlyExpenses !== undefined && (
                   <p>
@@ -286,10 +278,7 @@ export function EmergencyReserveSummary({
                   ))}
                 </ul>
               ) : null}
-              <p>
-                A cobertura não considera carência, prazo de resgate ou
-                disponibilidade imediata dos ativos.
-              </p>
+              <p>O cálculo não verifica quando dá para resgatar o dinheiro.</p>
             </CollapsibleContent>
           </Collapsible>
         )}
