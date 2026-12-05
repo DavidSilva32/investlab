@@ -11,6 +11,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import {
   formatAmountInput,
@@ -57,10 +58,42 @@ const parseMaskedCents = (value: string) => {
 const exceedsMaximum = (value: string | null) =>
   value !== null && value.length > 14;
 
+function rentAdjustment(
+  expenses: string | null,
+  current: string | null,
+  replacement: string | null,
+) {
+  if (expenses === null || current === null || replacement === null) {
+    return { status: "missing" } as const;
+  }
+  if (
+    exceedsMaximum(expenses) ||
+    exceedsMaximum(current) ||
+    exceedsMaximum(replacement)
+  ) {
+    return { status: "too_large" } as const;
+  }
+  if (BigInt(current) > BigInt(expenses)) {
+    return { status: "current_not_in_expenses" } as const;
+  }
+
+  const delta = (BigInt(replacement) - BigInt(current)).toString();
+  const adjusted = (BigInt(expenses) + BigInt(delta)).toString();
+  if (exceedsMaximum(adjusted)) return { status: "too_large" } as const;
+  return { status: "ready", delta, adjusted } as const;
+}
+
 export function FinancialCapacitySimulator({ month }: Props) {
   const [open, setOpen] = useState(false);
   const [incomeCents, setIncomeCents] = useState<string | null>(null);
   const [expenseCents, setExpenseCents] = useState<string | null>(null);
+  const [rentMode, setRentMode] = useState(false);
+  const [currentRentCents, setCurrentRentCents] = useState<string | null>(null);
+  const [newRentCents, setNewRentCents] = useState<string | null>(null);
+  const currentRentInputRef = useRef<HTMLInputElement>(null);
+  const newRentInputRef = useRef<HTMLInputElement>(null);
+  const currentRentSelectionRef = useRef<CurrencyInputSelection | null>(null);
+  const newRentSelectionRef = useRef<CurrencyInputSelection | null>(null);
   const [selectionVersion, setSelectionVersion] = useState(0);
   const [simulation, setSimulation] = useState<CapacityResult | null>(null);
   const [baselineLoading, setBaselineLoading] = useState(false);
@@ -74,11 +107,19 @@ export function FinancialCapacitySimulator({ month }: Props) {
   const currentSimulation = simulation?.month === month ? simulation : null;
   const incomeInvalid = exceedsMaximum(incomeCents);
   const expensesInvalid = exceedsMaximum(expenseCents);
+  const rent = rentAdjustment(expenseCents, currentRentCents, newRentCents);
+  const simulationExpenseCents = rentMode
+    ? rent.status === "ready"
+      ? rent.adjusted
+      : null
+    : expenseCents;
 
   useLayoutEffect(() => {
     const fields = [
       [incomeInputRef.current, incomeSelectionRef],
       [expenseInputRef.current, expenseSelectionRef],
+      [currentRentInputRef.current, currentRentSelectionRef],
+      [newRentInputRef.current, newRentSelectionRef],
     ] as const;
     for (const [input, selectionRef] of fields) {
       const selection = selectionRef.current;
@@ -87,7 +128,13 @@ export function FinancialCapacitySimulator({ month }: Props) {
       input.setSelectionRange(resolved.start, resolved.end, resolved.direction);
       selectionRef.current = null;
     }
-  }, [incomeCents, expenseCents, selectionVersion]);
+  }, [
+    incomeCents,
+    expenseCents,
+    currentRentCents,
+    newRentCents,
+    selectionVersion,
+  ]);
 
   async function loadBaseline() {
     const requestGeneration = ++requestGenerationRef.current;
@@ -122,6 +169,9 @@ export function FinancialCapacitySimulator({ month }: Props) {
       setBaselineLoading(false);
       setLoading(false);
       setSimulation(null);
+      setRentMode(false);
+      setCurrentRentCents(null);
+      setNewRentCents(null);
       return;
     }
     if (canSimulate && !baselineLoading) {
@@ -295,15 +345,106 @@ export function FinancialCapacitySimulator({ month }: Props) {
                     )}
                   </div>
                 </div>
+                <div className="space-y-3 rounded-lg border p-3">
+                  <label className="flex min-h-8 items-center gap-2 text-sm font-medium">
+                    <Checkbox
+                      checked={rentMode}
+                      disabled={baselineLoading || loading}
+                      onCheckedChange={(checked) => {
+                        setRentMode(checked === true);
+                        setSimulation(null);
+                      }}
+                    />
+                    Simular troca de aluguel
+                  </label>
+                  {rentMode && (
+                    <div className="space-y-2">
+                      <p className="text-sm text-muted-foreground">
+                        Inclua o aluguel atual nas despesas acima. Vou trocar só
+                        esse valor pelo novo.
+                      </p>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="space-y-2">
+                          <Label htmlFor="capacity-current-rent">
+                            Aluguel atual
+                          </Label>
+                          <Input
+                            ref={currentRentInputRef}
+                            id="capacity-current-rent"
+                            type="text"
+                            inputMode="decimal"
+                            placeholder="R$ 0,00"
+                            value={formatInputCents(currentRentCents)}
+                            disabled={baselineLoading || loading}
+                            onChange={(event) =>
+                              handleAmountChange(
+                                event.target.value,
+                                event.target.selectionStart,
+                                event.target.selectionEnd,
+                                event.target.selectionDirection,
+                                currentRentSelectionRef,
+                                setCurrentRentCents,
+                              )
+                            }
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="capacity-new-rent">
+                            Aluguel novo
+                          </Label>
+                          <Input
+                            ref={newRentInputRef}
+                            id="capacity-new-rent"
+                            type="text"
+                            inputMode="decimal"
+                            placeholder="R$ 0,00"
+                            value={formatInputCents(newRentCents)}
+                            disabled={baselineLoading || loading}
+                            onChange={(event) =>
+                              handleAmountChange(
+                                event.target.value,
+                                event.target.selectionStart,
+                                event.target.selectionEnd,
+                                event.target.selectionDirection,
+                                newRentSelectionRef,
+                                setNewRentCents,
+                              )
+                            }
+                          />
+                        </div>
+                      </div>
+                      {rent.status === "current_not_in_expenses" && (
+                        <p role="alert" className="text-sm text-status-danger">
+                          O aluguel atual não pode ser maior do que as despesas
+                          do mês.
+                        </p>
+                      )}
+                      {rent.status === "too_large" && (
+                        <p role="alert" className="text-sm text-status-danger">
+                          Use valores e um total de despesas de até R$
+                          999.999.999.999,99.
+                        </p>
+                      )}
+                      {rent.status === "ready" && (
+                        <p className="text-sm" aria-live="polite">
+                          Diferença nas despesas por mês:{" "}
+                          <strong>{formatCurrencyCents(rent.delta)}</strong>
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
                 <Button
-                  onClick={() => void simulate(incomeCents!, expenseCents!)}
+                  onClick={() =>
+                    void simulate(incomeCents!, simulationExpenseCents!)
+                  }
                   disabled={
                     baselineLoading ||
                     loading ||
                     incomeInvalid ||
                     expensesInvalid ||
                     incomeCents === null ||
-                    expenseCents === null
+                    simulationExpenseCents === null
                   }
                 >
                   {baselineLoading

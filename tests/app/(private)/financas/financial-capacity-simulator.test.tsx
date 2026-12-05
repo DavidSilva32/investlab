@@ -99,6 +99,97 @@ describe("FinancialCapacitySimulator", () => {
     );
   });
 
+  it.each([
+    ["55000", "105000", "650000", "150000"],
+    ["100000", "50000", "550000", "250000"],
+    ["55000", "355000", "900000", "-100000"],
+  ])(
+    "replaces rent %s with %s without saving financial entries",
+    async (current, replacement, expenses, balance) => {
+      const user = userEvent.setup();
+      api.request
+        .mockResolvedValueOnce(baseline())
+        .mockResolvedValueOnce(simulation("2099-01", "800000", expenses));
+      render(<FinancialCapacitySimulator month="2099-01" />);
+      await user.click(
+        screen.getByRole("button", { name: "Simular mudança no mês" }),
+      );
+      await user.click(
+        screen.getByRole("checkbox", { name: "Simular troca de aluguel" }),
+      );
+      const button = screen.getByRole("button", { name: "Simular" });
+      expect(button.hasAttribute("disabled")).toBe(true);
+      fireEvent.change(screen.getByLabelText("Aluguel atual"), {
+        target: { value: current },
+      });
+      expect(button.hasAttribute("disabled")).toBe(true);
+      fireEvent.change(screen.getByLabelText("Aluguel novo"), {
+        target: { value: replacement },
+      });
+      expect(screen.getByText(/Diferença nas despesas por mês/)).toBeTruthy();
+      await user.click(button);
+      await screen.findByText("Saldo com esses valores");
+      expect(api.request).toHaveBeenLastCalledWith(
+        "/api/finance-capacity",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            month: "2099-01",
+            incomeCents: "800000",
+            expenseCents: expenses,
+          }),
+        },
+        "Não foi possível simular a capacidade mensal.",
+      );
+      expect(api.request).toHaveBeenCalledTimes(2);
+      if (balance.startsWith("-")) {
+        expect(
+          screen.getByText(/as despesas superam a renda informada/),
+        ).toBeTruthy();
+        expect(
+          screen.queryByRole("link", {
+            name: "Levar este valor para simular na Estratégia",
+          }),
+        ).toBeNull();
+      }
+      await user.click(
+        screen.getByRole("checkbox", { name: "Simular troca de aluguel" }),
+      );
+      expect(screen.queryByLabelText("Aluguel novo")).toBeNull();
+      expect(
+        screen.getByLabelText("Despesas do mês").getAttribute("value"),
+      ).toContain("6.000,00");
+      expect(screen.queryByText("Saldo com esses valores")).toBeNull();
+    },
+  );
+
+  it("blocks rent that does not fit the expense baseline and unsupported totals", async () => {
+    const user = userEvent.setup();
+    api.request.mockResolvedValueOnce(baseline());
+    render(<FinancialCapacitySimulator month="2099-01" />);
+    await user.click(
+      screen.getByRole("button", { name: "Simular mudança no mês" }),
+    );
+    await user.click(
+      screen.getByRole("checkbox", { name: "Simular troca de aluguel" }),
+    );
+    const current = screen.getByLabelText("Aluguel atual");
+    const replacement = screen.getByLabelText("Aluguel novo");
+    const submit = screen.getByRole("button", { name: "Simular" });
+    fireEvent.change(current, { target: { value: "600001" } });
+    fireEvent.change(replacement, { target: { value: "55000" } });
+    expect(screen.getByText(/O aluguel atual não pode/)).toBeTruthy();
+    expect(submit.hasAttribute("disabled")).toBe(true);
+    fireEvent.change(current, { target: { value: "55000" } });
+    fireEvent.change(replacement, { target: { value: "100000000000000" } });
+    expect(screen.getByText(/Use valores e um total/)).toBeTruthy();
+    expect(submit.hasAttribute("disabled")).toBe(true);
+    fireEvent.change(replacement, { target: { value: "99999999999999" } });
+    expect(screen.getByText(/Use valores e um total/)).toBeTruthy();
+    expect(submit.hasAttribute("disabled")).toBe(true);
+    expect(api.request).toHaveBeenCalledTimes(1);
+  });
+
   it("uses the current-month baseline explanation after a successful simulation", async () => {
     const user = userEvent.setup();
     api.request
