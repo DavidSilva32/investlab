@@ -6,6 +6,7 @@ import {
   getLearningClassHref,
 } from "@/lib/asset-class-learning";
 import { AssetClassLearningCard } from "./asset-class-learning-card";
+import { ReservePractice } from "./reserve-practice";
 import { AssetClassLearningDetail } from "./asset-class-learning-detail";
 
 const learningPaths = [
@@ -21,6 +22,7 @@ const learningPaths = [
   {
     stage: "02 · Poupar",
     title: "Monte sua reserva",
+    reservePractice: true,
     subtitle:
       "Separe imprevistos de gastos planejados e use suas despesas essenciais para pensar na meta.",
     icon: ShieldCheck,
@@ -72,7 +74,15 @@ function LearningPaths() {
 
       <ol className="grid gap-3 md:grid-cols-3">
         {learningPaths.map(
-          ({ stage, title, subtitle, icon: Icon, practice, links }) => (
+          ({
+            stage,
+            title,
+            subtitle,
+            icon: Icon,
+            practice,
+            links,
+            reservePractice,
+          }) => (
             <li
               key={title}
               className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-card p-4 sm:p-5"
@@ -92,6 +102,7 @@ function LearningPaths() {
               <p className="rounded-xl bg-muted px-3 py-2 text-sm leading-relaxed text-muted-foreground">
                 {practice}
               </p>
+              {reservePractice ? <ReservePractice /> : null}
               <div className="mt-auto flex flex-wrap items-center gap-x-4">
                 {links.map(({ label, href }) => (
                   <Link
