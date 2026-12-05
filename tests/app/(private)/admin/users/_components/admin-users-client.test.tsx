@@ -99,16 +99,14 @@ describe("AdminUsersClient remaining action states", () => {
       ];
       vi.stubGlobal(
         "fetch",
-        vi
-          .fn()
-          .mockResolvedValue(
-            Response.json({
-              users,
-              invitations,
-              statsAsOf,
-              passwordResets: [],
-            }),
-          ),
+        vi.fn().mockResolvedValue(
+          Response.json({
+            users,
+            invitations,
+            statsAsOf,
+            passwordResets: [],
+          }),
+        ),
       );
       render(<AdminUsersClient attentionFilter={attentionFilter} />);
       const clear = screen.getByRole("link", { name: "Limpar filtro" });
