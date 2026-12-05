@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import {
   Clock3,
   MoreHorizontal,
@@ -150,6 +150,11 @@ export function AdminUsersTable({
   const [deactivatingUser, setDeactivatingUser] = useState<ManagedUser | null>(
     null,
   );
+  type RoleChange = { user: ManagedUser; role: ManagedUser["role"] };
+  const [roleChange, setRoleChange] = useState<RoleChange | null>(null);
+  const roleChoice = useRef<RoleChange | null>(null);
+  const [savingRole, setSavingRole] = useState(false);
+  const roleChangeInFlight = useRef(false);
   const [name, setName] = useState("");
   const [confirmEmail, setConfirmEmail] = useState("");
   const [savingName, setSavingName] = useState(false);
@@ -221,9 +226,9 @@ export function AdminUsersTable({
         return (
           <Select
             value={row.role}
-            onValueChange={(role: "USER" | "ADMIN") =>
-              void onUpdate(row.id, { role })
-            }
+            onValueChange={(role: ManagedUser["role"]) => {
+              roleChoice.current = { user: row.sourceUser, role };
+            }}
           >
             <SelectTrigger
               className="h-10 w-full max-w-40"
@@ -231,7 +236,15 @@ export function AdminUsersTable({
             >
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent
+              onCloseAutoFocus={() => {
+                // Let the Select finish handling its activation key first.
+                const choice = roleChoice.current;
+                if (!choice) return;
+                roleChoice.current = null;
+                setRoleChange(choice);
+              }}
+            >
               {accessRoleOptions.map((option) => (
                 <SelectItem
                   key={option.value}
@@ -519,6 +532,36 @@ export function AdminUsersTable({
           </DialogContent>
         )}
       </Dialog>
+      {roleChange && (
+        <ConfirmActionDialog
+          open
+          hideTrigger
+          onOpenChange={() => {
+            if (!roleChangeInFlight.current) setRoleChange(null);
+          }}
+          title="Alterar papel da conta?"
+          description={
+            roleChange.role === "ADMIN"
+              ? `${roleChange.user.name} (${roleChange.user.email}) passará a ter acesso à administração do InvestLab.`
+              : `${roleChange.user.name} (${roleChange.user.email}) perderá o acesso à administração e manterá o papel de usuário.`
+          }
+          confirmLabel="Confirmar alteração"
+          loading={savingRole}
+          onConfirm={() => {
+            if (roleChangeInFlight.current) return;
+            roleChangeInFlight.current = true;
+            setSavingRole(true);
+            void onUpdate(roleChange.user.id, { role: roleChange.role })
+              .then((updated) => {
+                if (updated) setRoleChange(null);
+              })
+              .finally(() => {
+                roleChangeInFlight.current = false;
+                setSavingRole(false);
+              });
+          }}
+        />
+      )}
       {deactivatingUser && (
         <ConfirmActionDialog
           open

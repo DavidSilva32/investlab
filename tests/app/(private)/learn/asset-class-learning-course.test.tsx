@@ -20,6 +20,7 @@ let failNextGet = false;
 let failNextGetWithMessage = false;
 let malformedNextGet = false;
 let failNextPut = false;
+let rejectNextPut = false;
 let malformedNextPut = false;
 let omitNextAssessment = false;
 let assessmentBestScore: number | null = 10;
@@ -32,6 +33,7 @@ beforeEach(() => {
   failNextGetWithMessage = false;
   malformedNextGet = false;
   failNextPut = false;
+  rejectNextPut = false;
   malformedNextPut = false;
   omitNextAssessment = false;
   assessmentBestScore = 10;
@@ -41,6 +43,10 @@ beforeEach(() => {
     "fetch",
     vi.fn(async (_url: string, init?: RequestInit) => {
       if (init?.method === "PUT") {
+        if (rejectNextPut) {
+          rejectNextPut = false;
+          throw new TypeError("Connection lost");
+        }
         if (failNextPut) {
           failNextPut = false;
           return Response.json(
@@ -672,42 +678,70 @@ describe("AssetClassLearningCourse", () => {
     ).toBe(true);
   });
 
-  it("keeps a retry when the assessment result was not persisted", async () => {
-    const content = assetClassLearningContent.fiis;
-    render(<AssetClassLearningCourse selectedClass="fiis" content={content} />);
-    await screen.findByRole("heading", {
-      name: content.courseLessons[0].title,
-    });
+  it.each(["missing result", "network failure"])(
+    "keeps a single exam retry and preserves its payload after %s",
+    async (failure) => {
+      const course = assetClassLearningContent.fiis;
+      const content = { ...course, assessment: course.assessment.slice(0, 2) };
+      savedCourses = [
+        {
+          courseId: "fiis",
+          completedLessonIds: course.courseLessons.map(
+            (_, index) => `lesson-${index + 1}`,
+          ),
+          lastLessonId: `lesson-${course.courseLessons.length}`,
+          latestScore: null,
+          passed: false,
+        },
+      ];
+      render(
+        <AssetClassLearningCourse selectedClass="fiis" content={content} />,
+      );
+      await screen.findAllByRole("heading", { name: "Prova final" });
 
-    for (const lesson of content.courseLessons) {
-      await answerCorrect(lesson.question);
+      for (const [index, question] of content.assessment.entries()) {
+        await answerCorrect(question);
+        if (index === content.assessment.length - 1) {
+          omitNextAssessment = failure === "missing result";
+          rejectNextPut = failure === "network failure";
+        }
+        fireEvent.click(
+          screen.getByRole("button", {
+            name:
+              index === content.assessment.length - 1
+                ? "Ver resultado"
+                : "Próxima pergunta",
+          }),
+        );
+      }
+
+      expect((await screen.findByRole("alert")).textContent).toContain(
+        "suas respostas foram mantidas",
+      );
+      expect(screen.getAllByRole("alert")).toHaveLength(1);
+      expect(
+        screen.queryByRole("button", { name: "Tentar salvar novamente" }),
+      ).toBeNull();
+      holdNextPut = true;
       fireEvent.click(
         screen.getByRole("button", {
-          name:
-            lesson === content.courseLessons.at(-1)
-              ? "Começar prova"
-              : "Próxima aula",
+          name: "Tentar salvar o resultado novamente",
         }),
       );
-    }
-
-    for (const [index, question] of content.assessment.entries()) {
-      await answerCorrect(question);
-      if (index === content.assessment.length - 1) omitNextAssessment = true;
-      fireEvent.click(
-        screen.getByRole("button", {
-          name:
-            index === content.assessment.length - 1
-              ? "Ver resultado"
-              : "Próxima pergunta",
-        }),
-      );
-    }
-
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "suas respostas foram mantidas",
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Ver resultado" }));
-    await screen.findByText("Você conquistou sua medalha!");
-  });
+      const busy = screen.getByRole("button", { name: "Salvando resultado…" });
+      expect(busy.hasAttribute("disabled")).toBe(true);
+      fireEvent.click(busy);
+      const examRequests = vi
+        .mocked(fetch)
+        .mock.calls.filter(([, init]) => init?.method === "PUT")
+        .map(([, init]) => JSON.parse(String(init?.body)))
+        .filter((body) => body.assessment);
+      expect(examRequests).toHaveLength(2);
+      expect(examRequests[1].assessment).toEqual(examRequests[0].assessment);
+      expect(examRequests[1].assessment.attemptId).toMatch(/^[a-f0-9-]{36}$/i);
+      resolveHeldPut?.();
+      await screen.findByText("Você conquistou sua medalha!");
+      expect(await screen.findByText("Provas realizadas: 1.")).toBeTruthy();
+    },
+  );
 });

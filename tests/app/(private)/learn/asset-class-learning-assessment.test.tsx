@@ -304,8 +304,16 @@ describe("AssetClassLearningAssessment", () => {
     expect((await screen.findByRole("alert")).textContent).toContain(
       "suas respostas foram mantidas",
     );
-    expect(screen.getByRole("button", { name: "Ver resultado" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Ver resultado" }));
+    expect(
+      screen.getByRole("button", {
+        name: "Tentar salvar o resultado novamente",
+      }),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Tentar salvar o resultado novamente",
+      }),
+    );
 
     await screen.findByText("Você conquistou sua medalha!");
     expect(onComplete).toHaveBeenCalledTimes(2);

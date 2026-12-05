@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -80,6 +80,33 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("AdminUsersTable", () => {
+  it("keyboard simulation selects an alternative and opens confirmation", async () => {
+    const user = userEvent.setup();
+    const onUpdate = vi.fn();
+    render(
+      <AdminUsersTable
+        users={users}
+        invitations={[]}
+        onUpdate={onUpdate}
+        onDelete={vi.fn()}
+      />,
+    );
+    const role = screen.getByRole("combobox", {
+      name: "Papel de ana@example.com",
+    });
+    role.focus();
+    await user.keyboard("{ArrowDown}");
+    await screen.findByRole("option", { name: "Administrador" });
+    await user.keyboard("{End}");
+    expect(document.activeElement?.textContent).toBe("Administrador");
+    await user.keyboard("{Enter}");
+    expect(
+      await screen.findByRole("alertdialog", {
+        name: "Alterar papel da conta?",
+      }),
+    ).toBeTruthy();
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
   it("shows name, email, phone, account states, and access dates", () => {
     render(
       <AdminUsersTable
@@ -262,6 +289,13 @@ describe("AdminUsersTable", () => {
       screen.getByRole("combobox", { name: "Papel de ana@example.com" }),
     );
     await user.click(screen.getByRole("option", { name: "Administrador" }));
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText(/passará a ter acesso à administração/),
+    ).toBeTruthy();
+    await user.click(
+      screen.getByRole("button", { name: "Confirmar alteração" }),
+    );
     await waitFor(() =>
       expect(onUpdate).toHaveBeenCalledWith("user-1", { role: "ADMIN" }),
     );
@@ -284,6 +318,86 @@ describe("AdminUsersTable", () => {
     await waitFor(() =>
       expect(onUpdate).toHaveBeenCalledWith("user-1", { isActive: false }),
     );
+  });
+
+  it("keeps the original role when the confirmation is canceled", async () => {
+    const onUpdate = vi.fn().mockResolvedValue(true);
+    const user = userEvent.setup();
+    render(
+      <AdminUsersTable
+        users={users}
+        invitations={[]}
+        onUpdate={onUpdate}
+        onDelete={vi.fn()}
+      />,
+    );
+
+    const role = screen.getByRole("combobox", {
+      name: "Papel de bruno@example.com",
+    });
+    role.focus();
+    await user.keyboard("{ArrowDown}");
+    await screen.findByRole("option", { name: "Usuário" });
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    role.focus();
+    await user.keyboard("{ArrowDown}");
+    await screen.findByRole("option", { name: "Usuário" });
+    await user.keyboard("{Home}{Enter}");
+    expect(
+      await screen.findByText(/perderá o acesso à administração/),
+    ).toBeTruthy();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(role.textContent).toBe("Administrador");
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+
+  it("submits one role change while pending and can retry a failure", async () => {
+    let resolveUpdate!: (updated: boolean) => void;
+    const onUpdate = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<boolean>((resolve) => {
+            resolveUpdate = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(true);
+    const user = userEvent.setup();
+    render(
+      <AdminUsersTable
+        users={users}
+        invitations={[]}
+        onUpdate={onUpdate}
+        onDelete={vi.fn()}
+      />,
+    );
+
+    const role = screen.getByRole("combobox", {
+      name: "Papel de ana@example.com",
+    });
+    await user.click(role);
+    await user.click(screen.getByRole("option", { name: "Administrador" }));
+    const confirm = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Confirmar alteração",
+    });
+    act(() => {
+      confirm.click();
+      confirm.click();
+    });
+    expect(confirm.disabled).toBe(true);
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+
+    resolveUpdate(false);
+    await waitFor(() => expect(confirm.disabled).toBe(false));
+    expect(role.textContent).toBe("Usuário");
+    await user.click(confirm);
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(onUpdate).toHaveBeenCalledTimes(2);
+    expect(onUpdate).toHaveBeenLastCalledWith("user-1", { role: "ADMIN" });
   });
 
   it("cancels deactivation without updating the account", async () => {

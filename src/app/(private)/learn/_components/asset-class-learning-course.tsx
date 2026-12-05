@@ -144,24 +144,31 @@ export function AssetClassLearningCourse({
     void loadProgress();
   }, [loadProgress]);
 
+  function persistProgress(checkpoint: CourseCheckpoint) {
+    return apiRequest<SaveProgressResponse>(
+      "/api/learning/progress",
+      { method: "PUT", body: JSON.stringify(checkpoint) },
+      "Não foi possível salvar seu progresso.",
+    );
+  }
+
+  function applyProgress(savedProgress: CourseProgress) {
+    setProgress(savedProgress);
+    setAnsweredLessons(
+      content.courseLessons.map((_, index) =>
+        savedProgress.completedLessonIds.includes(`lesson-${index + 1}`),
+      ),
+    );
+  }
+
   async function saveCheckpoint(checkpoint: CourseCheckpoint) {
     setSavingProgress(true);
     setPendingCheckpoint(checkpoint);
     try {
-      const response = await apiRequest<SaveProgressResponse>(
-        "/api/learning/progress",
-        { method: "PUT", body: JSON.stringify(checkpoint) },
-        "Não foi possível salvar seu progresso.",
-      );
+      const response = await persistProgress(checkpoint);
       setSaveError(null);
-      setProgress(response.progress);
-      setAnsweredLessons(
-        content.courseLessons.map((_, index) =>
-          response.progress.completedLessonIds.includes(`lesson-${index + 1}`),
-        ),
-      );
+      applyProgress(response.progress);
       setPendingCheckpoint(null);
-      return response;
     } catch (error) {
       setSaveError(
         error instanceof ApiError
@@ -426,7 +433,7 @@ export function AssetClassLearningCourse({
                   : null
               }
               onComplete={async ({ attemptId, answers }) => {
-                const saved = await saveCheckpoint({
+                const saved = await persistProgress({
                   courseId: selectedClass,
                   completedLessonIds: content.courseLessons.map(
                     (_, index) => `lesson-${index + 1}`,
@@ -437,6 +444,7 @@ export function AssetClassLearningCourse({
                 if (!saved.assessment) {
                   throw new Error("O resultado da prova não foi salvo.");
                 }
+                applyProgress(saved.progress);
                 return {
                   score: saved.assessment.score,
                   passed: saved.assessment.passed,
