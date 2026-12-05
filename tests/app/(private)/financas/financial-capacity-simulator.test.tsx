@@ -470,6 +470,130 @@ describe("FinancialCapacitySimulator", () => {
     expect(screen.queryByRole("link", { name: /Estratégia/ })).toBeNull();
   });
 
+  it.each([
+    ["2099-01", "900000", "1.000,00", "3.000,00", "Somente valores previstos"],
+    [
+      currentMonth,
+      "500000",
+      "-R$ 3.000,00",
+      "-R$ 1.000,00",
+      "Previsões + realizados sem previsão",
+    ],
+    [
+      currentMonth,
+      "0",
+      "-R$ 8.000,00",
+      "-R$ 6.000,00",
+      "Previsões + realizados sem previsão",
+    ],
+  ])(
+    "compares the explicit new income in %s: %s",
+    async (month, newIncome, delta, balance, source) => {
+      const user = userEvent.setup();
+      api.request
+        .mockResolvedValueOnce(baseline(month))
+        .mockResolvedValueOnce(simulation(month, newIncome, "600000"));
+      render(<FinancialCapacitySimulator month={month} />);
+      await user.click(
+        screen.getByRole("button", { name: "Simular mudança no mês" }),
+      );
+      await user.click(
+        screen.getByRole("checkbox", { name: "Simular nova renda" }),
+      );
+      const run = screen.getByRole("button", { name: "Simular" });
+      expect(run.hasAttribute("disabled")).toBe(true);
+      fireEvent.change(screen.getByLabelText("Nova renda mensal"), {
+        target: { value: newIncome },
+      });
+      expect(
+        screen.getByText(/Diferença em relação à renda informada/).textContent,
+      ).toContain(delta);
+      expect(
+        (screen.getByLabelText("Renda do mês") as HTMLInputElement).value,
+      ).toContain("8.000,00");
+      await user.click(run);
+      expect(await screen.findByText(source)).toBeTruthy();
+      expect(
+        screen.getByText("Saldo com esses valores").parentElement?.textContent,
+      ).toContain(balance);
+      expect(screen.queryByRole("link", { name: /Estratégia/ })).toBeNull();
+      expect(JSON.parse(api.request.mock.lastCall?.[1].body)).toEqual({
+        month,
+        incomeCents: newIncome,
+        expenseCents: "600000",
+      });
+      expect(api.request).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("keeps unknown income blank and refuses an oversized replacement", async () => {
+    const user = userEvent.setup();
+    api.request.mockResolvedValueOnce(baseline("2099-01", null));
+    render(<FinancialCapacitySimulator month="2099-01" />);
+    await user.click(
+      screen.getByRole("button", { name: "Simular mudança no mês" }),
+    );
+    await user.click(
+      screen.getByRole("checkbox", { name: "Simular nova renda" }),
+    );
+    const run = screen.getByRole("button", { name: "Simular" });
+    const newIncome = screen.getByLabelText("Nova renda mensal");
+    expect(screen.getByText(/Informe também a renda do mês/)).toBeTruthy();
+    fireEvent.change(newIncome, { target: { value: "800000" } });
+    expect(run.hasAttribute("disabled")).toBe(true);
+    fireEvent.change(screen.getByLabelText("Renda do mês"), {
+      target: { value: "0" },
+    });
+    expect(run.hasAttribute("disabled")).toBe(false);
+    fireEvent.change(newIncome, { target: { value: "100000000000000" } });
+    expect(newIncome.getAttribute("aria-invalid")).toBe("true");
+    expect(run.hasAttribute("disabled")).toBe(true);
+    expect(api.request).toHaveBeenCalledTimes(1);
+  });
+
+  it("only runs one named scenario at a time and clears the new total on close", async () => {
+    const user = userEvent.setup();
+    api.request.mockResolvedValue(baseline());
+    render(<FinancialCapacitySimulator month="2099-01" />);
+    const trigger = screen.getByRole("button", {
+      name: "Simular mudança no mês",
+    });
+    await user.click(trigger);
+    const newIncome = screen.getByRole("checkbox", {
+      name: "Simular nova renda",
+    });
+    const loss = screen.getByRole("checkbox", {
+      name: "Simular perda de renda",
+    });
+    const rent = screen.getByRole("checkbox", {
+      name: "Simular troca de aluguel",
+    });
+    await user.click(loss);
+    await user.click(newIncome);
+    expect(loss.getAttribute("aria-checked")).toBe("false");
+    await user.click(newIncome);
+    expect(screen.queryByLabelText("Nova renda mensal")).toBeNull();
+    await user.click(newIncome);
+    await user.click(rent);
+    expect(newIncome.getAttribute("aria-checked")).toBe("false");
+    await user.click(newIncome);
+    expect(rent.getAttribute("aria-checked")).toBe("false");
+    await user.click(loss);
+    expect(newIncome.getAttribute("aria-checked")).toBe("false");
+    await user.click(newIncome);
+    fireEvent.change(screen.getByLabelText("Nova renda mensal"), {
+      target: { value: "800000" },
+    });
+    await user.click(trigger);
+    await user.click(trigger);
+    await user.click(
+      screen.getByRole("checkbox", { name: "Simular nova renda" }),
+    );
+    expect(
+      (screen.getByLabelText("Nova renda mensal") as HTMLInputElement).value,
+    ).toBe("");
+  });
+
   it("explains that historical months cannot be simulated", async () => {
     const user = userEvent.setup();
     render(<FinancialCapacitySimulator month="2026-10" />);
@@ -479,6 +603,10 @@ describe("FinancialCapacitySimulator", () => {
 
     expect(screen.getByText(/apenas para o mês atual ou futuros/)).toBeTruthy();
     expect(screen.queryByLabelText("Renda do mês")).toBeNull();
+    expect(
+      screen.queryByRole("checkbox", { name: "Simular nova renda" }),
+    ).toBeNull();
+    expect(api.request).not.toHaveBeenCalled();
   });
 
   it("reports baseline API failures through the existing toast", async () => {

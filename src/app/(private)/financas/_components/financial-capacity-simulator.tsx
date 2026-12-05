@@ -88,6 +88,10 @@ export function FinancialCapacitySimulator({ month }: Props) {
   const [incomeCents, setIncomeCents] = useState<string | null>(null);
   const [expenseCents, setExpenseCents] = useState<string | null>(null);
   const [rentMode, setRentMode] = useState(false);
+  const [incomeChangeMode, setIncomeChangeMode] = useState(false);
+  const [newIncomeCents, setNewIncomeCents] = useState<string | null>(null);
+  const newIncomeInputRef = useRef<HTMLInputElement>(null);
+  const newIncomeSelectionRef = useRef<CurrencyInputSelection | null>(null);
   const [incomeLossMode, setIncomeLossMode] = useState(false);
   const [lostIncomeCents, setLostIncomeCents] = useState<string | null>(null);
   const lostIncomeInputRef = useRef<HTMLInputElement>(null);
@@ -126,15 +130,28 @@ export function FinancialCapacitySimulator({ month }: Props) {
     !incomeInvalid &&
     !lostIncomeInvalid &&
     BigInt(lostIncomeCents) > BigInt(incomeCents);
-  const simulationIncomeCents = incomeLossMode
-    ? incomeCents !== null &&
-      lostIncomeCents !== null &&
-      !incomeInvalid &&
-      !lostIncomeInvalid &&
-      !lossTooHigh
-      ? (BigInt(incomeCents) - BigInt(lostIncomeCents)).toString()
-      : null
-    : incomeCents;
+  const newIncomeInvalid = exceedsMaximum(newIncomeCents);
+  const incomeChangeDelta =
+    incomeChangeMode &&
+    incomeCents !== null &&
+    newIncomeCents !== null &&
+    !incomeInvalid &&
+    !newIncomeInvalid
+      ? (BigInt(newIncomeCents) - BigInt(incomeCents)).toString()
+      : null;
+  const simulationIncomeCents = incomeChangeMode
+    ? incomeChangeDelta === null
+      ? null
+      : newIncomeCents
+    : incomeLossMode
+      ? incomeCents !== null &&
+        lostIncomeCents !== null &&
+        !incomeInvalid &&
+        !lostIncomeInvalid &&
+        !lossTooHigh
+        ? (BigInt(incomeCents) - BigInt(lostIncomeCents)).toString()
+        : null
+      : incomeCents;
 
   useLayoutEffect(() => {
     const fields = [
@@ -143,6 +160,7 @@ export function FinancialCapacitySimulator({ month }: Props) {
       [currentRentInputRef.current, currentRentSelectionRef],
       [newRentInputRef.current, newRentSelectionRef],
       [lostIncomeInputRef.current, lostIncomeSelectionRef],
+      [newIncomeInputRef.current, newIncomeSelectionRef],
     ] as const;
     for (const [input, selectionRef] of fields) {
       const selection = selectionRef.current;
@@ -157,6 +175,7 @@ export function FinancialCapacitySimulator({ month }: Props) {
     currentRentCents,
     newRentCents,
     lostIncomeCents,
+    newIncomeCents,
     selectionVersion,
   ]);
 
@@ -195,6 +214,8 @@ export function FinancialCapacitySimulator({ month }: Props) {
       setSimulation(null);
       setRentMode(false);
       setIncomeLossMode(false);
+      setIncomeChangeMode(false);
+      setNewIncomeCents(null);
       setLostIncomeCents(null);
       setCurrentRentCents(null);
       setNewRentCents(null);
@@ -378,7 +399,10 @@ export function FinancialCapacitySimulator({ month }: Props) {
                       disabled={baselineLoading || loading}
                       onCheckedChange={(checked) => {
                         setRentMode(checked === true);
-                        if (checked) setIncomeLossMode(false);
+                        if (checked) {
+                          setIncomeLossMode(false);
+                          setIncomeChangeMode(false);
+                        }
                         setSimulation(null);
                       }}
                     />
@@ -468,7 +492,10 @@ export function FinancialCapacitySimulator({ month }: Props) {
                       disabled={baselineLoading || loading}
                       onCheckedChange={(checked) => {
                         setIncomeLossMode(checked === true);
-                        if (checked) setRentMode(false);
+                        if (checked) {
+                          setRentMode(false);
+                          setIncomeChangeMode(false);
+                        }
                         setSimulation(null);
                       }}
                     />
@@ -525,6 +552,75 @@ export function FinancialCapacitySimulator({ month }: Props) {
                             no mês.
                           </p>
                         )}
+                    </div>
+                  )}
+                  <label className="flex min-h-8 items-center gap-2 text-sm font-medium">
+                    <Checkbox
+                      checked={incomeChangeMode}
+                      disabled={baselineLoading || loading}
+                      onCheckedChange={(checked) => {
+                        setIncomeChangeMode(checked === true);
+                        if (checked) {
+                          setRentMode(false);
+                          setIncomeLossMode(false);
+                        }
+                        setSimulation(null);
+                      }}
+                    />
+                    Simular nova renda
+                  </label>
+                  {incomeChangeMode && (
+                    <div className="space-y-2">
+                      <Label htmlFor="capacity-new-income">
+                        Nova renda mensal
+                      </Label>
+                      <Input
+                        ref={newIncomeInputRef}
+                        id="capacity-new-income"
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="R$ 0,00"
+                        value={formatInputCents(newIncomeCents)}
+                        disabled={baselineLoading || loading}
+                        aria-invalid={newIncomeInvalid}
+                        aria-describedby={
+                          newIncomeInvalid
+                            ? "capacity-new-income-error"
+                            : undefined
+                        }
+                        onChange={(event) =>
+                          handleAmountChange(
+                            event.target.value,
+                            event.target.selectionStart,
+                            event.target.selectionEnd,
+                            event.target.selectionDirection,
+                            newIncomeSelectionRef,
+                            setNewIncomeCents,
+                          )
+                        }
+                      />
+                      {newIncomeInvalid && (
+                        <p
+                          id="capacity-new-income-error"
+                          role="alert"
+                          className="text-sm text-status-danger"
+                        >
+                          Informe uma renda de até R$ 999.999.999.999,99.
+                        </p>
+                      )}
+                      {incomeCents === null && (
+                        <p className="text-sm text-muted-foreground">
+                          Informe também a renda do mês acima para comparar.
+                        </p>
+                      )}
+                      {incomeChangeDelta !== null && (
+                        <p className="text-sm" aria-live="polite">
+                          Diferença em relação à renda informada:{" "}
+                          <strong>
+                            {formatCurrencyCents(incomeChangeDelta)}
+                          </strong>
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -607,6 +703,7 @@ export function FinancialCapacitySimulator({ month }: Props) {
                       </p>
                     )}
                     {!incomeLossMode &&
+                      !incomeChangeMode &&
                       currentSimulation.canSimulateStrategy &&
                       currentSimulation.simulatedBalanceCents && (
                         <Button asChild variant="link" className="h-auto p-0">
