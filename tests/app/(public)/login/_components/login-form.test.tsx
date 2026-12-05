@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { toast } from "sonner";
 
 import { LoginForm } from "@/app/(public)/login/_components/login-form";
 import { LogoutButton } from "@/components/logout-button";
@@ -12,13 +11,13 @@ const supportUrl =
   "https://wa.me/5521986721163?text=Ol%C3%A1%2C%20preciso%20de%20ajuda";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
-vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 describe("login form", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
-    vi.mocked(toast.error).mockReset();
+    vi.unstubAllGlobals();
+    push.mockClear();
   });
 
   it("uses the available public-layout height instead of another full viewport", () => {
@@ -45,13 +44,15 @@ describe("login form", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("shows the safe credentials error returned by the server in a toast", async () => {
+  it("keeps the generic credentials error visible and preserves the email for retry", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue({
-        ok: false,
-        json: async () => ({ message: "E-mail ou senha incorretos." }),
-      }),
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          Response.json({ message: "Unsafe provider detail" }, { status: 401 }),
+        )
+        .mockResolvedValueOnce(Response.json({ ok: true })),
     );
     render(<LoginForm supportWhatsAppUrl={supportUrl} />);
 
@@ -65,10 +66,17 @@ describe("login form", () => {
       screen.getByRole("button", { name: "Entrar" }).closest("form")!,
     );
 
-    await vi.waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith("E-mail ou senha incorretos."),
+    const error = await screen.findByRole("alert");
+    expect(error.textContent).toBe("E-mail ou senha incorretos.");
+    expect(document.activeElement).toBe(error);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect((screen.getByLabelText("E-mail") as HTMLInputElement).value).toBe(
+      "usuario@exemplo.com",
     );
-    expect(screen.queryByText("E-mail ou senha incorretos.")).toBeNull();
+    const button = screen.getByRole("button", { name: "Entrar" });
+    fireEvent.submit(button.closest("form")!);
+    await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/dashboard"));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("handles missing form fields and a response without a message", async () => {
@@ -97,10 +105,8 @@ describe("login form", () => {
       screen.getByRole("button", { name: "Entrar" }).closest("form")!,
     );
 
-    await vi.waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        "Não foi possível concluir o login.",
-      ),
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Não foi possível concluir o login.",
     );
     expect(fetch).toHaveBeenCalledTimes(1);
   });
@@ -235,11 +241,34 @@ describe("login form", () => {
       screen.getByRole("button", { name: "Entrar" }).closest("form")!,
     );
 
-    await vi.waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        "Não foi possível concluir o login.",
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Não foi possível concluir o login.",
+    );
+  });
+
+  it("keeps the temporary unavailability message from the API inline", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        Response.json(
+          {
+            message: "O login está temporariamente indisponível.",
+          },
+          { status: 503 },
+        ),
       ),
     );
+    render(<LoginForm supportWhatsAppUrl={supportUrl} />);
+    fireEvent.change(screen.getByLabelText("E-mail"), {
+      target: { value: "usuario@exemplo.com" },
+    });
+    fireEvent.submit(
+      screen.getByRole("button", { name: "Entrar" }).closest("form")!,
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "O login está temporariamente indisponível.",
+    );
+    expect(push).not.toHaveBeenCalled();
   });
 
   it("shows a pending state while the login request is in progress", async () => {

@@ -3,8 +3,7 @@
 import { Eye, EyeOff, LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type SyntheticEvent, useState } from "react";
-import { toast } from "sonner";
+import { type SyntheticEvent, useEffect, useRef, useState } from "react";
 import { getApiMessage } from "@/lib/api-message";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -26,6 +25,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { AuthenticatorChallenge } from "./authenticator-challenge";
 
+const loginUnavailable = "Não foi possível concluir o login.";
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type LoginFormProps = {
@@ -39,6 +39,10 @@ export function LoginForm({
 }: LoginFormProps) {
   const router = useRouter();
   const [error, setError] = useState<string>();
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.focus();
+  }, [error]);
   const [loading, setLoading] = useState(false);
   const [visible, setVisible] = useState(false);
   const [requiresAuthenticator, setRequiresAuthenticator] = useState(false);
@@ -73,7 +77,11 @@ export function LoginForm({
         requiresAuthenticator?: boolean;
       };
       if (!response.ok) {
-        toast.error(getApiMessage(body, "Não foi possível concluir o login."));
+        setError(
+          response.status === 401
+            ? "E-mail ou senha incorretos."
+            : getApiMessage(body, loginUnavailable),
+        );
         return;
       }
       if (body.requiresAuthenticator === true) {
@@ -83,7 +91,7 @@ export function LoginForm({
       }
       finishLogin();
     } catch {
-      toast.error("Não foi possível concluir o login.");
+      setError(loginUnavailable);
     } finally {
       setLoading(false);
     }
@@ -175,7 +183,9 @@ export function LoginForm({
                 </div>
                 {error && (
                   <p
-                    aria-live="polite"
+                    ref={errorRef}
+                    role="alert"
+                    tabIndex={-1}
                     className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive"
                   >
                     {error}

@@ -11,6 +11,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AnalysesTabs } from "@/app/(private)/analyses/_components/analyses-tabs";
 import { CompanyComparison } from "@/app/(private)/analyses/_components/company-comparison";
 import { QueryClientWrapper } from "../../../utils/query-client-wrapper";
 import type { ReactNode } from "react";
@@ -46,6 +47,13 @@ vi.mock("@/app/(private)/analyses/_components/analysis-stock-search", () => ({
     </section>
   ),
 }));
+
+vi.mock(
+  "@/app/(private)/analyses/_components/stock-analysis-dashboard",
+  () => ({
+    StockAnalysisDashboard: () => <p>Análise individual disponível</p>,
+  }),
+);
 
 afterEach(() => {
   cleanup();
@@ -105,6 +113,167 @@ function jsonResponse(body: unknown, ok = true) {
 }
 
 describe("CompanyComparison", () => {
+  it("keeps a submitted selection and result across click and keyboard tab changes, but not across accounts", async () => {
+    const result = {
+      sector: null,
+      sectorMetadataAsOf: null,
+      companies: [
+        company("PETR3", "33000167000101"),
+        company("VALE3", "33000167000102"),
+      ],
+    };
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(result));
+    vi.stubGlobal("fetch", fetchMock);
+    const { rerender } = render(
+      <AnalysesTabs initialTicker="PETR3" recentTickerScope="account-a" />,
+    );
+    const user = userEvent.setup();
+    const comparison = screen.getByRole("tab", { name: "Comparar empresas" });
+    await user.click(comparison);
+    await user.click(screen.getByRole("button", { name: "Selecionar VALE3" }));
+    await user.click(
+      screen.getByRole("button", { name: "Comparar selecionadas" }),
+    );
+    expect(await screen.findByRole("table")).toBeTruthy();
+
+    comparison.focus();
+    await user.keyboard("{ArrowLeft}");
+    expect(document.activeElement).toBe(
+      screen.getByRole("tab", { name: "Análise individual" }),
+    );
+    expect(screen.queryByRole("table")).toBeNull();
+    const comparisonPanel = document.getElementById(
+      comparison.getAttribute("aria-controls") ?? "",
+    );
+    expect(comparisonPanel?.hasAttribute("hidden")).toBe(true);
+    expect(comparisonPanel?.tabIndex).toBe(-1);
+    expect(screen.queryByRole("button", { name: "Remover VALE3" })).toBeNull();
+
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByRole("table")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remover VALE3" })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <QueryClientWrapper>
+        <AnalysesTabs initialTicker="PETR3" recentTickerScope="account-b" />
+      </QueryClientWrapper>,
+    );
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remover VALE3" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Selecionar VALE3" }));
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves an initial pending comparison on tab switch without sending a second request", async () => {
+    let finish: (value: ReturnType<typeof jsonResponse>) => void = () => {};
+    const fetchMock = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <AnalysesTabs initialTicker="PETR3" recentTickerScope="account-a" />,
+    );
+    const user = userEvent.setup();
+    const compareTab = screen.getByRole("tab", { name: "Comparar empresas" });
+    await user.click(compareTab);
+    await user.click(screen.getByRole("button", { name: "Selecionar VALE3" }));
+    await user.click(
+      screen.getByRole("button", { name: "Comparar selecionadas" }),
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("tab", { name: "Análise individual" }));
+    await act(async () =>
+      finish(
+        jsonResponse({
+          sector: null,
+          sectorMetadataAsOf: null,
+          companies: [
+            company("PETR3", "33000167000101"),
+            company("VALE3", "33000167000102"),
+          ],
+        }),
+      ),
+    );
+    expect(screen.queryByRole("table")).toBeNull();
+    await user.click(compareTab);
+    expect(await screen.findByRole("table")).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("pauses a poll that completes while its panel is hidden", async () => {
+    vi.useFakeTimers();
+    const companies = [
+      company("PETR3", "33000167000101"),
+      company("VALE3", "33000167000102"),
+    ].map((item) => ({
+      ...item,
+      fundamentalsRefresh: {
+        status: "running",
+        retryAfter: null,
+        errorCode: null,
+      },
+    }));
+    const pending = { sector: null, sectorMetadataAsOf: null, companies };
+    const completed = {
+      ...pending,
+      companies: companies.map((item) => ({
+        ...item,
+        fundamentalsRefresh: {
+          ...item.fundamentalsRefresh,
+          status: "completed",
+        },
+      })),
+    };
+    let completePoll: (
+      value: ReturnType<typeof jsonResponse>,
+    ) => void = () => {};
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(pending))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            completePoll = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(jsonResponse(completed))
+      .mockResolvedValueOnce(jsonResponse(completed));
+    vi.stubGlobal("fetch", fetchMock);
+    const make = (active: boolean) => (
+      <QueryClientWrapper>
+        <CompanyComparison initialTicker="PETR3" active={active} />
+      </QueryClientWrapper>
+    );
+    const { rerender } = renderBase(make(true));
+    fireEvent.click(screen.getByRole("button", { name: "Selecionar VALE3" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Comparar selecionadas" }),
+    );
+    await act(async () => vi.advanceTimersByTimeAsync(2_000));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    rerender(make(false));
+    await act(async () => {
+      completePoll(jsonResponse(completed));
+      await vi.advanceTimersByTimeAsync(20_000);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(
+      screen.queryByRole("region", { name: "Pesquisar empresas" }),
+    ).toBeNull();
+
+    rerender(make(true));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await act(async () => vi.advanceTimersByTimeAsync(15_000));
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock.mock.calls[3]?.[1]).toMatchObject({ method: "POST" });
+  });
+
   it("keeps the selection without rendering an empty comparison table", async () => {
     const absent = metric(null, "Dados de mercado não carregaram.");
     const companies = [

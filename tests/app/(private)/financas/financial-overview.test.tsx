@@ -140,6 +140,7 @@ afterEach(() => {
   vi.useRealTimers();
   state.supportView = false;
   state.searchParams = "";
+  window.history.replaceState(null, "", "/financas");
 });
 
 async function revealPlanning(user: ReturnType<typeof userEvent.setup>) {
@@ -159,6 +160,75 @@ async function revealRecurrence(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("FinancialOverview", () => {
+  it("keeps the chosen month in the URL and restores direct-link focus through browser history", async () => {
+    state.searchParams = "mes=2027-01&lancamento=entry-1&origem=dashboard";
+    api.request.mockImplementation((url: string) => {
+      if (url === "/api/finance-overview?month=2027-01")
+        return Promise.resolve({
+          ...overview,
+          entries: [
+            {
+              id: "entry-1",
+              kind: "EXPENSE",
+              description: "Conta de janeiro",
+              categoryId,
+              categoryName: "Moradia",
+              expectedDate: null,
+              expectedAmount: null,
+              actualDate: "2027-01-10",
+              actualAmount: "39.90",
+            },
+          ],
+        });
+      if (url.startsWith("/api/finance-overview"))
+        return Promise.resolve(overview);
+      if (url.startsWith("/api/portfolio/monthly-review"))
+        return Promise.resolve(noPortfolioHistory);
+      return Promise.resolve({ recurrences: [] });
+    });
+    window.history.replaceState(
+      null,
+      "",
+      `/financas?${state.searchParams}#lancamentos`,
+    );
+    const user = userEvent.setup();
+    const view = renderFinance();
+
+    expect(await screen.findByText("janeiro de 2027")).toBeTruthy();
+    expect(
+      await screen.findByText("Mostrando o lançamento selecionado."),
+    ).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Mês anterior" }));
+    expect(await screen.findByText("dezembro de 2026")).toBeTruthy();
+    expect(window.location.search).toBe("?mes=2026-12&origem=dashboard");
+    expect(window.location.hash).toBe("#lancamentos");
+    expect(
+      screen.queryByText("Mostrando o lançamento selecionado."),
+    ).toBeNull();
+
+    window.history.back();
+    await waitFor(() =>
+      expect(window.location.search).toBe(`?${state.searchParams}`),
+    );
+    expect(await screen.findByText("janeiro de 2027")).toBeTruthy();
+    expect(
+      await screen.findByText("Mostrando o lançamento selecionado."),
+    ).toBeTruthy();
+    window.history.forward();
+    await waitFor(() =>
+      expect(window.location.search).toBe("?mes=2026-12&origem=dashboard"),
+    );
+    expect(await screen.findByText("dezembro de 2026")).toBeTruthy();
+    expect(
+      screen.queryByText("Mostrando o lançamento selecionado."),
+    ).toBeNull();
+
+    view.unmount();
+    state.searchParams = window.location.search;
+    renderFinance();
+    expect(await screen.findByText("dezembro de 2026")).toBeTruthy();
+  });
+
   it("prioritizes bills and entries before analysis, without the standalone installments simulator", async () => {
     renderFinance();
     const bills = await screen.findByRole("heading", {
@@ -715,6 +785,15 @@ describe("FinancialOverview", () => {
     ).toBeTruthy();
     expect(screen.getByText("dezembro de 2026")).toBeTruthy();
     expect(screen.getByText(example.description)).toBeTruthy();
+    expect(window.location.search).toBe("?mes=2026-12&lancamento=old-a");
+
+    const historyLength = window.history.length;
+    await user.click(screen.getByRole("button", { name: "Buscar lançamento" }));
+    const sameMatch = await screen.findByRole("button", {
+      name: /Compra de outro mês/,
+    });
+    await user.click(sameMatch);
+    expect(window.history.length).toBe(historyLength);
   });
 
   it.each(["panel", "finances", "removed"])(
