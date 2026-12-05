@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Search, Scale } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { StockAnalysisDashboard } from "./stock-analysis-dashboard";
@@ -12,8 +13,10 @@ export function AnalysesTabs({
   initialTicker?: string;
   recentTickerScope?: string;
 }) {
+  const [tab, setTab] = useState("individual");
+  const comparisonActive = tab === "comparison";
   return (
-    <Tabs defaultValue="individual" className="space-y-3">
+    <Tabs value={tab} onValueChange={setTab} className="space-y-3">
       <TabsList
         aria-label="Tipo de análise"
         className="grid h-auto w-full grid-cols-2 sm:inline-flex sm:w-auto"
@@ -38,9 +41,17 @@ export function AnalysesTabs({
       </TabsContent>
       <TabsContent
         value="comparison"
+        forceMount
+        hidden={!comparisonActive}
+        tabIndex={comparisonActive ? 0 : -1}
         className="mt-0 data-[state=inactive]:hidden"
       >
-        <CompanyComparison initialTicker={initialTicker} />
+        <CompanyComparison
+          key={recentTickerScope}
+          initialTicker={initialTicker}
+          active={comparisonActive}
+          sessionScope={recentTickerScope}
+        />
       </TabsContent>
     </Tabs>
   );
