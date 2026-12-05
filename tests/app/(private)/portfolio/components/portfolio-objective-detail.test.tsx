@@ -242,6 +242,7 @@ describe("PortfolioObjectiveDetail", () => {
     ...objective,
     targetAmount: 1000.01,
     currentValue: 250,
+    remainingAmount: 750.01,
     balanceTracking: { observedAmountCents: "25000", observedOn: "2026-11-14" },
   };
 

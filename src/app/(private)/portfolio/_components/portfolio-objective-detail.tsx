@@ -45,11 +45,12 @@ function ObjectiveTimeline({ objective }: { objective: PortfolioObjective }) {
   const id = useId();
   const [monthlyInput, setMonthlyInput] = useState("");
   const tracking = objective.balanceTracking;
+  const observedOn = tracking?.observedOn ?? "";
   const target = decimalToCents(objective.targetAmount);
   const observed =
     tracking &&
     /^\d{1,15}$/.test(tracking.observedAmountCents) &&
-    isValidValuationDate(tracking.observedOn)
+    isValidValuationDate(observedOn)
       ? BigInt(tracking.observedAmountCents)
       : null;
   const remaining =
@@ -121,8 +122,8 @@ function ObjectiveTimeline({ objective }: { objective: PortfolioObjective }) {
                     : `Prazo estimado: ${months.toString()} meses`}
             </p>
             <p className="text-xs text-muted-foreground">
-              Usa o saldo de {formatDisplayDate(tracking?.observedOn ?? "")} e
-              aportes mensais iguais, sem considerar rendimentos. Nada é salvo.
+              Usa o saldo de {formatDisplayDate(observedOn)} e aportes mensais
+              iguais, sem considerar rendimentos. Nada é salvo.
             </p>
           </>
         )}
