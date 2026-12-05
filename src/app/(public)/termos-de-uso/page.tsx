@@ -1,6 +1,9 @@
 import { LegalDocumentPage } from "@/app/(public)/_components/legal-document-page";
 import { CURRENT_TERMS_VERSION } from "@/lib/privacy-policy";
 import { TERMS_OF_USE_SECTIONS } from "@/lib/terms-of-use";
+import { publicUtilityPageMetadata } from "@/lib/public-seo";
+
+export const metadata = publicUtilityPageMetadata("/termos-de-uso");
 
 export default function TermsPage() {
   return (
