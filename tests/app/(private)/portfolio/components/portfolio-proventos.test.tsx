@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
 
 const state = vi.hoisted(() => ({
   query: {
@@ -131,6 +138,111 @@ describe("PortfolioProventos", () => {
     expect(screen.getByText("2 previsões · 17/11/2026")).toBeTruthy();
     expect(screen.getByText("16/11/2026")).toBeTruthy();
     expect(screen.getByText("01/12/2026")).toBeTruthy();
+  });
+
+  it("shares compact details, filtering and the 10/50 pagination controls", async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      configurable: true,
+      value: vi.fn(),
+    });
+    Object.defineProperties(HTMLElement.prototype, {
+      setPointerCapture: { configurable: true, value: vi.fn() },
+      hasPointerCapture: { configurable: true, value: vi.fn(() => false) },
+      releasePointerCapture: { configurable: true, value: vi.fn() },
+    });
+    state.query.data = {
+      ...emptyData,
+      items: Array.from({ length: 50 }, (_, index) => ({
+        id: String(index + 1),
+        fileName: "origem-de-teste.xlsx",
+        status: "RECEIVED",
+        product: `Ativo ${index + 1}`,
+        eventType: "Rendimento",
+        paymentDate: "2026-11-16",
+        institution: "Instituição fictícia",
+        quantity: String(index + 2),
+        unitPrice: "1.17",
+        netValue: String(index + 10),
+        importedAt: "2026-11-17T12:00:00.000Z",
+      })),
+    };
+    try {
+      render(<PortfolioProventos />);
+      const received = within(
+        screen.getByRole("region", { name: "Proventos recebidos" }),
+      );
+      expect(received.getByText("Mostrando 1–10 de 50")).toBeTruthy();
+      expect(
+        received
+          .getAllByRole("columnheader")
+          .slice(0, 8)
+          .map((item) => item.textContent),
+      ).toEqual([
+        "Ativo",
+        "Evento",
+        "Pagamento",
+        "Instituição",
+        "Quantidade",
+        "Preço unitário",
+        "Valor líquido",
+        "Origem",
+      ]);
+      const details = received.getByRole("button", {
+        name: "Ver detalhes: Ativo 1",
+      });
+      const firstRow = within(details.closest("tr")!);
+      expect(
+        firstRow.getByText("Ativo 1").closest("td")?.className,
+      ).not.toContain("max-md:hidden");
+      expect(
+        firstRow.getByText("16/11/2026").closest("td")?.className,
+      ).not.toContain("max-md:hidden");
+      expect(
+        firstRow.getByText("R$ 10,00").closest("td")?.className,
+      ).not.toContain("max-md:hidden");
+      expect(
+        firstRow.getByText("origem-de-teste.xlsx").closest("td")?.className,
+      ).toContain("max-md:hidden");
+      details.focus();
+      await user.keyboard("{Enter}");
+      expect(details.getAttribute("aria-expanded")).toBe("true");
+      expect(
+        firstRow.getByText("origem-de-teste.xlsx").closest("td")?.className,
+      ).not.toContain("max-md:hidden");
+      await user.click(
+        received.getByRole("button", { name: "Próxima página" }),
+      );
+      expect(received.getByText("Mostrando 11–20 de 50")).toBeTruthy();
+      await user.click(
+        received.getByRole("combobox", { name: "Registros por página" }),
+      );
+      await user.click(screen.getByRole("option", { name: "50" }));
+      expect(received.getByText("Mostrando 1–50 de 50")).toBeTruthy();
+      for (const column of [
+        "Evento",
+        "Instituição",
+        "Quantidade",
+        "Preço unitário",
+        "Valor líquido",
+        "Origem",
+      ]) {
+        const sort = received.getByRole("button", { name: column });
+        fireEvent.click(sort);
+        expect(sort.closest("th")?.getAttribute("aria-sort")).toBe("ascending");
+      }
+      await user.click(received.getByRole("button", { name: "Filtros" }));
+      await user.type(
+        screen.getByRole("textbox", { name: "Valor para Ativo" }),
+        "50",
+      );
+      await user.click(screen.getByRole("button", { name: "Filtrar" }));
+      expect(received.getByText("Mostrando 1–1 de 1")).toBeTruthy();
+      expect(received.queryByText("Ativo 1")).toBeNull();
+      expect(received.getByText("Ativo 50")).toBeTruthy();
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it("uses plural and singular labels for the latest received and upcoming imports", () => {
