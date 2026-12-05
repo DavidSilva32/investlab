@@ -7,6 +7,18 @@ import { toast } from "sonner";
 import { getApiMessage } from "@/lib/api-message";
 import { Button } from "@/components/ui/button";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  adminSupportReasonLabels,
+  adminSupportReasons,
+  type AdminSupportReason,
+} from "@/backend/security/admin-audit";
+import {
   Command,
   CommandEmpty,
   CommandGroup,
@@ -33,6 +45,9 @@ export function AdminSupportViewControl() {
   const [data, setData] = useState<ControlData>();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [pendingTarget, setPendingTarget] = useState<SupportTarget | null>(
+    null,
+  );
 
   const load = useCallback(async () => {
     try {
@@ -71,14 +86,16 @@ export function AdminSupportViewControl() {
   if (!data) return null;
   const currentTarget = data.supportView?.target;
 
-  async function selectTarget(targetUserId: string) {
-    if (!targetUserId) return;
+  async function selectTarget(
+    targetUserId: string,
+    reason: AdminSupportReason,
+  ) {
     setBusy(true);
     try {
       const response = await fetch("/api/admin/support-view", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ targetUserId }),
+        body: JSON.stringify({ targetUserId, reason }),
       });
       const body = await response.json();
       if (!response.ok)
@@ -99,6 +116,7 @@ export function AdminSupportViewControl() {
         }),
       );
       setOpen(false);
+      setPendingTarget(null);
       toast.success("Visualização de suporte iniciada.");
       router.refresh();
     } catch (error) {
@@ -150,7 +168,11 @@ export function AdminSupportViewControl() {
                   <CommandItem
                     key={target.id}
                     value={`${target.name} ${target.email}`}
-                    onSelect={() => void selectTarget(target.id)}
+                    onSelect={() => {
+                      if (!target.id) return;
+                      setOpen(false);
+                      setPendingTarget(target);
+                    }}
                     disabled={busy}
                   >
                     <span className="min-w-0 flex-1">
@@ -171,6 +193,37 @@ export function AdminSupportViewControl() {
           </Command>
         </PopoverContent>
       </Popover>
+      {pendingTarget ? (
+        <Dialog
+          open
+          onOpenChange={() => {
+            if (!busy) setPendingTarget(null);
+          }}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Motivo do acesso</DialogTitle>
+              <DialogDescription>
+                Escolha por que você vai visualizar a conta de{" "}
+                {pendingTarget.name}.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-2">
+              {adminSupportReasons.map((reason) => (
+                <Button
+                  key={reason}
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => void selectTarget(pendingTarget.id, reason)}
+                >
+                  {adminSupportReasonLabels[reason]}
+                </Button>
+              ))}
+            </div>
+          </DialogContent>
+        </Dialog>
+      ) : null}
     </>
   );
 }

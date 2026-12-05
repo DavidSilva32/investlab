@@ -1,3 +1,4 @@
+import { adminAuditRepository } from "@/backend/repositories/admin-audit.repository";
 import { screenerMarketController } from "@/backend/controllers/screener-market.controller";
 import { screenerSyncController } from "@/backend/controllers/screener-sync.controller";
 import { stockAnalysisController } from "@/backend/controllers/stock-analysis.controller";
@@ -158,6 +159,17 @@ export const GET = withApiRequestLogging(
           },
         },
       );
+    }
+
+    if (task === "fundamentals") {
+      try {
+        await adminAuditRepository.purgeExpired();
+      } catch (error) {
+        logger.warn("admin_audit_retention_failed", {
+          requestId,
+          errorType: error instanceof Error ? error.name : typeof error,
+        });
+      }
     }
 
     try {

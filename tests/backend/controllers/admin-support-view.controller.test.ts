@@ -114,7 +114,10 @@ describe("AdminSupportViewController", () => {
       expiresAt,
     });
     const response = await controller.start(
-      request("/api/admin/support-view", "POST", { targetUserId: target.id }),
+      request("/api/admin/support-view", "POST", {
+        targetUserId: target.id,
+        reason: "HELP_REQUEST",
+      }),
     );
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
@@ -135,7 +138,10 @@ describe("AdminSupportViewController", () => {
       expiresAt: new Date("2026-10-16T14:00:00Z"),
     });
     const response = await controller.start(
-      request("/api/admin/support-view", "POST", { targetUserId: target.id }),
+      request("/api/admin/support-view", "POST", {
+        targetUserId: target.id,
+        reason: "HELP_REQUEST",
+      }),
     );
     expect(response.headers.get("set-cookie")).toContain("Secure");
   });
@@ -145,7 +151,7 @@ describe("AdminSupportViewController", () => {
       request(
         "/api/admin/support-view",
         "POST",
-        { targetUserId: target.id },
+        { targetUserId: target.id, reason: "HELP_REQUEST" },
         {
           ...sameOriginHeaders,
           origin: "https://attacker.test",
@@ -157,7 +163,7 @@ describe("AdminSupportViewController", () => {
       request(
         "/api/admin/support-view",
         "POST",
-        { targetUserId: target.id },
+        { targetUserId: target.id, reason: "HELP_REQUEST" },
         {
           "content-type": "application/json",
         },
@@ -168,7 +174,7 @@ describe("AdminSupportViewController", () => {
       request(
         "/api/admin/support-view",
         "POST",
-        { targetUserId: target.id },
+        { targetUserId: target.id, reason: "HELP_REQUEST" },
         {
           ...sameOriginHeaders,
           origin: "https://[invalid-host",
@@ -197,6 +203,160 @@ describe("AdminSupportViewController", () => {
     expect(mocks.service.start).not.toHaveBeenCalled();
   });
 
+  it("records the reason before issuing a support cookie, without recording the token", async () => {
+    const append = vi.fn().mockResolvedValue(undefined);
+    const audited = new AdminSupportViewController({
+      append,
+      appendMany: append,
+    });
+    mocks.service.start.mockResolvedValue({
+      token: "synthetic-signed-token",
+      target,
+      expiresAt: new Date("2026-10-16T14:00:00Z"),
+    });
+    expect(
+      (
+        await audited.start(
+          request("/api/admin/support-view", "POST", {
+            targetUserId: target.id,
+            reason: "CHECK_ACCESS",
+          }),
+        )
+      ).status,
+    ).toBe(200);
+    expect(append).toHaveBeenCalledExactlyOnceWith([
+      {
+        actorId: admin.id,
+        targetId: target.id,
+        action: "SUPPORT_STARTED",
+        result: "APPLIED",
+        supportReason: "CHECK_ACCESS",
+      },
+    ]);
+    append.mockRejectedValueOnce(new Error("audit unavailable"));
+    const refused = await audited.start(
+      request("/api/admin/support-view", "POST", {
+        targetUserId: target.id,
+        reason: "HELP_REQUEST",
+      }),
+    );
+    expect(refused.status).toBe(500);
+    expect(refused.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("records the old support end and new start together when switching", async () => {
+    const append = vi.fn();
+    const appendMany = vi.fn().mockResolvedValue(undefined);
+    const audited = new AdminSupportViewController({ append, appendMany });
+    mocks.service.start.mockResolvedValue({
+      token: "replacement-fixture",
+      target,
+      expiresAt: new Date("2026-10-16T14:00:00Z"),
+    });
+    mocks.service.getActive.mockResolvedValueOnce({
+      targetUserId: "previous-fixture",
+    });
+    const response = await audited.start(
+      request(
+        "/api/admin/support-view",
+        "POST",
+        {
+          targetUserId: target.id,
+          reason: "HELP_REQUEST",
+        },
+        {
+          ...sameOriginHeaders,
+          cookie: `investlab-support-view=${"e".repeat(40)}.${"f".repeat(43)}`,
+        },
+      ),
+    );
+    expect(response.status).toBe(200);
+    expect(appendMany).toHaveBeenCalledExactlyOnceWith([
+      {
+        actorId: admin.id,
+        targetId: "previous-fixture",
+        action: "SUPPORT_ENDED",
+        result: "APPLIED",
+      },
+      {
+        actorId: admin.id,
+        targetId: target.id,
+        action: "SUPPORT_STARTED",
+        result: "APPLIED",
+        supportReason: "HELP_REQUEST",
+      },
+    ]);
+  });
+
+  it("logs an unavailable support target as denied without storing the submitted identifier", async () => {
+    const append = vi.fn().mockResolvedValue(undefined);
+    const audited = new AdminSupportViewController({
+      append,
+      appendMany: vi.fn(),
+    });
+    mocks.service.start.mockRejectedValueOnce(
+      new ApplicationError("Conta indisponível.", 404),
+    );
+    const response = await audited.start(
+      request("/api/admin/support-view", "POST", {
+        targetUserId: "unverified-fixture",
+        reason: "INVESTIGATE_ISSUE",
+      }),
+    );
+    expect(response.status).toBe(404);
+    expect(append).toHaveBeenCalledExactlyOnceWith({
+      actorId: admin.id,
+      targetId: null,
+      action: "SUPPORT_STARTED",
+      result: "DENIED",
+      supportReason: "INVESTIGATE_ISSUE",
+    });
+  });
+
+  it("lets an admin exit support mode even if recording the end fails", async () => {
+    const append = vi.fn().mockRejectedValue(new Error("audit unavailable"));
+    const audited = new AdminSupportViewController({
+      append,
+      appendMany: append,
+    });
+    mocks.service.getActive.mockResolvedValue({ targetUserId: target.id });
+    const response = await audited.end(
+      request("/api/admin/support-view", "DELETE", undefined, {
+        ...sameOriginHeaders,
+        cookie: `investlab-support-view=${"e".repeat(40)}.${"f".repeat(43)}`,
+      }),
+    );
+    expect(response.headers.get("set-cookie")).toContain("Max-Age=0");
+    expect(append).toHaveBeenCalledWith({
+      actorId: admin.id,
+      targetId: target.id,
+      action: "SUPPORT_ENDED",
+      result: "APPLIED",
+    });
+  });
+
+  it("clears invalid support tokens and handles non-Error audit failures safely", async () => {
+    const append = vi.fn().mockRejectedValue(17);
+    const controller = new AdminSupportViewController({
+      append,
+      appendMany: vi.fn(),
+    });
+    const ending = request("/api/admin/support-view", "DELETE", undefined, {
+      ...sameOriginHeaders,
+      cookie: `investlab-support-view=${"e".repeat(40)}.${"f".repeat(43)}`,
+    });
+    mocks.service.getActive.mockResolvedValueOnce(null);
+    expect((await controller.end(ending)).headers.get("set-cookie")).toContain(
+      "Max-Age=0",
+    );
+    expect(append).not.toHaveBeenCalled();
+    mocks.service.getActive.mockResolvedValueOnce({ targetUserId: target.id });
+    expect((await controller.end(ending)).headers.get("set-cookie")).toContain(
+      "Max-Age=0",
+    );
+    expect(append).toHaveBeenCalledOnce();
+  });
+
   it("clears the browser cookie on stop and replaces it when switching targets", async () => {
     mocks.service.start.mockResolvedValue({
       token: `${"e".repeat(40)}.${"f".repeat(43)}`,
@@ -206,7 +366,7 @@ describe("AdminSupportViewController", () => {
     const switchingRequest = request(
       "/api/admin/support-view",
       "POST",
-      { targetUserId: target.id },
+      { targetUserId: target.id, reason: "HELP_REQUEST" },
       {
         ...sameOriginHeaders,
         cookie: `investlab-support-view=${"f".repeat(40)}.${"g".repeat(43)}`,
