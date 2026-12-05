@@ -341,6 +341,8 @@ export class FinancialStatementImportRepository {
               accountAlias: input.accountAlias?.trim() || null,
               coverageStart,
               coverageEnd,
+              declaredStart: input.declaredPeriod?.start ?? null,
+              declaredEnd: input.declaredPeriod?.end ?? null,
             })
             .onConflictDoNothing()
             .returning({

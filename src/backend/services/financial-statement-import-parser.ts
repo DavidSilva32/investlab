@@ -230,6 +230,29 @@ function explicitAccountLabel(rows: StatementRawValue[][], headerRow: number) {
   return values[0]!;
 }
 
+export type DeclaredStatementPeriod = { start: string; end: string };
+
+function explicitStatementPeriod(
+  rows: StatementRawValue[][],
+  headerRow: number,
+): DeclaredStatementPeriod | null {
+  const periodLabels = new Set(["periodo", "periodo do extrato"]);
+  const declarations = rows
+    .slice(0, headerRow)
+    .filter((row) => periodLabels.has(normalizeHeader(row[0])));
+  // A missing, repeated or ambiguous declaration is not coverage evidence.
+  if (declarations.length !== 1) return null;
+  const value = String(declarations[0]![1] ?? "").trim();
+  const range =
+    /^(\d{1,2}\/\d{1,2}\/\d{4})\s+(?:a|até)\s+(\d{1,2}\/\d{1,2}\/\d{4})$/i.exec(
+      value,
+    );
+  if (!range) return null;
+  const start = parseDate(range[1]!, "DMY");
+  const end = parseDate(range[2]!, "DMY");
+  return start && end && start <= end ? { start, end } : null;
+}
+
 export function parseStatementFile(
   fileName: string,
   buffer: Buffer,
@@ -238,6 +261,7 @@ export function parseStatementFile(
   headers: string[];
   rows: StatementRawRow[];
   detectedAccountLabel: string | null;
+  declaredPeriod: DeclaredStatementPeriod | null;
 } {
   if (!/\.(csv|xls|xlsx)$/i.test(fileName)) {
     throw new ApplicationError("Use um arquivo CSV, XLS ou XLSX.", 400);
@@ -345,6 +369,7 @@ export function parseStatementFile(
     headers,
     rows: rawRows,
     detectedAccountLabel,
+    declaredPeriod: explicitStatementPeriod(matrix, headerRow),
   };
 }
 

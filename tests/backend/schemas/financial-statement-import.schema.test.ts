@@ -23,6 +23,21 @@ describe("statementConfirmSchema", () => {
     });
   });
 
+  it.each([
+    [{ start: "2026-11-01", end: "2026-11-30" }, true],
+    [{ start: "2026-11-30", end: "2026-11-01" }, false],
+    [{ start: "2026-11-01" }, false],
+    [null, true],
+  ])(
+    "validates optional file-declared boundaries (%j)",
+    (declaredPeriod, valid) => {
+      expect(
+        statementConfirmSchema.safeParse({ ...validInput, declaredPeriod })
+          .success,
+      ).toBe(valid);
+    },
+  );
+
   it("accepts the category-memory option and nullable categories for duplicate rows", () => {
     expect(
       statementConfirmSchema.parse({

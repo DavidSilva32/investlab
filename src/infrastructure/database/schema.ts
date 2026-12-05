@@ -991,6 +991,8 @@ export const financialStatementImports = pgTable(
     accountAlias: varchar({ length: 80 }),
     coverageStart: date(),
     coverageEnd: date(),
+    declaredStart: date(),
+    declaredEnd: date(),
     importedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -1005,6 +1007,10 @@ export const financialStatementImports = pgTable(
     check(
       "financial_statement_imports_coverage_pair_check",
       sql`(${table.coverageStart} is null and ${table.coverageEnd} is null) or (${table.coverageStart} is not null and ${table.coverageEnd} is not null and ${table.coverageStart} <= ${table.coverageEnd})`,
+    ),
+    check(
+      "financial_statement_imports_declared_pair_check",
+      sql`(${table.declaredStart} is null and ${table.declaredEnd} is null) or (${table.declaredStart} is not null and ${table.declaredEnd} is not null and ${table.declaredStart} <= ${table.declaredEnd})`,
     ),
   ],
 );

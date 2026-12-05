@@ -24,6 +24,8 @@ function displayMonth(value: string) {
   return monthFormatter.format(new Date(`${value}-01T00:00:00Z`));
 }
 
+const dateFormatter = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" });
+
 const displayAmount = (value: string | null) =>
   value === null ? "Sem registro" : formatCurrencyCents(decimalToCents(value));
 
@@ -35,6 +37,9 @@ export function FinancialMonthlyClose({
   summary,
   expenses,
   previous,
+  lastRegisteredOn = null,
+  hasReviewItems = false,
+  declaredStatementPeriods = [],
 }: {
   month: string;
   monthInProgress: boolean;
@@ -48,6 +53,9 @@ export function FinancialMonthlyClose({
   };
   expenses: CategoryAmount[];
   previous?: { month: string; expenses: CategoryAmount[] };
+  lastRegisteredOn?: string | null;
+  hasReviewItems?: boolean;
+  declaredStatementPeriods?: Array<{ start: string; end: string }>;
 }) {
   const previousAmounts = new Map(
     previous?.expenses.map((row) => [
@@ -94,6 +102,57 @@ export function FinancialMonthlyClose({
               {displayMonth(month)} ·{" "}
               {monthInProgress ? "Resumo parcial" : "Resumo dos registros"}
             </p>
+            <section
+              aria-label="Conferência do mês"
+              className="space-y-1 rounded-lg border p-3"
+            >
+              {hasReviewItems ? (
+                <a
+                  href="#pendencias-de-conferencia"
+                  className="inline-flex min-h-10 items-center font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  Ver pendências de conferência
+                </a>
+              ) : null}
+              {lastRegisteredOn ? (
+                <p>
+                  Último lançamento com data:{" "}
+                  <time dateTime={lastRegisteredOn} className="font-medium">
+                    {dateFormatter.format(
+                      new Date(`${lastRegisteredOn}T00:00:00Z`),
+                    )}
+                  </time>
+                </p>
+              ) : (
+                <p>Ainda não há lançamento com data neste mês.</p>
+              )}
+              {declaredStatementPeriods.length ? (
+                <div className="text-muted-foreground">
+                  <p>Períodos informados nos extratos:</p>
+                  <ul className="space-y-1">
+                    {declaredStatementPeriods.map(({ start, end }) => (
+                      <li key={`${start}:${end}`}>
+                        <time dateTime={start}>
+                          {dateFormatter.format(new Date(`${start}T00:00:00Z`))}
+                        </time>
+                        {" a "}
+                        <time dateTime={end}>
+                          {dateFormatter.format(new Date(`${end}T00:00:00Z`))}
+                        </time>
+                      </li>
+                    ))}
+                  </ul>
+                  <p>
+                    Isso não indica que todos os lançamentos do mês foram
+                    conferidos.
+                  </p>
+                </div>
+              ) : (
+                <p className="text-muted-foreground">
+                  O período coberto pelo extrato não está confirmado.
+                </p>
+              )}
+            </section>
             <div className="grid gap-3 sm:grid-cols-2">
               <section className="min-w-0 rounded-lg border bg-muted/20 p-3">
                 <h3 className="font-medium">Realizado</h3>

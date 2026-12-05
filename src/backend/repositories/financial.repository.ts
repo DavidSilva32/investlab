@@ -20,6 +20,7 @@ import {
   financialEntries,
   financialEntryRelations,
   financialRecurrences,
+  financialStatementImports,
 } from "@/infrastructure/database/schema";
 import { financialMonthCloseRepository } from "@/backend/repositories/financial-month-close.repository";
 
@@ -84,6 +85,30 @@ export class FinancialRepository {
         ),
       )
       .orderBy(asc(financialCategories.kind), asc(displayName));
+  }
+
+  async listDeclaredStatementPeriods(startDate: string, endDate: string) {
+    const userId = requireDataOwnerId();
+    const imports = financialStatementImports;
+    const periods = await getDatabaseClient()
+      .selectDistinct({
+        start: imports.declaredStart,
+        end: imports.declaredEnd,
+      })
+      .from(imports)
+      .where(
+        and(
+          eq(imports.userId, userId),
+          eq(imports.source, "ACCOUNT"),
+          lte(imports.declaredStart, endDate),
+          gte(imports.declaredEnd, startDate),
+        ),
+      )
+      .orderBy(desc(imports.declaredStart), desc(imports.declaredEnd))
+      .limit(5);
+    return periods.flatMap(({ start, end }) =>
+      start && end ? [{ start, end }] : [],
+    );
   }
 
   async listEntries(startDate: string, endDate: string) {

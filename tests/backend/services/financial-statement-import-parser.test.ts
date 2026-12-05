@@ -42,6 +42,10 @@ describe("financial statement import parser", () => {
       "Saldo",
     ]);
     expect(parsed.detectedAccountLabel).toBe("Conta de teste");
+    expect(parsed.declaredPeriod).toEqual({
+      start: "2026-11-01",
+      end: "2026-11-30",
+    });
     expect(parsed.rows).toHaveLength(2);
     expect(parsed.rows[0]).toMatchObject({
       sourceRow: 7,
@@ -53,6 +57,33 @@ describe("financial statement import parser", () => {
       ],
     });
   });
+
+  it.each([
+    [
+      "Período do extrato;1/11/2026 até 9/11/2026",
+      { start: "2026-11-01", end: "2026-11-09" },
+    ],
+    ["Período;10/11/2026 a 1/11/2026", null],
+    ["Período;31/11/2026 a 9/12/2026", null],
+    ["Período;01/11/2026 a 31/11/2026", null],
+    ["Período;novembro de 2026", null],
+    [
+      "Período;01/11/2026 a 30/11/2026\nPeríodo do extrato;10/11/2026 a 12/11/2026",
+      null,
+    ],
+    ["Período;", null],
+    ["Gerado;01/11/2026 a 30/11/2026", null],
+  ])(
+    "distinguishes explicit, valid ranges from movement dates (%s)",
+    (preamble, expected) => {
+      const file = Buffer.from(
+        `${preamble}\nData;Descrição;Valor\n14/11/2026;Mercado;-25`,
+      );
+      expect(parseStatementFile("extrato.csv", file).declaredPeriod).toEqual(
+        expected,
+      );
+    },
+  );
 
   it("parses signed Brazilian currency into actual income and expense entries", () => {
     const parsed = parseStatementFile(

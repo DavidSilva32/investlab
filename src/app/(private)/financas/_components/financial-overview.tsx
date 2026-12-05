@@ -6,6 +6,7 @@ import {
   type FinancialEntryDraft,
 } from "@/app/(private)/financas/_components/financial-entry-dialog";
 import { FinancialEntriesTable } from "@/app/(private)/financas/_components/financial-entries-table";
+import { latestRecordedEntryDate } from "@/lib/financial-close-evidence";
 import { FinancialMonthlyClose } from "@/app/(private)/financas/_components/financial-monthly-close";
 import { FinancialHistory } from "@/app/(private)/financas/_components/financial-history";
 import { FinancialCategoryChart } from "@/app/(private)/financas/_components/financial-category-chart";
@@ -128,6 +129,7 @@ type Overview = {
     expenses: Overview["categoryBreakdown"]["expenses"];
   };
   entries: Entry[];
+  declaredStatementPeriods?: Array<{ start: string; end: string }>;
   transferCandidates: Array<{
     entryId: string;
     relatedEntryId: string;
@@ -489,6 +491,11 @@ export function FinancialOverview() {
             summary={overview.data.summary}
             expenses={data?.categoryBreakdown?.expenses ?? []}
             previous={overview.data.previousExpenseBreakdown}
+            lastRegisteredOn={latestRecordedEntryDate(month, allEntries)}
+            declaredStatementPeriods={data?.declaredStatementPeriods}
+            hasReviewItems={Boolean(
+              data?.transferCandidates?.length || data?.reversalReviews?.length,
+            )}
           />
           <FinancialCategoryChart
             income={data?.categoryBreakdown?.income ?? []}
