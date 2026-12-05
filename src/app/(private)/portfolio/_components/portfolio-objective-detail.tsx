@@ -1,11 +1,21 @@
 "use client";
 
-import { ArrowRight, Info, PiggyBank, Target } from "lucide-react";
+import { ArrowRight, ChevronDown, Info, PiggyBank, Target } from "lucide-react";
 import Link from "next/link";
+import { useId, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
+import { decimalToCents } from "@/lib/portfolio-money";
+import { isValidValuationDate } from "@/lib/valuation-date";
 import { formatCurrency } from "@/lib/utils";
 import type { PortfolioObjective } from "./portfolio-objective-card";
 import {
@@ -16,6 +26,109 @@ import {
 function formatDisplayDate(value: string) {
   const [year, month, day] = value.split("-");
   return year && month && day ? `${day}/${month}/${year}` : value;
+}
+
+const maxMonthlyCents = 100_000_000_000_000n;
+
+function parseMonthlyContribution(value: string) {
+  const trimmed = value.trim();
+  if (!/^(?:\d{1,13}|\d{1,3}(?:\.\d{3}){1,4})(?:,\d{1,2})?$/.test(trimmed)) {
+    return null;
+  }
+  const cents = decimalToCents(trimmed.replaceAll(".", "").replace(",", "."));
+  return cents !== null && cents > 0n && cents <= maxMonthlyCents
+    ? cents
+    : null;
+}
+
+function ObjectiveTimeline({ objective }: { objective: PortfolioObjective }) {
+  const id = useId();
+  const [monthlyInput, setMonthlyInput] = useState("");
+  const tracking = objective.balanceTracking;
+  const target = decimalToCents(objective.targetAmount);
+  const observed =
+    tracking &&
+    /^\d{1,15}$/.test(tracking.observedAmountCents) &&
+    isValidValuationDate(tracking.observedOn)
+      ? BigInt(tracking.observedAmountCents)
+      : null;
+  const remaining =
+    target !== null && target > 0n && observed !== null
+      ? target - observed
+      : null;
+  const contribution = parseMonthlyContribution(monthlyInput);
+  const invalid = monthlyInput.trim() !== "" && contribution === null;
+  const months =
+    remaining !== null && remaining > 0n && contribution !== null
+      ? (remaining + contribution - 1n) / contribution
+      : null;
+
+  return (
+    <Collapsible className="rounded-lg border px-3">
+      <CollapsibleTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          className="group h-11 w-full justify-between px-1 text-sm"
+        >
+          Simular prazo da meta
+          <ChevronDown
+            aria-hidden="true"
+            className="size-4 transition-transform group-data-[state=open]:rotate-180"
+          />
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="space-y-3 pb-3">
+        {remaining === null ? (
+          <p className="text-sm text-muted-foreground">
+            Para estimar o prazo, defina uma meta e informe o saldo com a data.
+          </p>
+        ) : remaining <= 0n ? (
+          <p className="text-sm">O saldo informado já alcança a meta.</p>
+        ) : (
+          <>
+            <div className="max-w-xs space-y-2">
+              <Label htmlFor={id}>Aporte mensal para simular (R$)</Label>
+              <Input
+                id={id}
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                maxLength={22}
+                placeholder="Ex.: 250,00"
+                value={monthlyInput}
+                aria-invalid={invalid || undefined}
+                aria-describedby={invalid ? `${id}-error` : undefined}
+                onChange={(event) => setMonthlyInput(event.target.value)}
+              />
+              {invalid && (
+                <p id={`${id}-error`} className="text-sm text-destructive">
+                  Informe de R$ 0,01 a R$ 1 trilhão, com até duas casas
+                  decimais.
+                </p>
+              )}
+            </div>
+            <p
+              role="status"
+              className={months === null ? "sr-only" : "text-sm font-semibold"}
+            >
+              {months === null
+                ? null
+                : months === 1n
+                  ? "Prazo estimado: 1 mês"
+                  : months > 1_200n
+                    ? "Prazo estimado: mais de 100 anos"
+                    : `Prazo estimado: ${months.toString()} meses`}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Usa o saldo de {formatDisplayDate(tracking?.observedOn ?? "")} e
+              aportes mensais iguais, sem considerar rendimentos. Nada é salvo.
+            </p>
+          </>
+        )}
+      </CollapsibleContent>
+    </Collapsible>
+  );
 }
 
 type Props = {
@@ -188,6 +301,9 @@ export function PortfolioObjectiveDetail({
         saving={balanceSaving}
         onSave={onSaveBalance}
       />
+      {!isReserve && (
+        <ObjectiveTimeline key={objective.id} objective={objective} />
+      )}
       {!isReserve && (
         <Button asChild variant="outline" className="w-full justify-between">
           <Link
