@@ -20,7 +20,13 @@ function isPendingSetup(value: unknown): value is PendingSetup {
   );
 }
 
-export function AuthenticatorSetup({ enabled }: { enabled: boolean }) {
+export function AuthenticatorSetup({
+  enabled,
+  onActivated,
+}: {
+  enabled: boolean;
+  onActivated?: () => void;
+}) {
   const [pending, setPending] = useState<PendingSetup>();
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>();
   const [error, setError] = useState<string>();
@@ -63,6 +69,7 @@ export function AuthenticatorSetup({ enabled }: { enabled: boolean }) {
       ) {
         setRecoveryCodes(pending.recoveryCodes);
         setPending(undefined);
+        onActivated?.();
       } else if (!pending && isPendingSetup(payload)) {
         setPending(payload);
       } else {

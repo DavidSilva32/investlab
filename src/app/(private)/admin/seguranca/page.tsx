@@ -37,7 +37,8 @@ export default async function AdministrativeSecurityPage() {
             </div>
             <p className="max-w-prose text-sm text-muted-foreground">
               Além da senha, use um código de um aplicativo autenticador para
-              proteger a área de administração. Não precisa de e-mail.
+              proteger a sua conta. Você também encontra esta configuração em
+              Meu perfil → Segurança.
             </p>
           </CardHeader>
           <CardContent>

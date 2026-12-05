@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { getAuthenticatedUser } from "@/infrastructure/auth/authorization";
 import PrivateLayout from "@/app/(private)/layout";
 import { ShellUserProvider } from "@/components/app-shell";
+import { readAdminSupportViewToken } from "@/backend/services/admin-support-view.service";
 import { privacyCenterService } from "@/backend/services/privacy-center.service";
 import { TermsAcceptanceGate } from "@/app/(private)/_components/terms-acceptance-gate";
 
@@ -14,6 +15,9 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/infrastructure/auth/authorization", () => ({
   getAuthenticatedUser: vi.fn(),
+}));
+vi.mock("@/backend/services/admin-support-view.service", () => ({
+  readAdminSupportViewToken: vi.fn(() => null),
 }));
 vi.mock("@/backend/services/privacy-center.service", () => ({
   privacyCenterService: { hasAcceptedCurrentTerms: vi.fn() },
@@ -73,8 +77,33 @@ describe("PrivateLayout", () => {
       role: "ADMIN",
       phone: null,
       betaExpiresAt: null,
+      authenticatorEnabled: false,
     });
   });
+
+  it.each([
+    [false, true],
+    [true, undefined],
+  ])(
+    "does not share another account's authenticator while support view is active (%s)",
+    async (support, expected) => {
+      vi.mocked(readAdminSupportViewToken).mockReturnValueOnce(
+        support ? "synthetic-support-view" : null,
+      );
+      vi.mocked(
+        privacyCenterService.hasAcceptedCurrentTerms,
+      ).mockResolvedValueOnce(true);
+      vi.mocked(getAuthenticatedUser).mockResolvedValueOnce({
+        id: "admin-1",
+        name: "Admin fixture",
+        email: "admin@example.test",
+        role: "ADMIN",
+        twoFactorEnabled: true,
+      } as never);
+      const result = await PrivateLayout({ children: "private admin" });
+      expect(result.props.user.authenticatorEnabled).toBe(expected);
+    },
+  );
 
   it("renders only the required Terms gate until the current version is accepted", async () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValueOnce({
