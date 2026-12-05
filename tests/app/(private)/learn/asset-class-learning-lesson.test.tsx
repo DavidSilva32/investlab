@@ -170,12 +170,10 @@ describe("AssetClassLearningLesson", () => {
     expect(
       within(sources).getByText("O fundo recebe esse pagamento"),
     ).toBeTruthy();
-    expect(lesson.question.question).toContain("aluguel de galpões");
+    expect(lesson.question.question).toContain("Quando um galpão fica vazio");
     expect(
       lesson.question.options[lesson.question.correctOptionIndex].text,
-    ).toBe(
-      "O primeiro recebe aluguéis; o segundo recebe pagamentos dos créditos.",
-    );
+    ).toBe("O que recebe aluguel do galpão.");
   });
 
   it("shows visual examples for each asset class", () => {

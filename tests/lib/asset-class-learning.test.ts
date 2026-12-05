@@ -98,54 +98,54 @@ describe("asset class learning links", () => {
   });
 
   it("uses ten final-exam scenarios to practice class-specific analysis steps", () => {
-    const appliedPrompts: Record<StrategyAssetClassId, string[]> = {
+    const appliedPrompts: Record<StrategyAssetClassId, RegExp[]> = {
       fiis: [
-        "Um FII investe principalmente em títulos de crédito ligados a imóveis.",
-        "Ao comparar dois fundos",
-        "Um informe mostra aumento da vacância.",
-        "Um contrato importante está perto do vencimento.",
-        "O preço de uma cota está abaixo do valor patrimonial por cota.",
-        "Um FII anuncia que investe em shoppings e galpões.",
-        "Um fundo tem muitos imóveis, mas a maior parte da receita vem de um inquilino.",
-        "Um fundo distribuiu valores parecidos por vários meses.",
-        "Uma pessoa quer saber se dois FIIs têm exposição parecida a regiões e inquilinos.",
-        "Um FII tem patrimônio total maior que outro.",
+        /compra CRIs/,
+        /mesma empresa/,
+        /vacância física/,
+        /contrato de aluguel/,
+        /valor patrimonial/,
+        /shoppings e galpões/,
+        /60% da receita/,
+        /por cota por mês/,
+        /regiões e inquilinos/,
+        /patrimônio total/,
       ],
       brazilian_equities: [
-        "Uma pessoa compra ações de uma companhia.",
-        "O relatório de uma empresa mostra receita maior e lucro menor.",
-        "Duas empresas têm P/L diferentes.",
-        "Uma empresa mostra lucro maior neste ano",
-        "Uma estimativa de preço teto ficou abaixo da cotação.",
-        "Uma companhia vende alimentos e costuma ter clientes recorrentes.",
-        "Uma empresa mostra lucro no relatório.",
-        "Uma pessoa lê ‘ação preferencial’ e ‘ação ordinária’.",
-        "Uma pessoa quer investir em uma empresa estrangeira pela bolsa brasileira",
-        "O preço de uma ação caiu em um dia.",
+        /comprou ações/,
+        /vendeu mais, mas lucrou menos/,
+        /P\/L diferentes/,
+        /lucro anual subiu/,
+        /preço teto/,
+        /clientes compram toda semana/,
+        /empresa teve lucro/,
+        /ordinárias e preferenciais/,
+        /um BDR/,
+        /caiu em um dia/,
       ],
       international_etfs: [
-        "Dois ETFs têm nomes parecidos.",
-        "Um ETF internacional acompanha um índice",
-        "Você acompanha um ETF internacional em reais",
-        "Um ETF reúne muitos ativos",
-        "Dois ETFs seguem mercados diferentes.",
-        "Um ETF acompanha um índice de ações.",
-        "Uma pessoa quer saber se um ETF distribui exposição a muitas empresas.",
-        "Dois ETFs têm exposições parecidas, mas taxas e custos diferentes.",
-        "Um ETF internacional caiu em reais enquanto a moeda estrangeira subiu.",
-        "Uma pessoa percebe que o ETF segue um setor específico.",
+        /nomes parecidos/,
+        /dólar passa/,
+        /negociado em reais/,
+        /cinco delas somam/,
+        /vários setores/,
+        /para que serve esse índice/i,
+        /mesmas/,
+        /taxas diferentes/,
+        /dólar subiu/,
+        /empresas de tecnologia/,
       ],
       fixed_income: [
-        "Uma pessoa pode precisar do dinheiro antes do vencimento.",
-        "Um produto oferece taxa maior que outro.",
-        "Um título permite venda antes do vencimento.",
-        "Uma pessoa encontra uma ‘caixinha’ no aplicativo.",
-        "A ficha de um título menciona proteção ao investidor.",
-        "Qual frase descreve melhor um CDB?",
-        "Qual diferença simples ajuda a distinguir LCI e LCA?",
-        "Uma pessoa vê uma taxa prefixada e outra ligada a um índice.",
-        "Qual situação descreve melhor uma debênture?",
-        "Uma pessoa separa dinheiro numa caixinha para usar em alguns meses.",
+        /antes do vencimento/,
+        /taxa maior/,
+        /vendê-lo por R\$ 920/,
+        /caixinha/,
+        /menciona uma garantia/,
+        /compra um CDB/,
+        /LCI e LCA/,
+        /100% do CDI/,
+        /oferece debêntures/,
+        /dia 15 às 9h/,
       ],
     };
 
@@ -154,11 +154,9 @@ describe("asset class learning links", () => {
         ({ question }) => question,
       );
       expect(prompts).toHaveLength(10);
-
-      for (const appliedPrompt of appliedPrompts[id]) {
-        expect(prompts.some((prompt) => prompt.startsWith(appliedPrompt))).toBe(
-          true,
-        );
+      expect(new Set(prompts).size).toBe(10);
+      for (const [index, topic] of appliedPrompts[id].entries()) {
+        expect(prompts[index]).toMatch(topic);
       }
     }
   });
@@ -228,6 +226,38 @@ describe("asset class learning links", () => {
       firstAttempt.findIndex(({ isCorrect }) => isCorrect),
     );
     expect(shuffleLearningOptions(options, 0, () => 0)).toHaveLength(4);
+  });
+
+  it("chooses a new slot on retry when a shuffle would keep the answer first", () => {
+    const options = ["A", "B", "C", "D"].map((text) => ({
+      text,
+      explanation: text,
+    }));
+    const result = shuffleLearningOptions(options, 0, () => 0.99, [0, 1, 2, 3]);
+    expect(result.findIndex(({ isCorrect }) => isCorrect)).toBe(3);
+    expect(result.map(({ sourceIndex }) => sourceIndex).sort()).toEqual([
+      0, 1, 2, 3,
+    ]);
+  });
+
+  it("does not make the longest or shortest choice a useful exam shortcut", () => {
+    for (const course of Object.values(assetClassLearningContent)) {
+      expect(course.assessment).toHaveLength(10);
+      let longest = 0;
+      let shortest = 0;
+      for (const item of course.assessment) {
+        const correct = item.options[item.correctOptionIndex].text.length;
+        const others = item.options
+          .filter((_, index) => index !== item.correctOptionIndex)
+          .map(({ text }) => text.length);
+        if (correct > Math.max(...others)) longest++;
+        if (correct < Math.min(...others)) shortest++;
+        const all = [correct, ...others];
+        expect(Math.max(...all) - Math.min(...all)).toBeLessThanOrEqual(25);
+      }
+      expect(longest).toBeLessThanOrEqual(3);
+      expect(shortest).toBeLessThanOrEqual(3);
+    }
   });
 
   it("scores the final assessment from zero to ten with a seven-point pass mark", () => {

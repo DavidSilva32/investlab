@@ -122,6 +122,28 @@ describe("AssetClassLearningQuiz", () => {
     ).toBe(true);
   });
 
+  it.each([
+    [0.99, 0],
+    [0.35, 1],
+    [0.3, 2],
+    [0, 3],
+  ])(
+    "lets a new attempt put the correct answer in position %i",
+    async (random, position) => {
+      vi.spyOn(Math, "random").mockReturnValue(random);
+      const answered = vi.fn();
+      render(<AssetClassLearningQuiz {...quiz} onAnswered={answered} />);
+      const radios = await screen.findAllByRole("radio");
+      const correct = screen.getByRole("radio", { name: quiz.options[0].text });
+      expect(radios.indexOf(correct)).toBe(position);
+      fireEvent.click(correct);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Conferir resposta" }),
+      );
+      expect(answered).toHaveBeenCalledWith(true, 0);
+    },
+  );
+
   it("confirms a correct choice", async () => {
     render(<AssetClassLearningQuiz {...quiz} />);
 

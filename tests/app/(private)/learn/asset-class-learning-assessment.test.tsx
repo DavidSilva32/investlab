@@ -120,6 +120,38 @@ describe("AssetClassLearningAssessment", () => {
     ).toBeNull();
   });
 
+  it("shuffles again on retake while submitting the original option index", async () => {
+    setReducedMotion(true);
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.99);
+    const onComplete = vi.fn().mockResolvedValue({ score: 10, passed: true });
+    render(
+      <AssetClassLearningAssessment
+        questions={questions.slice(0, 1)}
+        onComplete={onComplete}
+      />,
+    );
+    const correctText = questions[0].options[0].text;
+    const first = await screen.findAllByRole("radio");
+    expect(first[0]).toBe(screen.getByRole("radio", { name: correctText }));
+    await answerQuestion(0, true);
+    fireEvent.click(screen.getByRole("button", { name: "Ver resultado" }));
+    await screen.findByRole("button", { name: "Refazer prova" });
+
+    random.mockReturnValue(0);
+    fireEvent.click(screen.getByRole("button", { name: "Refazer prova" }));
+    const next = await screen.findAllByRole("radio");
+    expect(next[3]).toBe(screen.getByRole("radio", { name: correctText }));
+    await answerQuestion(0, true);
+    fireEvent.click(screen.getByRole("button", { name: "Ver resultado" }));
+    await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(2));
+    expect(
+      onComplete.mock.calls.map(([submission]) => submission.answers),
+    ).toEqual([[0], [0]]);
+    expect(onComplete.mock.calls[0][0].attemptId).not.toBe(
+      onComplete.mock.calls[1][0].attemptId,
+    );
+  });
+
   it("does not celebrate a second passing attempt in the same visit", async () => {
     setReducedMotion(false);
     const onComplete = vi.fn().mockResolvedValue({ score: 10, passed: true });
