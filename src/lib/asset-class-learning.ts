@@ -483,36 +483,31 @@ export const assetClassLearningContent: Record<
         ),
       },
       {
-        title: "Comece entendendo o negócio e os resultados",
+        title: "A empresa vendeu. Quanto deu de lucro?",
         content:
-          "Receita mostra vendas ou serviços; lucro é o que sobra depois de reconhecer custos e despesas. Antes dos números, pergunte o que a empresa vende e de quem vem a receita. Uma demanda que costuma se repetir pode ajudar a entender o negócio, mas não torna a empresa imune a crises, concorrência, dívida ou mudanças no setor.",
+          "Receita é o valor das vendas feitas no período, mesmo que parte seja recebida depois. Lucro é o que sobra da receita depois dos custos, despesas e impostos. Caixa conta o que de fato entrou e saiu.",
         examples: [
           {
             title: "Uma padaria",
             icon: "building",
             description:
-              "O dinheiro das vendas é receita. Depois de pagar ingredientes, equipe, aluguel e outras despesas, o resultado pode ser lucro ou prejuízo.",
+              "Vendeu R$ 1.000 no mês, recebeu R$ 800 e teve R$ 700 de despesas pagas. Nesse exemplo, deu R$ 300 de lucro e entraram R$ 100 a mais do que saíram.",
           },
           {
             title: "Demanda recorrente",
             icon: "trend",
             description:
-              "Contas de energia, alimentos e serviços básicos ajudam a ilustrar demandas frequentes. Isso não significa que toda empresa desses setores seja boa ou segura.",
+              "Clientes podem voltar toda semana, mas ter vendas frequentes não torna a empresa imune a crises nem garante lucro.",
           },
         ],
         question: question(
-          "O que o lucro líquido ajuda a entender?",
+          "Uma loja vendeu R$ 1.250, recebeu R$ 1.100 e teve R$ 1.000 em custos e despesas já pagos. Qual foi o lucro neste exemplo?",
+          ["R$ 250", "R$ 100", "R$ 1.100", "R$ 1.250"],
           [
-            "O resultado da empresa depois das despesas reconhecidas no período.",
-            "O dinheiro garantido que cada acionista vai receber.",
-            "A quantidade de ações negociadas na bolsa.",
-            "O preço máximo permitido para a ação.",
-          ],
-          [
-            "Isso. É um resultado contábil do período, não uma promessa de distribuição.",
-            "Lucro pode ser retido e não significa pagamento garantido ao acionista.",
-            "Volume negociado é uma informação de mercado diferente.",
-            "Preço teto depende de metodologia e premissas; não é um limite oficial.",
+            "Isso! R$ 1.250 de vendas menos R$ 1.000 de custos e despesas dá R$ 250 de lucro.",
+            "R$ 100 é o que entrou menos o que saiu do caixa. O lucro usa o valor das vendas do período.",
+            "R$ 1.100 é quanto a loja recebeu. Para achar o lucro, comece pelas vendas e tire os custos e despesas.",
+            "R$ 1.250 é a receita das vendas. Ainda falta tirar R$ 1.000 em custos e despesas.",
           ],
         ),
       },
@@ -710,6 +705,10 @@ export const assetClassLearningContent: Record<
       ),
     ],
     sources: [
+      {
+        label: "CVM: lucro e fluxos de caixa (CPC 03)",
+        href: "https://conteudo.cvm.gov.br/export/sites/cvm/menu/regulados/normascontabeis/cpc/CPC_03_R2_rev_14.pdf",
+      },
       {
         label: "Portal do Investidor: Ações",
         href: "https://www.gov.br/investidor/pt-br/investir/tipos-de-investimentos/acoes",

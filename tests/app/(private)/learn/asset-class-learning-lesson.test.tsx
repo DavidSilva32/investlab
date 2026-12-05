@@ -121,6 +121,17 @@ describe("AssetClassLearningLesson", () => {
     ).toBeNull();
   });
 
+  it("teaches profit using different amounts from cash", () => {
+    const lesson =
+      assetClassLearningContent.brazilian_equities.courseLessons[1];
+    const correct = lesson.question.options[lesson.question.correctOptionIndex];
+    expect(correct.text).toBe("R$ 250");
+    expect(
+      lesson.question.options.find((choice) => choice.text === "R$ 100")
+        ?.explanation,
+    ).toContain("entrou menos o que saiu do caixa");
+  });
+
   it("compares two exchange-rate conversions in the ETF lesson", () => {
     const lesson =
       assetClassLearningContent.international_etfs.courseLessons[2];
@@ -320,11 +331,11 @@ describe("AssetClassLearningLesson", () => {
     [
       "brazilian_equities",
       1,
-      "O resultado começa no negócio",
-      "Empresa",
+      "Veja os três números da padaria",
       "Receita",
       "Lucro",
-      "Após despesas",
+      "Caixa",
+      "R$ 800 − R$ 700 = R$ 100",
     ],
     [
       "brazilian_equities",
