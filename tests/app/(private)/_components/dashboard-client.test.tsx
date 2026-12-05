@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -29,7 +30,16 @@ vi.mock("@/app/(private)/_components/dashboard-finances-card", () => ({
       history: mocks.history,
     },
   }),
-  DashboardFinancesCard: () => <p>Resumo financeiro do dashboard</p>,
+  DashboardFinancesCard: ({
+    offerFirstEntry,
+  }: {
+    offerFirstEntry?: boolean;
+  }) => (
+    <>
+      <p>Resumo financeiro do dashboard</p>
+      {offerFirstEntry && <p>Atalho financeiro antecipado habilitado</p>}
+    </>
+  ),
 }));
 
 vi.mock("@/app/(private)/_components/dashboard-bills-card", () => ({
@@ -220,6 +230,65 @@ describe("DashboardClient", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/portfolio/objectives");
     expect(fetchMock).not.toHaveBeenCalledWith("/api/learning/progress");
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers the single first-entry fallback while the portfolio is pending", async () => {
+    mocks.financeCompleteness = "no_data";
+    mocks.history = {
+      months: [{ expectedRecordCount: 0, actualRecordCount: 0 }],
+    };
+    let resolvePortfolio!: (response: {
+      ok: boolean;
+      json: () => Promise<unknown>;
+    }) => void;
+    const pendingPortfolio = new Promise<{
+      ok: boolean;
+      json: () => Promise<unknown>;
+    }>((resolve) => {
+      resolvePortfolio = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        url === "/api/portfolio" ? pendingPortfolio : dashboardResponse(url),
+      ),
+    );
+    renderDashboard();
+
+    expect(
+      screen.getByText("Atalho financeiro antecipado habilitado"),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("link", { name: "Organizar meu mês" }),
+    ).toBeNull();
+    await act(async () => {
+      resolvePortfolio(await jsonResponse(overview));
+    });
+
+    expect(
+      await screen.findByRole("link", { name: "Organizar meu mês" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText("Atalho financeiro antecipado habilitado"),
+    ).toBeNull();
+  });
+
+  it("does not lose the first-entry fallback if the portfolio fails", async () => {
+    mocks.financeCompleteness = "no_data";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        url === "/api/portfolio"
+          ? jsonResponse({ message: "Carteira indisponível." }, false)
+          : dashboardResponse(url),
+      ),
+    );
+    renderDashboard();
+
+    expect(await screen.findByText("Carteira indisponível.")).toBeTruthy();
+    expect(
+      screen.getByText("Atalho financeiro antecipado habilitado"),
+    ).toBeTruthy();
   });
 
   it("passes the confirmed empty financial month to dashboard priorities", async () => {

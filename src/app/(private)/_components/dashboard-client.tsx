@@ -60,10 +60,14 @@ export function DashboardClient({
   const error =
     overviewQuery.error instanceof Error ? overviewQuery.error.message : null;
   const supportCheckError = supportView === "error";
+  const earlyFinanceAction = supportView === false && !openImportOnLoad;
   if (overviewQuery.isError && !overview)
     return (
       <div className="space-y-4">
-        <DashboardFinancesCard query={financeQuery} />
+        <DashboardFinancesCard
+          query={financeQuery}
+          offerFirstEntry={earlyFinanceAction}
+        />
         <div role="alert" className="space-y-3 text-sm text-destructive">
           <p>{error}</p>
           <Button
@@ -80,7 +84,10 @@ export function DashboardClient({
   if (!overview)
     return (
       <div className="space-y-4">
-        <DashboardFinancesCard query={financeQuery} />
+        <DashboardFinancesCard
+          query={financeQuery}
+          offerFirstEntry={earlyFinanceAction}
+        />
         <AppContentSkeleton title="Dashboard" variant="dashboard" />
       </div>
     );
