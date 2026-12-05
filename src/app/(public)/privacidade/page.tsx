@@ -1,5 +1,8 @@
 import { LegalDocumentPage } from "@/app/(public)/_components/legal-document-page";
 import type { LegalDocumentSection } from "@/app/(public)/_components/legal-document-page";
+import { publicUtilityPageMetadata } from "@/lib/public-seo";
+
+export const metadata = publicUtilityPageMetadata("/privacidade");
 
 const sections: LegalDocumentSection[] = [
   {

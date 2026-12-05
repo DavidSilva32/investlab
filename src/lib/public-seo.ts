@@ -42,3 +42,39 @@ export function publicPageMetadata(path: keyof typeof publicPages): Metadata {
     },
   };
 }
+
+const publicUtilityPages = {
+  "/entrar": {
+    title: "Entrar no InvestLab",
+    description:
+      "Acesse sua conta do InvestLab para acompanhar suas finanças e seus investimentos.",
+  },
+  "/cadastro": {
+    title: "Criar conta beta | InvestLab",
+    description:
+      "Crie uma conta para experimentar o beta gratuito do InvestLab.",
+  },
+  "/privacidade": {
+    title: "Política de Privacidade | InvestLab",
+    description:
+      "Entenda quais dados o InvestLab usa e como consultar suas opções de privacidade.",
+  },
+  "/termos-de-uso": {
+    title: "Termos de Uso | InvestLab",
+    description: "Consulte as condições de acesso e uso do InvestLab.",
+  },
+  "/cookies": {
+    title: "Política de Cookies | InvestLab",
+    description:
+      "Veja como o InvestLab usa cookies e como mudar suas preferências no navegador.",
+  },
+} as const;
+
+export function publicUtilityPageMetadata(
+  path: keyof typeof publicUtilityPages,
+): Metadata {
+  return {
+    ...publicUtilityPages[path],
+    robots: { index: false, follow: false },
+  };
+}

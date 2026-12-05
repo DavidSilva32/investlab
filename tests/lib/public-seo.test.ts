@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
-import { publicPageMetadata, publicSiteOrigin } from "@/lib/public-seo";
+import {
+  publicPageMetadata,
+  publicSiteOrigin,
+  publicUtilityPageMetadata,
+} from "@/lib/public-seo";
 
 describe("public InvestLab search metadata", () => {
   it("lists only the canonical presentation and interactive demo", () => {
@@ -32,6 +36,25 @@ describe("public InvestLab search metadata", () => {
         locale: "pt_BR",
         images: [{ url: `${publicSiteOrigin}/videos/visita-investlab.webp` }],
       });
+    },
+  );
+  it.each([
+    ["/entrar", "Entrar no InvestLab"],
+    ["/cadastro", "Criar conta beta | InvestLab"],
+    ["/privacidade", "Política de Privacidade | InvestLab"],
+    ["/termos-de-uso", "Termos de Uso | InvestLab"],
+    ["/cookies", "Política de Cookies | InvestLab"],
+  ] as const)(
+    "labels %s without claiming a canonical or inviting indexation",
+    (path, title) => {
+      const metadata = publicUtilityPageMetadata(path);
+      expect(metadata.title).toBe(title);
+      expect(metadata.description).toBeTruthy();
+      expect(metadata.robots).toEqual({ index: false, follow: false });
+      expect(metadata.alternates).toBeUndefined();
+      expect(sitemap().some(({ url }) => new URL(url).pathname === path)).toBe(
+        false,
+      );
     },
   );
 });
