@@ -9,7 +9,10 @@ import { FinancialEntriesTable } from "@/app/(private)/financas/_components/fina
 import { latestRecordedEntryDate } from "@/lib/financial-close-evidence";
 import { FinancialMonthlyClose } from "@/app/(private)/financas/_components/financial-monthly-close";
 import { FinancialHistory } from "@/app/(private)/financas/_components/financial-history";
-import { FinancialCategoryChart } from "@/app/(private)/financas/_components/financial-category-chart";
+import {
+  FinancialCategoryChart,
+  type FinancialCategorySelection,
+} from "@/app/(private)/financas/_components/financial-category-chart";
 import { FinancialCapacitySimulator } from "@/app/(private)/financas/_components/financial-capacity-simulator";
 import { FinancialStatementImportDialog } from "@/app/(private)/financas/_components/financial-statement-import-dialog";
 import { StatementImportMonthSummary } from "@/app/(private)/financas/_components/statement-import-month-summary";
@@ -101,7 +104,19 @@ type HistoryMonth = {
   recordedBalance: string | null;
   completeness: "recorded_only";
 };
+type CategoryContribution = {
+  categoryId: string;
+  entryId: string;
+  description: string;
+  date: string | null;
+  amount: string;
+  originalAmount: string;
+};
 type Overview = {
+  categoryContributions?: Record<
+    FinancialCategorySelection["kind"],
+    CategoryContribution[]
+  >;
   summary: {
     expectedIncome: string | null;
     realizedIncome: string | null;
@@ -216,12 +231,15 @@ export function FinancialOverview() {
     useState<StatementImportReview | null>(null);
   const [focusedEntryId, setFocusedEntryId] = useState(targetEntry);
   const [selectionFromSearch, setSelectionFromSearch] = useState(false);
+  const [categoryFocus, setCategoryFocus] =
+    useState<FinancialCategorySelection | null>(null);
   const [targetRecurrence, setTargetRecurrence] = useState(
     searchParams.get("recorrencia"),
   );
   const entriesHeading = useRef<HTMLHeadingElement>(null);
 
   function changeMonth(offset: number) {
+    setCategoryFocus(null);
     setImportReview(null);
     setFocusedEntryId(null);
     setMonth((value) => monthShift(value, offset));
@@ -281,6 +299,16 @@ export function FinancialOverview() {
   });
   const data = overview.data;
   const allEntries = data?.entries ?? [];
+  const categoryRows = categoryFocus
+    ? (data?.categoryContributions?.[categoryFocus.kind].filter(
+        (entry) => entry.categoryId === categoryFocus.categoryId,
+      ) ?? [])
+    : [];
+  const categoryTotal = categoryFocus
+    ? data?.categoryBreakdown[categoryFocus.kind].find(
+        (category) => category.categoryId === categoryFocus.categoryId,
+      )?.amount
+    : undefined;
   const savedEntryInMonth = focusedEntryId
     ? data?.entries.find((entry) => entry.id === focusedEntryId)
     : undefined;
@@ -295,14 +323,15 @@ export function FinancialOverview() {
   );
   const overviewLoaded = overview.isSuccess;
   useEffect(() => {
-    if ((focusedEntryId || importReview) && overviewLoaded)
+    if ((focusedEntryId || importReview || categoryFocus) && overviewLoaded)
       entriesHeading.current?.focus();
-  }, [focusedEntryId, importReview, overviewLoaded, month]);
+  }, [focusedEntryId, importReview, categoryFocus, overviewLoaded, month]);
 
   function handleEntrySaved(saved: SavedFinancialEntry) {
     void invalidateFinances(client);
     setFocusedEntryId(null);
     setImportReview(null);
+    setCategoryFocus(null);
     // Use a changed date when editing. Otherwise prefer the recorded date.
     const changedDate = editingEntry
       ? (saved?.actualDate !== editingEntry.actualDate && saved?.actualDate) ||
@@ -394,6 +423,7 @@ export function FinancialOverview() {
             setSavedLocation(null);
             setImportReview(null);
             setSelectionFromSearch(true);
+            setCategoryFocus(null);
             setMonth(entry.date.slice(0, 7));
             setFocusedEntryId(entry.id);
           }}
@@ -409,6 +439,7 @@ export function FinancialOverview() {
               variant="outline"
               className="min-h-11"
               onClick={() => {
+                setCategoryFocus(null);
                 setMonth(savedLocation.month);
                 setSelectionFromSearch(false);
                 setFocusedEntryId(savedLocation.id);
@@ -500,6 +531,15 @@ export function FinancialOverview() {
           <FinancialCategoryChart
             income={data?.categoryBreakdown?.income ?? []}
             expenses={data?.categoryBreakdown?.expenses ?? []}
+            onSelect={
+              data?.categoryContributions
+                ? (selection) => {
+                    setImportReview(null);
+                    setFocusedEntryId(null);
+                    setCategoryFocus(selection);
+                  }
+                : undefined
+            }
           />
           <FinancialMonthlyPortfolioReview month={month} />
           <FinancialEntryReviews
@@ -524,24 +564,51 @@ export function FinancialOverview() {
                 >
                   Lançamentos e vencimentos
                 </h3>
-                {canEdit && !importReview && !focusedEntryId && (
+                {canEdit &&
+                  !importReview &&
+                  !focusedEntryId &&
+                  !categoryFocus && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="min-h-11 max-w-full whitespace-normal text-left"
+                      disabled={monthCsv === null}
+                      onClick={
+                        monthCsv === null
+                          ? undefined
+                          : () => downloadFinancialEntryCsv(month, monthCsv)
+                      }
+                    >
+                      <Download aria-hidden="true" />
+                      Baixar CSV · {monthLabel(month)}
+                    </Button>
+                  )}
+              </div>
+              {categoryFocus && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <p role="status" className="text-sm text-muted-foreground">
+                    {categoryFocus.kind === "income" ? "Entradas" : "Saídas"}{" "}
+                    realizadas: {categoryFocus.categoryName} ·{" "}
+                    {monthLabel(month)}
+                    {categoryTotal !== undefined
+                      ? ` · ${money(categoryTotal)}`
+                      : ""}
+                  </p>
                   <Button
                     type="button"
-                    size="sm"
                     variant="outline"
-                    className="min-h-11 max-w-full whitespace-normal text-left"
-                    disabled={monthCsv === null}
-                    onClick={
-                      monthCsv === null
-                        ? undefined
-                        : () => downloadFinancialEntryCsv(month, monthCsv)
-                    }
+                    size="sm"
+                    className="min-h-11"
+                    onClick={() => {
+                      entriesHeading.current?.focus();
+                      setCategoryFocus(null);
+                    }}
                   >
-                    <Download aria-hidden="true" />
-                    Baixar CSV · {monthLabel(month)}
+                    Ver todos os lançamentos
                   </Button>
-                )}
-              </div>
+                </div>
+              )}
               {importReview && (
                 <div className="flex flex-wrap items-center gap-2">
                   <p role="status" className="text-sm text-muted-foreground">
@@ -603,7 +670,46 @@ export function FinancialOverview() {
               )}
             </CardHeader>
             <CardContent className="min-w-0 overflow-x-auto pt-0">
-              {importReview ? (
+              {categoryFocus ? (
+                categoryRows.length ? (
+                  <ul
+                    aria-label="Lançamentos desta categoria"
+                    className="divide-y"
+                  >
+                    {categoryRows.map((entry) => (
+                      <li
+                        key={entry.entryId}
+                        className="flex flex-wrap items-start justify-between gap-2 py-3 text-sm"
+                      >
+                        <div className="min-w-0">
+                          <p className="break-words font-medium">
+                            {entry.description}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {entry.date?.split("-").reverse().join("/")}
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-semibold tabular-nums">
+                            {money(entry.amount)}
+                          </p>
+                          {Number(entry.originalAmount) !==
+                            Number(entry.amount) && (
+                            <p className="text-xs text-muted-foreground">
+                              Após estornos · original{" "}
+                              {money(entry.originalAmount)}
+                            </p>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="py-3 text-sm text-muted-foreground">
+                    Nenhum lançamento realizado nesta categoria neste mês.
+                  </p>
+                )
+              ) : importReview ? (
                 importedEntries.length ? (
                   <ul
                     className="divide-y"
@@ -726,6 +832,7 @@ export function FinancialOverview() {
         onReview={(review) => {
           setSavedLocation(null);
           setFocusedEntryId(null);
+          setCategoryFocus(null);
           setImportReview(review);
           setMonth(review.month);
         }}

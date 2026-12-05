@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -35,6 +36,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { FinancialOverview } from "@/app/(private)/financas/_components/financial-overview";
+import { queryKeys } from "@/lib/query-keys";
 
 const categoryId = "24e0fa40-0563-4e4e-a52e-64fab0e6f79f";
 const noPortfolioHistory = {
@@ -99,11 +101,14 @@ function renderFinance() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(
-    <QueryClientProvider client={client}>
-      <FinancialOverview />
-    </QueryClientProvider>,
-  );
+  return {
+    ...render(
+      <QueryClientProvider client={client}>
+        <FinancialOverview />
+      </QueryClientProvider>,
+    ),
+    client,
+  };
 }
 
 beforeEach(() => {
@@ -264,6 +269,95 @@ describe("FinancialOverview", () => {
     expect(
       api.request.mock.calls.filter(([, arg]) => arg?.method === "POST"),
     ).toHaveLength(0);
+  });
+
+  it("opens net realized entries from the selected chart category and clears on month change", async () => {
+    state.searchParams = "mes=2026-12&lancamento=not-here";
+    const amount = { categoryId, categoryName: "Moradia", amount: "80.00" };
+    const salary = {
+      categoryId: "salary",
+      categoryName: "Salário",
+      amount: "200.00",
+    };
+    api.request.mockImplementation((url: string) =>
+      url.startsWith("/api/finance-overview")
+        ? Promise.resolve({
+            ...overview,
+            categoryBreakdown: { income: [salary], expenses: [amount] },
+            categoryContributions: {
+              income: [
+                {
+                  categoryId: "salary",
+                  entryId: "e1",
+                  description: "Salário recebido",
+                  date: "2026-12-02",
+                  amount: "200.00",
+                  originalAmount: "200.00",
+                },
+              ],
+              expenses: [
+                {
+                  categoryId,
+                  entryId: "e2",
+                  description: "Aluguel pago",
+                  date: "2026-12-03",
+                  amount: "80.00",
+                  originalAmount: "100.00",
+                },
+              ],
+            },
+          })
+        : Promise.resolve({ recurrences: [], recurrenceOccurrences: [] }),
+    );
+    const { client } = renderFinance();
+    const user = userEvent.setup();
+    const entry = await screen.findByRole("button", {
+      name: "Ver lançamentos de Moradia",
+    });
+    entry.focus();
+    await user.keyboard("{Enter}");
+    const rows = within(
+      await screen.findByRole("list", { name: "Lançamentos desta categoria" }),
+    );
+    expect(rows.getByText("Aluguel pago")).toBeTruthy();
+    expect(rows.getByText(/Após estornos/)).toBeTruthy();
+    expect(rows.queryByText("Salário recebido")).toBeNull();
+    const heading = screen.getByRole("heading", {
+      name: "Lançamentos e vencimentos",
+    });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    await user.click(
+      screen.getByRole("button", { name: "Ver todos os lançamentos" }),
+    );
+    expect(
+      screen.queryByRole("list", { name: "Lançamentos desta categoria" }),
+    ).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "Entradas" }));
+    await user.click(
+      screen.getByRole("button", { name: "Ver lançamentos de Salário" }),
+    );
+    expect(
+      within(
+        screen.getByRole("list", { name: "Lançamentos desta categoria" }),
+      ).getByText("Salário recebido"),
+    ).toBeTruthy();
+    await act(async () => {
+      client.setQueryData(queryKeys.finances.overview("2026-12"), overview);
+    });
+    expect(
+      await screen.findByText(
+        "Nenhum lançamento realizado nesta categoria neste mês.",
+      ),
+    ).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /mês anterior/i }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("list", { name: "Lançamentos desta categoria" }),
+      ).toBeNull(),
+    );
+    expect(
+      api.request.mock.calls.some(([, init]) => Boolean(init?.method)),
+    ).toBe(false);
   });
 
   it("opens the month and focuses the exact account linked from the dashboard", async () => {

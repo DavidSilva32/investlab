@@ -11,6 +11,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatCurrency } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 export type FinancialCategoryAmount = {
   categoryId: string;
@@ -27,12 +28,19 @@ const chartColors = [
   "var(--chart-category-6)",
 ];
 
+export type FinancialCategorySelection = {
+  kind: "expenses" | "income";
+  categoryId: string;
+  categoryName: string;
+};
 export function FinancialCategoryChart({
   income,
   expenses,
+  onSelect,
 }: {
   income: FinancialCategoryAmount[];
   expenses: FinancialCategoryAmount[];
+  onSelect?: (selection: FinancialCategorySelection) => void;
 }) {
   const [kind, setKind] = useState<"expenses" | "income">("expenses");
   const data = kind === "expenses" ? expenses : income;
@@ -138,7 +146,25 @@ export function FinancialCategoryChart({
                       className="size-2.5 shrink-0 rounded-full"
                       style={{ backgroundColor: item.color }}
                     />
-                    <span className="truncate">{item.categoryName}</span>
+                    {onSelect ? (
+                      <Button
+                        type="button"
+                        variant="link"
+                        className="h-auto min-h-11 min-w-0 whitespace-normal p-0 text-left"
+                        aria-label={`Ver lançamentos de ${item.categoryName}`}
+                        onClick={() =>
+                          onSelect({
+                            kind,
+                            categoryId: item.categoryId,
+                            categoryName: item.categoryName,
+                          })
+                        }
+                      >
+                        {item.categoryName}
+                      </Button>
+                    ) : (
+                      <span className="truncate">{item.categoryName}</span>
+                    )}
                   </span>
                   <span className="shrink-0 font-medium tabular-nums">
                     {formatCurrency(item.value)}
