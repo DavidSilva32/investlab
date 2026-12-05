@@ -128,11 +128,11 @@ const lessonVisuals: Record<
 > = {
   fixed_income: {
     1: {
-      title: "Prazo e liquidez definem quando usar o recurso",
+      title: "Separe três datas",
       steps: [
-        { label: "Prazo", detail: "Quando termina", icon: Clock3 },
-        { label: "Liquidez", detail: "Como resgatar", icon: Wallet },
-        { label: "Produto", detail: "Regras de saída", icon: FileSearch },
+        { label: "Conta", detail: "Dia 20 · pagar", icon: Clock3 },
+        { label: "Pedido", detail: "Dia 18 · solicitar", icon: FileSearch },
+        { label: "Dinheiro", detail: "Dia 19 · receber", icon: Wallet },
       ],
     },
     2: {
