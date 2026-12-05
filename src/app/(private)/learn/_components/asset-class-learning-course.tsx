@@ -84,6 +84,14 @@ export function AssetClassLearningCourse({
     ? 100
     : Math.round((step / totalSteps) * 100);
   const completedLessonIds = progress?.completedLessonIds ?? [];
+  const currentLessonId = `lesson-${step + 1}`;
+  const currentLessonSaveStatus = completedLessonIds.includes(currentLessonId)
+    ? "saved"
+    : pendingCheckpoint?.lastLessonId === currentLessonId
+      ? savingProgress
+        ? "saving"
+        : "unsaved"
+      : undefined;
 
   const loadProgress = useCallback(async () => {
     setLoadingProgress(true);
@@ -169,6 +177,8 @@ export function AssetClassLearningCourse({
   function handleLessonAnswered(lessonIndex: number, correct: boolean | null) {
     if (correct !== true) return;
     const lessonId = `lesson-${lessonIndex + 1}`;
+    if (savingProgress || completedLessonIds.includes(lessonId)) return;
+
     const nextCompleted = [...new Set([...completedLessonIds, lessonId])];
     void saveCheckpoint({
       courseId: selectedClass,
@@ -380,6 +390,7 @@ export function AssetClassLearningCourse({
                 question={lesson.question.question}
                 options={lesson.question.options}
                 correctOptionIndex={lesson.question.correctOptionIndex}
+                progressStatus={currentLessonSaveStatus}
                 onAnswered={(correct) => handleLessonAnswered(step, correct)}
               />
             </div>

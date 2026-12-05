@@ -9,6 +9,13 @@ import {
   type ShuffledLearningOption,
 } from "@/lib/asset-class-learning";
 
+const progressMessages = {
+  saving: "Salvando seu progresso…",
+  saved: "Progresso salvo",
+  unsaved:
+    "O acerto continua aqui. Use Tentar salvar novamente para registrar o progresso.",
+} as const;
+
 type AssetClassLearningQuizProps = {
   question: string;
   options: {
@@ -16,6 +23,7 @@ type AssetClassLearningQuizProps = {
     explanation: string;
   }[];
   correctOptionIndex: number;
+  progressStatus?: keyof typeof progressMessages;
   onAnswered?: (
     correct: boolean | null,
     selectedOptionIndex?: number | null,
@@ -26,6 +34,7 @@ export function AssetClassLearningQuiz({
   question,
   options,
   correctOptionIndex,
+  progressStatus,
   onAnswered,
 }: AssetClassLearningQuizProps) {
   const quizId = useId();
@@ -188,13 +197,15 @@ export function AssetClassLearningQuiz({
             <p className="mt-2 text-sm leading-6 text-foreground">
               {shuffledOptions[submittedOption].explanation}
             </p>
-            {correct && (
-              <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-status-success">
-                <PartyPopper
-                  aria-hidden="true"
-                  className="size-3.5 motion-safe:animate-bounce motion-reduce:animate-none"
-                />
-                Aprendizado registrado
+            {correct && progressStatus && (
+              <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-foreground">
+                {progressStatus === "saved" && (
+                  <PartyPopper
+                    aria-hidden="true"
+                    className="size-3.5 motion-safe:animate-bounce motion-reduce:animate-none"
+                  />
+                )}
+                {progressMessages[progressStatus]}
               </p>
             )}
             {!correct && (
