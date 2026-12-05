@@ -53,6 +53,23 @@ describe("PortfolioPage navigation", () => {
     expect(html).toContain("&quot;initialObjectivesOpen&quot;:false");
   });
 
+  it("accepts a single position id only in the positions view", async () => {
+    for (const [view, position, expected] of [
+      ["positions", "example-id", "&quot;example-id&quot;"],
+      ["positions", ["one", "two"], "null"],
+      ["movements", "example-id", "null"],
+    ] as const) {
+      const html = renderToStaticMarkup(
+        await PortfolioPage({
+          searchParams: Promise.resolve({
+            view,
+            position: typeof position === "string" ? position : [...position],
+          }),
+        }),
+      );
+      expect(html).toContain(`&quot;selectedPositionId&quot;:${expected}`);
+    }
+  });
   it("keeps positions and movements deep views when no objectives panel is requested", async () => {
     const positions = renderToStaticMarkup(
       await PortfolioPage({

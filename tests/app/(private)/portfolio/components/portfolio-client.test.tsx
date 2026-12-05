@@ -84,11 +84,16 @@ vi.mock("recharts", () => ({
 vi.mock("@/app/(private)/portfolio/_components/portfolio-details", () => ({
   PositionDetails: ({
     analysisTickersByPositionId,
+    positions,
   }: {
+    positions: { id: string }[];
     analysisTickersByPositionId?: ReadonlyMap<string, string>;
   }) => (
     <div>
       <p>Posições</p>
+      <span data-testid="position-ids">
+        {positions.map(({ id }) => id).join(",")}
+      </span>
       {[...(analysisTickersByPositionId ?? new Map())].map(([id, ticker]) => (
         <a key={id} href={`/analises?ticker=${ticker}`}>
           Analisar ação {ticker}
@@ -113,6 +118,7 @@ function renderPortfolio(
     initialClassificationOpen?: boolean;
     initialObjectiveId?: string | null;
     initialObjectiveScreen?: string | null;
+    selectedPositionId?: string | null;
   },
 ) {
   return render(
@@ -197,6 +203,45 @@ describe("PortfolioClient", () => {
     }
   });
 
+  it.each(["first", "missing"])(
+    "handles a linked position without matching titles (%s)",
+    async (selectedPositionId) => {
+      const shared = {
+        product: "Mesmo nome",
+        institution: "Banco",
+        totalValue: "100",
+      };
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue({
+          ok: true,
+          json: async () => ({
+            ...overview,
+            positions: [
+              { ...shared, id: "first" },
+              { ...shared, id: "second" },
+            ],
+          }),
+        }),
+      );
+      renderPortfolio("positions", { selectedPositionId });
+      const selected = selectedPositionId === "first";
+      expect((await screen.findByTestId("position-ids")).textContent).toBe(
+        selected ? "first" : "first,second",
+      );
+      expect(screen.getByRole("status").textContent).toBe(
+        selected
+          ? "Mostrando a posição selecionada"
+          : "Essa posição não está mais disponível.",
+      );
+      if (selected)
+        expect(
+          screen
+            .getByRole("link", { name: "Ver todas as posições" })
+            .getAttribute("href"),
+        ).toBe("/carteira?view=positions");
+    },
+  );
   it("uses the overview classification to link eligible positions without requesting allocation again", async () => {
     const classifiedPosition = {
       id: "bbse-position",

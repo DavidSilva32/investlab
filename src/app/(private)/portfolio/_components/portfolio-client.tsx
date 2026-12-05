@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, List, Target } from "lucide-react";
 import { toast } from "sonner";
@@ -53,12 +54,14 @@ export function PortfolioClient({
   initialClassificationOpen = false,
   initialObjectiveId = null,
   initialObjectiveScreen = null,
+  selectedPositionId = null,
 }: {
   activeView: PortfolioView;
   initialObjectivesOpen?: boolean;
   initialClassificationOpen?: boolean;
   initialObjectiveId?: string | null;
   initialObjectiveScreen?: string | null;
+  selectedPositionId?: string | null;
 }) {
   const overviewQuery = usePortfolioOverview<Overview>(loadErrorMessage);
   const allocationQuery = usePortfolioAllocation<{
@@ -181,6 +184,9 @@ export function PortfolioClient({
     );
   if (!overview)
     return <AppContentSkeleton title="Carteira" variant="portfolio" />;
+  const selectedPosition = selectedPositionId
+    ? overview.positions.find(({ id }) => id === selectedPositionId)
+    : undefined;
   return (
     <>
       {activeView === "overview" ? (
@@ -323,10 +329,31 @@ export function PortfolioClient({
           </div>
         </div>
       ) : activeView === "positions" ? (
-        <PositionDetails
-          positions={overview.positions}
-          analysisTickersByPositionId={analysisTickersByPositionId}
-        />
+        <>
+          {selectedPositionId ? (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm">
+              <p role="status">
+                {selectedPosition
+                  ? "Mostrando a posição selecionada"
+                  : "Essa posição não está mais disponível."}
+              </p>
+              {selectedPosition ? (
+                <Link
+                  href="/carteira?view=positions"
+                  className="inline-flex min-h-9 items-center rounded-md px-2 font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  Ver todas as posições
+                </Link>
+              ) : null}
+            </div>
+          ) : null}
+          <PositionDetails
+            positions={
+              selectedPosition ? [selectedPosition] : overview.positions
+            }
+            analysisTickersByPositionId={analysisTickersByPositionId}
+          />
+        </>
       ) : (
         <MovementDetails movements={overview.movements} />
       )}

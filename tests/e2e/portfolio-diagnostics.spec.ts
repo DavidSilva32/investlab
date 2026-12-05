@@ -24,13 +24,20 @@ const positions = [
   classificationSource: "unclassified",
 }));
 
-async function mockPortfolio(page: Page) {
+async function mockPortfolio(
+  page: Page,
+  entries = positions,
+  credentials?: { email: string; password: string },
+) {
+  if (credentials) {
+    const login = await page.request.post("/api/auth/login", {
+      data: credentials,
+    });
+    expect(login.ok()).toBe(true);
+  }
   const concentrations = Object.fromEntries(
     (["asset", "assetClass", "subClass", "geography"] as const).map(
-      (dimension) => [
-        dimension,
-        getPortfolioConcentration(positions, dimension),
-      ],
+      (dimension) => [dimension, getPortfolioConcentration(entries, dimension)],
     ),
   );
   // Catch every API request: these browser tests never reach the shared database.
@@ -41,9 +48,9 @@ async function mockPortfolio(page: Page) {
     if (pathname === "/api/portfolio") {
       return route.fulfill({
         json: {
-          positions,
+          positions: entries,
           movements: [],
-          insights: getPortfolioInsights(positions),
+          insights: getPortfolioInsights(entries),
           referenceRates: { selic: null, cdi: null, ipca: null },
         },
       });
@@ -51,7 +58,7 @@ async function mockPortfolio(page: Page) {
     if (pathname === "/api/portfolio/allocation") {
       return route.fulfill({
         json: {
-          positions,
+          positions: entries,
           concentrations,
           classDistribution: concentrations.assetClass,
         },
@@ -80,7 +87,7 @@ async function mockPortfolio(page: Page) {
     }
     return route.abort("blockedbyclient");
   });
-  await addSignedInSession(page);
+  if (!credentials) await addSignedInSession(page);
 }
 
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
@@ -170,3 +177,45 @@ test("mobile diagnostics remain operable without horizontal overflow", async ({
     page.getByRole("button", { name: "Revisar classes" }),
   ).toBeFocused();
 });
+
+for (const width of [390, 1280]) {
+  test(`opens the exact largest position and clears the filter at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const duplicateNames = positions.map((position) => ({
+      ...position,
+      product: "Mesmo investimento",
+    }));
+    const email = process.env.TEST_LOCAL_PORTFOLIO_EMAIL;
+    const password = process.env.TEST_LOCAL_PORTFOLIO_PASSWORD;
+    test.skip(
+      !email || !password,
+      "Requires a disposable Better Auth test account.",
+    );
+    const host = new URL(test.info().project.use.baseURL ?? "").hostname;
+    expect(["127.0.0.1", "localhost"]).toContain(host);
+    await mockPortfolio(page, duplicateNames, {
+      email: email!,
+      password: password!,
+    });
+    await page.goto("/dashboard");
+    const link = page.getByRole("link", { name: "Ver esta posição" });
+    await expect(link).toHaveAttribute(
+      "href",
+      "/carteira?view=positions&position=valued",
+    );
+    await link.click();
+    await expect(
+      page.getByText("Mostrando a posição selecionada"),
+    ).toBeVisible();
+    await expect(page.getByText("1 posição disponível")).toBeVisible();
+    await page.getByRole("link", { name: "Ver todas as posições" }).click();
+    await expect(page.getByText("3 posições disponíveis")).toBeVisible();
+    await page.goto("/carteira?view=positions&position=removida");
+    await expect(
+      page.getByText("Essa posição não está mais disponível."),
+    ).toBeVisible();
+    await expect(page.getByText("3 posições disponíveis")).toBeVisible();
+  });
+}

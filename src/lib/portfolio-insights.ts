@@ -5,6 +5,7 @@ import {
 } from "@/lib/portfolio-money";
 
 export type PortfolioInsightPosition = {
+  id?: string;
   product: string;
   institution: string | null;
   maturityAt: string | null;
@@ -28,6 +29,7 @@ export type PortfolioInsights = {
   unavailableEstimates: number;
   institutions: number;
   largestPosition: {
+    id?: string;
     product: string;
     value: number;
     percentage: number;
@@ -162,6 +164,9 @@ export function getPortfolioInsights(
     institutions: byInstitution.size,
     largestPosition: sortedValued[0]
       ? {
+          ...("id" in sortedValued[0].position
+            ? { id: sortedValued[0].position.id }
+            : {}),
           product: sortedValued[0].position.product,
           value: centsToNumber(sortedValued[0].cents)!,
           percentage:

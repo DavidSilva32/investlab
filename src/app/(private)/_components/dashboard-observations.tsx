@@ -35,6 +35,7 @@ export function DashboardObservations({
           {
             icon: WalletCards,
             title: "Maior posição",
+            positionId: largestPosition.id,
             product: largestPosition.product,
             value: formatCurrency(largestPosition.value),
             detail: `${largestPosition.percentage.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% do patrimônio conhecido`,
@@ -48,6 +49,7 @@ export function DashboardObservations({
           {
             icon: CalendarDays,
             title: "Próximo vencimento",
+            positionId: undefined,
             product: nextMaturity.product,
             value: date.format(
               new Date(`${nextMaturity.maturityAt}T00:00:00Z`),
@@ -111,18 +113,27 @@ export function DashboardObservations({
                       <p className="text-xs text-muted-foreground">
                         {fact.detail}
                       </p>
+                      {fact.positionId ? (
+                        <Link
+                          href={{
+                            pathname: "/carteira",
+                            query: {
+                              view: "positions",
+                              position: fact.positionId,
+                            },
+                          }}
+                          className="mt-1 inline-flex min-h-8 items-center gap-1 rounded-sm text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          Ver esta posição{" "}
+                          <ArrowRight aria-hidden="true" className="size-3.5" />
+                        </Link>
+                      ) : null}
                     </div>
                   </div>
                 );
               })}
             </div>
           </TooltipProvider>
-          <Link
-            href="/carteira?view=positions"
-            className="inline-flex shrink-0 items-center gap-1 rounded-sm text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            Ver posições <ArrowRight aria-hidden="true" className="size-3.5" />
-          </Link>
         </CardContent>
       </Card>
     </section>
