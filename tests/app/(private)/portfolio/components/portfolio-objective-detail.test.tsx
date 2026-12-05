@@ -238,4 +238,106 @@ describe("PortfolioObjectiveDetail", () => {
         .getAttribute("href"),
     ).toBe("/planejamento?objective=trip");
   });
+  const dataForTimeline = {
+    ...objective,
+    targetAmount: 1000.01,
+    currentValue: 250,
+    remainingAmount: 750.01,
+    balanceTracking: { observedAmountCents: "25000", observedOn: "2026-11-14" },
+  };
+
+  it("reveals a keyboard-accessible estimate from the dated observed balance only", async () => {
+    const user = userEvent.setup();
+    const onSaveBalance = vi.fn();
+    render(
+      <PortfolioObjectiveDetail
+        objective={dataForTimeline}
+        onEdit={vi.fn()}
+        onConfigureReserve={vi.fn()}
+        onSaveBalance={onSaveBalance}
+      />,
+    );
+    const trigger = screen.getByRole("button", {
+      name: "Simular prazo da meta",
+    });
+    expect(screen.queryByLabelText(/Aporte mensal para simular/)).toBeNull();
+    trigger.focus();
+    await user.keyboard("{Enter}");
+    await user.tab();
+    const input = screen.getByLabelText("Aporte mensal para simular (R$)");
+    expect(document.activeElement).toBe(input);
+    expect(input.getAttribute("value")).toBe("");
+    await user.type(input, "250");
+    expect(screen.getByRole("status").textContent).toBe(
+      "Prazo estimado: 4 meses",
+    );
+    expect(screen.getByText(/saldo de 14\/11\/2026 e aportes/)).toBeTruthy();
+    expect(onSaveBalance).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["750,01", "Prazo estimado: 1 mês"],
+    ["1.200,00", "Prazo estimado: 1 mês"],
+    ["0,01", "Prazo estimado: mais de 100 anos"],
+    ["1.000.000.000.000", "Prazo estimado: 1 mês"],
+  ])("supports a valid amount %s", async (value, estimate) => {
+    const user = userEvent.setup();
+    render(
+      <PortfolioObjectiveDetail
+        objective={dataForTimeline}
+        onEdit={vi.fn()}
+        onConfigureReserve={vi.fn()}
+      />,
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Simular prazo da meta" }),
+    );
+    await user.type(screen.getByLabelText(/Aporte mensal para simular/), value);
+    expect(screen.getByRole("status").textContent).toBe(estimate);
+  });
+
+  it.each(["0", "-50", "250,001", "1.000.000.000.000,01"])(
+    "rejects %s and reports no estimate",
+    async (value) => {
+      const user = userEvent.setup();
+      render(
+        <PortfolioObjectiveDetail
+          objective={dataForTimeline}
+          onEdit={vi.fn()}
+          onConfigureReserve={vi.fn()}
+        />,
+      );
+      await user.click(
+        screen.getByRole("button", { name: "Simular prazo da meta" }),
+      );
+      const input = screen.getByLabelText(/Aporte mensal para simular/);
+      await user.type(input, value);
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+      expect(screen.getByText(/Informe de R\$ 0,01/)).toBeTruthy();
+      expect(screen.getByRole("status").textContent).toBe("");
+    },
+  );
+
+  it.each([
+    [objective, /defina uma meta e informe/],
+    [{ ...dataForTimeline, targetAmount: null }, /defina uma meta e informe/],
+    [{ ...dataForTimeline, targetAmount: 250 }, /já alcança a meta/],
+  ])(
+    "shows a useful empty state instead of an input",
+    async (example, expected) => {
+      const user = userEvent.setup();
+      render(
+        <PortfolioObjectiveDetail
+          objective={example}
+          onEdit={vi.fn()}
+          onConfigureReserve={vi.fn()}
+        />,
+      );
+      await user.click(
+        screen.getByRole("button", { name: "Simular prazo da meta" }),
+      );
+      expect(screen.getByText(expected)).toBeTruthy();
+      expect(screen.queryByLabelText(/Aporte mensal para simular/)).toBeNull();
+    },
+  );
 });
