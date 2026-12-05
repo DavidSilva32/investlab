@@ -27,6 +27,7 @@ export const authUsers = pgTable(
     email: text().notNull(),
     phone: varchar({ length: 11 }),
     emailVerified: boolean().notNull().default(false),
+    twoFactorEnabled: boolean().notNull().default(false),
     image: text(),
     role: varchar({ length: 10 }).notNull().default("USER"),
     accountStatus: varchar({ length: 12 }).notNull().default("ACTIVE"),
@@ -46,6 +47,22 @@ export const authUsers = pgTable(
       sql`${table.accountStatus} in ('ACTIVE', 'PENDING', 'DISABLED')`,
     ),
   ],
+);
+
+export const authTwoFactors = pgTable(
+  "auth_two_factors",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    secret: text().notNull(),
+    backupCodes: text().notNull(),
+    verified: boolean().notNull().default(false),
+    failedVerificationCount: integer().notNull().default(0),
+    lockedUntil: timestamp({ withTimezone: true }),
+  },
+  (table) => [uniqueIndex("auth_two_factors_user_uidx").on(table.userId)],
 );
 
 export const billingSubscriptions = pgTable(
