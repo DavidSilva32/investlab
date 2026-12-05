@@ -11,6 +11,8 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: application.name,
   description: application.description,
+  // Only explicitly selected public pages opt into indexing.
+  robots: { index: false, follow: false },
 };
 
 export default function RootLayout({
