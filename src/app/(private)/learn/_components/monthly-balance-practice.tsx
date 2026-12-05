@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, CalendarClock } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PracticeAnswerFeedback } from "./practice-answer-feedback";
 
 const choices = [300, 500, 700] as const;
 
@@ -54,13 +55,14 @@ export function MonthlyBalancePractice() {
           </Button>
         ))}
       </div>
-      <p role="status" className="text-sm leading-relaxed">
-        {answer === null
-          ? ""
-          : answer === 300
-            ? "Isso! R$ 1.000 menos R$ 700 dá R$ 300. Os R$ 200 ainda não entraram."
-            : "Tente subtrair só o que já saiu do que já entrou. Deixe a previsão de fora."}
-      </p>
+      <PracticeAnswerFeedback
+        outcome={answer === null ? null : answer === 300 ? "correct" : "retry"}
+        message={
+          answer === 300
+            ? "R$ 1.000 menos R$ 700 dá R$ 300. Os R$ 200 ainda não entraram."
+            : "Deixe a previsão de fora. Use só o que já entrou e saiu."
+        }
+      />
     </section>
   );
 }

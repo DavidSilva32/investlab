@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PracticeAnswerFeedback } from "./practice-answer-feedback";
 import {
   Collapsible,
   CollapsibleContent,
@@ -68,13 +69,16 @@ export function ReservePractice() {
             ))}
           </div>
         </fieldset>
-        <p role="status" className="text-muted-foreground">
-          {answer === "R$ 1.500"
-            ? "Isso: R$ 1.500 cobre um mês dos gastos essenciais desse exemplo."
-            : answer === null
-              ? null
-              : "Tente somar moradia, alimentação e contas básicas. O lazer pode esperar."}
-        </p>
+        <PracticeAnswerFeedback
+          outcome={
+            answer === null ? null : answer === "R$ 1.500" ? "correct" : "retry"
+          }
+          message={
+            answer === "R$ 1.500"
+              ? "R$ 1.500 cobre um mês dos gastos essenciais desse exemplo."
+              : "Tente somar moradia, alimentação e contas básicas. O lazer pode esperar."
+          }
+        />
         <p className="text-muted-foreground">
           Num imprevisto, o dinheiro precisa estar acessível. A meta depende das
           suas despesas e de quão previsível é sua renda.
