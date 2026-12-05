@@ -39,7 +39,7 @@ type PortfolioTableColumnBase<Row> = {
   header?: ReactNode;
   className?: string;
   mobileRole?: "primary" | "secondary" | "value" | "selection";
-  mobileRender?: (row: Row) => ReactNode;
+  mobileRender?: (row: Row, expanded: boolean) => ReactNode;
   width: string;
   searchValue?: (row: Row) => string | number | null;
   filterOptions?: PortfolioTableFilterOption[];
@@ -301,7 +301,7 @@ export function PortfolioTable<Row extends { id: string }>({
       ) : null}
       <Table
         role="table"
-        className="block min-w-0 table-fixed md:table md:min-w-262.5"
+        className="table-fixed block min-w-0 md:table md:min-w-262.5"
       >
         <colgroup className="hidden md:table-column-group">
           {columns.map((column) => (
@@ -507,10 +507,12 @@ function PortfolioTableBodyRow<Row extends { id: string }>({
   return (
     <TableRow
       role="row"
-      className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto_auto] items-start gap-x-1.5 gap-y-0.5 px-2 py-2 md:table-row md:p-0"
+      data-compact={expanded ? "expanded" : "collapsed"}
+      className="group/portfolio-row grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto_auto] items-start gap-x-1.5 gap-y-0.5 px-2 py-2 md:table-row md:p-0"
     >
       {columns.map((column) => {
         const mode = column === primary ? "primary" : column.mobileRole;
+        const mobileContent = column.mobileRender?.(row, expanded);
         return (
           <TableCell
             key={column.id}
@@ -531,7 +533,7 @@ function PortfolioTableBodyRow<Row extends { id: string }>({
                 {column.label}
               </span>
             )}
-            {column.mobileRender && !expanded ? (
+            {mobileContent !== undefined ? (
               <>
                 <div className="hidden md:block">{column.render(row)}</div>
                 <div
@@ -540,7 +542,7 @@ function PortfolioTableBodyRow<Row extends { id: string }>({
                     mode === "primary" && !expanded && "line-clamp-2",
                   )}
                 >
-                  {column.mobileRender(row)}
+                  {mobileContent}
                 </div>
               </>
             ) : (

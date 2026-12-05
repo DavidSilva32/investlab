@@ -101,7 +101,7 @@ const positionColumns = (
   {
     id: "product",
     mobileRole: "primary",
-    mobileRender: (row) => row.product,
+    mobileRender: (row, expanded) => (expanded ? undefined : row.product),
     label: "Produto",
     width: "17%",
     value: (row) => row.product,
@@ -111,7 +111,7 @@ const positionColumns = (
       const analysisTicker = analysisTickersByPositionId.get(row.id);
       return (
         <div className="flex items-center gap-2 sm:gap-3">
-          <span className="shrink-0 scale-90 sm:scale-100">
+          <span className="shrink-0 scale-90 sm:scale-100 max-md:group-data-[compact=collapsed]/portfolio-row:hidden">
             <AssetLogo ticker={row.assetCode} name={row.product} size="lg" />
           </span>
           <div className="min-w-0">
@@ -121,25 +121,25 @@ const positionColumns = (
                 href={`/analises?ticker=${encodeURIComponent(analysisTicker)}`}
                 prefetch={false}
                 aria-label={`Analisar ação ${analysisTicker}`}
-                className="flex min-h-11 w-fit items-center gap-1.5 rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="flex min-h-11 w-fit items-center gap-1.5 rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-md:group-data-[compact=collapsed]/portfolio-row:hidden"
               >
                 <BarChart3 aria-hidden="true" className="size-4 shrink-0" />
                 Analisar
               </Link>
             )}
             {row.sourceType && (
-              <span className="block text-xs text-muted-foreground">
+              <span className="block text-xs text-muted-foreground max-md:group-data-[compact=collapsed]/portfolio-row:hidden">
                 Tipo informado pela B3: {row.sourceType}
               </span>
             )}
             {row.indexer && (
-              <span className="block text-xs text-muted-foreground">
+              <span className="block text-xs text-muted-foreground max-md:group-data-[compact=collapsed]/portfolio-row:hidden">
                 {row.indexer}
               </span>
             )}
             {row.source === "MANUAL" &&
               row.informationalCdiPercentage != null && (
-                <span className="block text-xs text-muted-foreground">
+                <span className="block text-xs text-muted-foreground max-md:group-data-[compact=collapsed]/portfolio-row:hidden">
                   Premissa informativa: {Number(row.informationalCdiPercentage)}
                   % do CDI. Não usada para calcular rendimento.
                 </span>
@@ -652,11 +652,7 @@ export function PositionDetails({
               analysisTickersByPositionId,
             )}
             rows={positions}
-            initialSort={{
-              id: "product",
-              mobileRole: "primary",
-              direction: "asc",
-            }}
+            initialSort={{ id: "product", direction: "asc" }}
             emptyMessage="Importe um arquivo da B3 ou adicione uma posição manual."
             toolbarSummary={`${positions.length} ${positions.length === 1 ? "posição disponível" : "posições disponíveis"}`}
             toolbar={
@@ -795,11 +791,7 @@ export function MovementDetails({
           <PortfolioTable
             columns={movementColumns(setMovementToDelete)}
             rows={movements}
-            initialSort={{
-              id: "occurredAt",
-              mobileRole: "secondary",
-              direction: "desc",
-            }}
+            initialSort={{ id: "occurredAt", direction: "desc" }}
             emptyMessage="Importe um arquivo de movimentações da B3 para visualizá-las."
             toolbarSummary={`${movements.length} ${movements.length === 1 ? "movimentação registrada" : "movimentações registradas"}`}
             toolbar={

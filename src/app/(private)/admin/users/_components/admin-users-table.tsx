@@ -391,7 +391,7 @@ export function AdminUsersTable({
         columns={columns}
         rows={rows}
         emptyMessage="Nenhum usuário ou convite aguardando ativação."
-        initialSort={{ id: "name", mobileRole: "primary", direction: "asc" }}
+        initialSort={{ id: "name", direction: "asc" }}
         toolbarSummary={
           invitations.length ? "Contas e convites" : "Filtrar contas"
         }

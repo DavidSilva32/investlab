@@ -346,7 +346,6 @@ export function FinancialEntriesTable({
     {
       id: "due",
       mobileRole: "secondary",
-
       label: "Data",
       width: "110px",
       value: (row) => row.due,
@@ -356,7 +355,6 @@ export function FinancialEntriesTable({
     {
       id: "description",
       mobileRole: "primary",
-
       label: "Lançamento",
       width: "180px",
       value: (row) => row.description,
@@ -368,7 +366,6 @@ export function FinancialEntriesTable({
     },
     {
       id: "category",
-
       label: "Categoria",
       width: "160px",
       value: (row) => row.categoryName,
@@ -389,7 +386,6 @@ export function FinancialEntriesTable({
     },
     {
       id: "source",
-
       label: "Origem",
       width: "115px",
       value: (row) => row.source,
@@ -402,7 +398,6 @@ export function FinancialEntriesTable({
     },
     {
       id: "kind",
-
       label: "Tipo",
       width: "110px",
       value: (row) => row.kind,
@@ -434,7 +429,6 @@ export function FinancialEntriesTable({
     },
     {
       id: "amount",
-
       label: "Previsto",
       width: "130px",
       value: (row) => (row.amount === null ? null : Number(row.amount)),
@@ -443,7 +437,6 @@ export function FinancialEntriesTable({
     },
     {
       id: "state",
-
       label: "Situação",
       width: "120px",
       value: (row) => row.state,
@@ -457,16 +450,16 @@ export function FinancialEntriesTable({
     {
       id: "realized",
       mobileRole: "value",
-
       label: "Realizado",
       width: "150px",
       value: (row) => (row.realAmount === null ? null : Number(row.realAmount)),
       filterable: false,
-      mobileRender: (row) => (
+      mobileRender: (row, expanded) => (
         <>
           <span>{money(row.realAmount ?? row.amount)}</span>
           <span className="block text-xs text-muted-foreground">
             {row.state}
+            {expanded && row.realDate ? ` · ${dateLabel(row.realDate)}` : null}
           </span>
         </>
       ),
@@ -484,7 +477,6 @@ export function FinancialEntriesTable({
     },
     {
       id: "actions",
-
       label: "",
       width: "90px",
       sortable: false,
@@ -538,7 +530,7 @@ export function FinancialEntriesTable({
         columns={columns}
         rows={rows}
         emptyMessage="Nenhum lançamento ou vencimento neste mês."
-        initialSort={{ id: "due", mobileRole: "secondary", direction: "asc" }}
+        initialSort={{ id: "due", direction: "asc" }}
         toolbar={
           !readOnly && rows.length > 0 ? (
             <TooltipProvider>
