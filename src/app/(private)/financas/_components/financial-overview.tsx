@@ -17,6 +17,7 @@ import { FinancialCapacitySimulator } from "@/app/(private)/financas/_components
 import { FinancialStatementImportDialog } from "@/app/(private)/financas/_components/financial-statement-import-dialog";
 import { StatementImportMonthSummary } from "@/app/(private)/financas/_components/statement-import-month-summary";
 import { FinancialEntryReviews } from "@/app/(private)/financas/_components/financial-entry-reviews";
+import { FinancialCategoryBudgets } from "@/app/(private)/financas/_components/financial-category-budgets";
 import { FinancialMonthlyPortfolioReview } from "@/app/(private)/financas/_components/financial-monthly-portfolio-review";
 import { FinancialRecurrencesSheet as RecurrencesSheet } from "@/app/(private)/financas/_components/financial-recurrences-sheet";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -541,6 +542,15 @@ export function FinancialOverview() {
                 : undefined
             }
           />
+          {canEdit && data && (
+            <FinancialCategoryBudgets
+              key={month}
+              month={month}
+              monthLabel={monthLabel(month)}
+              categories={data.categories}
+              expenses={data.categoryBreakdown?.expenses ?? []}
+            />
+          )}
           <FinancialMonthlyPortfolioReview month={month} />
           <FinancialEntryReviews
             transfers={data?.transferCandidates ?? []}

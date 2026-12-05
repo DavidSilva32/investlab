@@ -11,6 +11,7 @@ import {
   jsonb,
   numeric,
   pgTable,
+  primaryKey,
   real,
   text,
   timestamp,
@@ -915,6 +916,28 @@ export const financialCategoryPreferences = pgTable(
     uniqueIndex("financial_category_preferences_user_category_uidx").on(
       table.userId,
       table.categoryId,
+    ),
+  ],
+);
+
+export const financialCategoryBudgets = pgTable(
+  "financial_category_budgets",
+  {
+    userId: text()
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    monthStart: date().notNull(),
+    categoryId: uuid()
+      .notNull()
+      .references(() => financialCategories.id, { onDelete: "cascade" }),
+    amount: numeric({ precision: 14, scale: 2 }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.monthStart, table.categoryId] }),
+    check("financial_category_budgets_amount_check", sql`${table.amount} > 0`),
+    check(
+      "financial_category_budgets_month_check",
+      sql`extract(day from ${table.monthStart}) = 1`,
     ),
   ],
 );

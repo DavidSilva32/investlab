@@ -81,6 +81,13 @@ vi.mock(
   }),
 );
 
+vi.mock(
+  "@/app/(private)/financas/_components/financial-category-budgets",
+  () => ({
+    FinancialCategoryBudgets: () => null,
+  }),
+);
+
 import { FinancialOverview } from "@/app/(private)/financas/_components/financial-overview";
 
 const categoryId = "24e0fa40-0563-4e4e-a52e-64fab0e6f79f";
