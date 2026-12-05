@@ -607,6 +607,86 @@ describe("FinancialEntriesTable", () => {
     expect(screen.getAllByRole("cell", { name: "Aluguel" })).toHaveLength(1);
   });
 
+  it("shows, sorts, and filters the realized date while keeping the due date in details", async () => {
+    const user = userEvent.setup();
+    const entries = [
+      {
+        ...entry,
+        id: "after",
+        description: "Pago depois",
+        expectedDate: "2026-10-01",
+        actualDate: "2026-10-12",
+      },
+      {
+        ...entry,
+        id: "pending",
+        description: "Conta futura",
+        expectedDate: "2026-10-06",
+        actualAmount: null,
+        actualDate: null,
+      },
+      {
+        ...entry,
+        id: "before",
+        description: "Pago antes",
+        expectedDate: "2026-10-16",
+        actualDate: "2026-10-02",
+      },
+      {
+        ...entry,
+        id: "missing",
+        description: "Realizado sem data",
+        expectedDate: "2026-10-05",
+        actualDate: null,
+      },
+      {
+        ...entry,
+        id: "same",
+        description: "Pago no dia",
+        expectedDate: "2026-10-20",
+        actualDate: "2026-10-20",
+      },
+    ];
+    render(
+      <FinancialEntriesTable entries={entries} readOnly onEdit={() => {}} />,
+    );
+    const rows = screen.getAllByRole("row").slice(1, 6);
+    expect(
+      rows.map((row) => row.querySelectorAll("td")[2].textContent),
+    ).toEqual([
+      "Pago antes",
+      "Conta futura",
+      "Pago depois",
+      "Pago no dia",
+      "Realizado sem data",
+    ]);
+    expect(
+      rows.map((row) => row.querySelectorAll("td")[1].textContent),
+    ).toEqual([
+      "02/10/2026",
+      "06/10/2026",
+      "12/10/2026",
+      "20/10/2026",
+      "Sem data",
+    ]);
+    await user.click(
+      screen.getByRole("button", { name: "Ver detalhes: Pago antes" }),
+    );
+    expect(within(rows[0]).getByText("Vencimento: 16/10/2026")).toBeTruthy();
+    expect(within(rows[0]).getByText("Realizado · 02/10/2026")).toBeTruthy();
+    expect(within(rows[3]).queryByText(/Vencimento:/)).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Filtros" }));
+    await user.type(
+      screen.getByRole("textbox", { name: "Valor 1" }),
+      "02102026",
+    );
+    await user.click(screen.getByRole("button", { name: "Filtrar" }));
+    expect(screen.getByText("Pago antes")).toBeTruthy();
+    expect(screen.queryByText("Pago depois")).toBeNull();
+    expect(screen.queryByText("Conta futura")).toBeNull();
+  });
+
   it("keeps entries without dates after dated entries", () => {
     render(
       <FinancialEntriesTable
