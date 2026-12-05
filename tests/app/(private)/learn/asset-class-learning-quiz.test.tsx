@@ -93,9 +93,19 @@ describe("AssetClassLearningQuiz", () => {
     expect(screen.getByRole("status").textContent).toContain(
       "Essa renda não é garantida.",
     );
-    expect(screen.getByRole("status").textContent).toContain(
+    expect(screen.queryByText("A resposta correta é:")).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Tentar novamente" }),
+    );
+    const reveal = screen.getByRole("button", { name: "Ver resposta" });
+    expect(reveal.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(reveal);
+    expect(reveal.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("A resposta correta é:").textContent).toContain(
       "Uma participação no fundo.",
     );
+    fireEvent.click(screen.getByRole("button", { name: "Ocultar resposta" }));
+    expect(screen.queryByText("A resposta correta é:")).toBeNull();
     const answeredRadios = screen.getAllByRole("radio");
     expect(
       answeredRadios.findIndex(
@@ -158,6 +168,13 @@ describe("AssetClassLearningQuiz", () => {
     expect(screen.getByRole("status").textContent).toContain(
       "Boa! Você acertou",
     );
+    const sparkle = screen
+      .getByRole("status")
+      .querySelector("svg[class*='ping']");
+    expect(sparkle?.getAttribute("class")).toContain(
+      "motion-safe:animate-[ping_450ms_ease-out_1]",
+    );
+    expect(screen.queryByRole("button", { name: "Ver resposta" })).toBeNull();
     expect(screen.queryByText("Progresso salvo")).toBeNull();
     expect(screen.getByRole("status").textContent).toContain(
       "Certa explicação.",
