@@ -42,6 +42,10 @@ vi.mock(
   }),
 );
 
+vi.mock("@/app/(private)/_components/dashboard-bills-card", () => ({
+  DashboardBillsCard: () => <h2>Contas a pagar</h2>,
+}));
+
 import { FinancialOverview } from "@/app/(private)/financas/_components/financial-overview";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -155,6 +159,32 @@ async function revealRecurrence(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("FinancialOverview", () => {
+  it("prioritizes bills and entries before analysis, without the standalone installments simulator", async () => {
+    renderFinance();
+    const bills = await screen.findByRole("heading", {
+      name: "Contas a pagar",
+    });
+    const entries = screen.getByRole("heading", {
+      name: "Lançamentos e vencimentos",
+    });
+    const categories = screen.getByRole("heading", {
+      name: "Categorias e limites",
+    });
+    expect(
+      bills.compareDocumentPosition(entries) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      entries.compareDocumentPosition(categories) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Simular compra parcelada" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Simular mudança no mês" }),
+    ).toBeTruthy();
+  });
+
   it("opens the existing new entry form from Dashboard without a mutation and consumes the intent on cancel", async () => {
     state.searchParams = "novo=lancamento&origem=dashboard";
     const user = userEvent.setup();
@@ -1185,7 +1215,7 @@ describe("FinancialOverview", () => {
     expect(screen.queryByText("Conferir pagamentos de cartão")).toBeNull();
   });
 
-  it("orders category, entries, history, and the collapsed simulator by priority", async () => {
+  it("orders entries, category, history, and the collapsed simulator by priority", async () => {
     renderFinance();
 
     const category = await screen.findByText("Por categoria");
@@ -1198,11 +1228,11 @@ describe("FinancialOverview", () => {
     });
 
     expect(
-      category.compareDocumentPosition(entries) &
+      entries.compareDocumentPosition(category) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      entries.compareDocumentPosition(history) &
+      category.compareDocumentPosition(history) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(

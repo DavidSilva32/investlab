@@ -8,7 +8,7 @@ import {
 import { FinancialEntriesTable } from "@/app/(private)/financas/_components/financial-entries-table";
 import { latestRecordedEntryDate } from "@/lib/financial-close-evidence";
 import { FinancialMonthlyClose } from "@/app/(private)/financas/_components/financial-monthly-close";
-import { FinancialInstallmentPreview } from "@/app/(private)/financas/_components/financial-installment-preview";
+import { DashboardBillsCard } from "@/app/(private)/_components/dashboard-bills-card";
 import { FinancialHistory } from "@/app/(private)/financas/_components/financial-history";
 import {
   FinancialCategoryChart,
@@ -508,57 +508,16 @@ export function FinancialOverview() {
               },
             ].map(({ label, value, tone }) => (
               <Card key={label} className={`border-l-2 ${tone}`}>
-                <CardContent className="p-4">
+                <CardContent className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-3 py-2.5 sm:block sm:p-4">
                   <p className="text-sm opacity-85">{label}</p>
-                  <p className="mt-2 text-2xl font-semibold tabular-nums">
+                  <p className="text-lg font-semibold tabular-nums sm:mt-2 sm:text-2xl">
                     {money(value as string | null)}
                   </p>
                 </CardContent>
               </Card>
             ))}
           </div>
-          <FinancialMonthlyClose
-            key={`close:${month}`}
-            month={month}
-            monthInProgress={month >= monthNow()}
-            summary={overview.data.summary}
-            expenses={data?.categoryBreakdown?.expenses ?? []}
-            previous={overview.data.previousExpenseBreakdown}
-            lastRegisteredOn={latestRecordedEntryDate(month, allEntries)}
-            declaredStatementPeriods={data?.declaredStatementPeriods}
-            hasReviewItems={Boolean(
-              data?.transferCandidates?.length || data?.reversalReviews?.length,
-            )}
-          />
-          <FinancialCategoryChart
-            income={data?.categoryBreakdown?.income ?? []}
-            expenses={data?.categoryBreakdown?.expenses ?? []}
-            onSelect={
-              data?.categoryContributions
-                ? (selection) => {
-                    setImportReview(null);
-                    setFocusedEntryId(null);
-                    setCategoryFocus(selection);
-                  }
-                : undefined
-            }
-          />
-          {canEdit && data && (
-            <FinancialCategoryBudgets
-              key={month}
-              month={month}
-              monthLabel={monthLabel(month)}
-              categories={data.categories}
-              expenses={data.categoryBreakdown?.expenses ?? []}
-            />
-          )}
-          <FinancialMonthlyPortfolioReview month={month} />
-          <FinancialEntryReviews
-            transfers={data?.transferCandidates ?? []}
-            reversals={data?.reversalReviews ?? []}
-            readOnly={!canEdit}
-            onChanged={() => void invalidateFinances(client)}
-          />
+          {canEdit && month === monthNow() && <DashboardBillsCard />}
           {data?.summary.completeness === "no_data" && (
             <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
               Ainda não há registros neste mês. Cadastre uma receita, despesa ou
@@ -783,8 +742,60 @@ export function FinancialOverview() {
               )}
             </CardContent>
           </Card>
+          <FinancialEntryReviews
+            transfers={data?.transferCandidates ?? []}
+            reversals={data?.reversalReviews ?? []}
+            readOnly={!canEdit}
+            onChanged={() => void invalidateFinances(client)}
+          />
+          <section
+            aria-labelledby="finance-categories-title"
+            className="space-y-3"
+          >
+            <h2
+              id="finance-categories-title"
+              className="text-base font-semibold"
+            >
+              Categorias e limites
+            </h2>
+            <FinancialCategoryChart
+              income={data?.categoryBreakdown?.income ?? []}
+              expenses={data?.categoryBreakdown?.expenses ?? []}
+              onSelect={
+                data?.categoryContributions
+                  ? (selection) => {
+                      setImportReview(null);
+                      setFocusedEntryId(null);
+                      setCategoryFocus(selection);
+                    }
+                  : undefined
+              }
+            />
+            {canEdit && data && (
+              <FinancialCategoryBudgets
+                key={month}
+                month={month}
+                monthLabel={monthLabel(month)}
+                categories={data.categories}
+                expenses={data.categoryBreakdown?.expenses ?? []}
+              />
+            )}
+          </section>
+          <FinancialMonthlyClose
+            key={`close:${month}`}
+            month={month}
+            monthInProgress={month >= monthNow()}
+            summary={overview.data.summary}
+            expenses={data?.categoryBreakdown?.expenses ?? []}
+            previous={overview.data.previousExpenseBreakdown}
+            lastRegisteredOn={latestRecordedEntryDate(month, allEntries)}
+            declaredStatementPeriods={data?.declaredStatementPeriods}
+            hasReviewItems={Boolean(
+              data?.transferCandidates?.length || data?.reversalReviews?.length,
+            )}
+          />
+          <FinancialMonthlyPortfolioReview month={month} />
           <FinancialHistory months={data?.history.months ?? []} />
-          <FinancialInstallmentPreview />
           <FinancialCapacitySimulator
             key={`simulator:${month}`}
             month={month}

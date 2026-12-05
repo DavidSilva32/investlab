@@ -300,11 +300,11 @@ export function FinancialEntriesTable({
   const columns: PortfolioTableColumn<TableRow>[] = [
     {
       id: "selection",
+      mobileRole: "selection",
       label: "",
       width: "48px",
       className: "text-center",
-      stackedCellClassName:
-        "col-start-1 row-start-1 justify-self-start md:justify-self-auto",
+
       sortable: false,
       header: (
         <div className="flex justify-center">
@@ -345,7 +345,7 @@ export function FinancialEntriesTable({
     },
     {
       id: "due",
-      stackedLabel: "Data",
+      mobileRole: "secondary",
       label: "Data",
       width: "110px",
       value: (row) => row.due,
@@ -354,7 +354,7 @@ export function FinancialEntriesTable({
     },
     {
       id: "description",
-      stackedCellClassName: "col-span-2 row-start-2",
+      mobileRole: "primary",
       label: "Lançamento",
       width: "180px",
       value: (row) => row.description,
@@ -366,7 +366,6 @@ export function FinancialEntriesTable({
     },
     {
       id: "category",
-      stackedLabel: "Categoria",
       label: "Categoria",
       width: "160px",
       value: (row) => row.categoryName,
@@ -387,7 +386,6 @@ export function FinancialEntriesTable({
     },
     {
       id: "source",
-      stackedLabel: "Origem",
       label: "Origem",
       width: "115px",
       value: (row) => row.source,
@@ -400,7 +398,6 @@ export function FinancialEntriesTable({
     },
     {
       id: "kind",
-      stackedLabel: "Tipo",
       label: "Tipo",
       width: "110px",
       value: (row) => row.kind,
@@ -432,8 +429,6 @@ export function FinancialEntriesTable({
     },
     {
       id: "amount",
-      stackedLabel: "Previsto",
-      stackedCellClassName: "font-medium md:font-normal",
       label: "Previsto",
       width: "130px",
       value: (row) => (row.amount === null ? null : Number(row.amount)),
@@ -442,7 +437,6 @@ export function FinancialEntriesTable({
     },
     {
       id: "state",
-      stackedLabel: "Situação",
       label: "Situação",
       width: "120px",
       value: (row) => row.state,
@@ -455,12 +449,20 @@ export function FinancialEntriesTable({
     },
     {
       id: "realized",
-      stackedLabel: "Realizado",
-      stackedCellClassName: "font-medium md:font-normal",
+      mobileRole: "value",
       label: "Realizado",
       width: "150px",
       value: (row) => (row.realAmount === null ? null : Number(row.realAmount)),
       filterable: false,
+      mobileRender: (row, expanded) => (
+        <>
+          <span>{money(row.realAmount ?? row.amount)}</span>
+          <span className="block text-xs text-muted-foreground">
+            {row.state}
+            {expanded && row.realDate ? ` · ${dateLabel(row.realDate)}` : null}
+          </span>
+        </>
+      ),
       render: (row) =>
         row.realAmount ? (
           <span>
@@ -475,8 +477,6 @@ export function FinancialEntriesTable({
     },
     {
       id: "actions",
-      stackedCellClassName:
-        "col-start-2 row-start-1 justify-self-end md:justify-self-auto",
       label: "",
       width: "90px",
       sortable: false,
@@ -528,7 +528,6 @@ export function FinancialEntriesTable({
     <>
       <PortfolioTable
         columns={columns}
-        stackOnMobile
         rows={rows}
         emptyMessage="Nenhum lançamento ou vencimento neste mês."
         initialSort={{ id: "due", direction: "asc" }}

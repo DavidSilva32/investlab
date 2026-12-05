@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +9,7 @@ import {
 
 type Row = { id: string; name: string; value: number | null };
 const bodyCellTexts = () =>
-  Array.from(document.querySelectorAll("tbody td")).map(
+  Array.from(document.querySelectorAll("tbody td:not(:last-child)")).map(
     (cell) => cell.textContent,
   );
 const columns: PortfolioTableColumn<Row>[] = [
@@ -30,6 +29,79 @@ const columns: PortfolioTableColumn<Row>[] = [
     render: (row) => row.value ?? "—",
   },
 ];
+
+it("opens compact details by keyboard and preserves the rendered controls", async () => {
+  const user = userEvent.setup();
+  const action = vi.fn();
+  const compactColumns: PortfolioTableColumn<Row>[] = [
+    { ...columns[0], mobileRole: "primary", mobileRender: (row) => row.name },
+    { ...columns[1], mobileRole: "value" },
+    {
+      id: "date",
+      label: "Data",
+      width: "10%",
+      mobileRole: "secondary",
+      sortable: false,
+      render: () => "25/11/2026",
+    },
+    {
+      id: "actions",
+      label: "Ações",
+      width: "10%",
+      sortable: false,
+      render: () => <button onClick={action}>Editar linha</button>,
+    },
+    {
+      id: "selection",
+      label: "",
+      width: "5%",
+      mobileRole: "selection",
+      sortable: false,
+      render: () => <input aria-label="Selecionar linha" type="checkbox" />,
+    },
+  ];
+  render(
+    <PortfolioTable
+      columns={compactColumns}
+      rows={[{ id: "1", name: "Exemplo", value: 42 }]}
+      initialSort={{ id: "name", direction: "asc" }}
+      emptyMessage="Vazio"
+    />,
+  );
+  const toggle = screen.getByRole("button", { name: "Ver detalhes: Exemplo" });
+  const edit = screen.getByRole("button", { name: "Editar linha" });
+  expect(edit.closest("td")?.className).toContain("max-md:hidden");
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  const checkbox = screen.getByRole<HTMLInputElement>("checkbox", {
+    name: "Selecionar linha",
+  });
+  await user.click(checkbox);
+  expect(checkbox.checked).toBe(true);
+  toggle.focus();
+  await user.keyboard("{Enter}");
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(toggle.getAttribute("aria-label")).toBe("Ocultar detalhes: Exemplo");
+  expect(edit.closest("td")?.className).not.toContain("max-md:hidden");
+  await user.click(edit);
+  expect(action).toHaveBeenCalledOnce();
+  await user.click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(edit.closest("td")?.className).toContain("max-md:hidden");
+  await user.click(
+    screen.getByRole("button", { name: "Mudar para ordem decrescente" }),
+  );
+  expect(
+    screen.getByRole("button", { name: "Mudar para ordem crescente" }),
+  ).toBeTruthy();
+  await user.click(screen.getByRole("combobox", { name: "Ordenar por" }));
+  await user.click(screen.getByRole("option", { name: "Valor" }));
+  expect(
+    screen
+      .getByRole("columnheader", { name: /Valor/ })
+      .getAttribute("aria-sort"),
+  ).toBe("ascending");
+  cleanup();
+});
 
 describe("PortfolioTable", () => {
   afterEach(() => {

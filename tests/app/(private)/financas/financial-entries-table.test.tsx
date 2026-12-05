@@ -120,6 +120,22 @@ describe("FinancialEntriesTable", () => {
     expect(screen.getByRole("option", { name: "Realizado" })).toBeTruthy();
   });
 
+  it("keeps the realized amount readable when opening compact details", async () => {
+    render(
+      <FinancialEntriesTable
+        entries={[entry]}
+        readOnly={false}
+        onEdit={vi.fn()}
+      />,
+    );
+    const button = screen.getByRole("button", {
+      name: `Ver detalhes: ${entry.description}`,
+    });
+    await userEvent.click(button);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText(/Realizado · 11\/10\/2026/)).toBeTruthy();
+  });
+
   it("renders only financial entries supplied for the month", () => {
     render(
       <FinancialEntriesTable

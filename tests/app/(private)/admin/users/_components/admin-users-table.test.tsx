@@ -107,7 +107,7 @@ describe("AdminUsersTable", () => {
       "block min-w-0 md:table",
     );
     expect(
-      screen.getAllByText("Último acesso", { exact: true }).length,
+      screen.getAllByText("Último acesso registrado", { exact: true }).length,
     ).toBeGreaterThan(0);
     expect(screen.getByText("Ana Souza")).toBeTruthy();
     expect(screen.getByText("bruno@example.com")).toBeTruthy();
