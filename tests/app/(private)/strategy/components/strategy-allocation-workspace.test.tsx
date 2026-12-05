@@ -411,12 +411,12 @@ describe("StrategyAllocationWorkspace", () => {
       );
     expect(chart().getByText("Planejada")).toBeTruthy();
     openEditor();
-    const original = [
-      percentages.fixed_income,
-      percentages.brazilian_equities,
-      percentages.international_etfs,
-      percentages.fiis,
-    ].map(String);
+    const original: [string, string, string, string] = [
+      String(percentages.fixed_income),
+      String(percentages.brazilian_equities),
+      String(percentages.international_etfs),
+      String(percentages.fiis),
+    ];
     setPercentages(["100", "0", "0", "0"]);
     await user.keyboard("{Escape}");
     expect(chart().getByText("Em edição")).toBeTruthy();
