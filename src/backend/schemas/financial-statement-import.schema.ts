@@ -19,6 +19,15 @@ export const statementConfirmSchema = z
     accountAlias: z.string().trim().min(1).max(80).nullable().optional(),
     coverageStart: date.nullable().default(null),
     coverageEnd: date.nullable().default(null),
+    declaredPeriod: z
+      .object({ start: date, end: date })
+      .strict()
+      .refine(
+        ({ start, end }) => start <= end,
+        "Confira o período informado no extrato.",
+      )
+      .nullable()
+      .optional(),
     rememberCategories: z.boolean().default(true),
     rows: z
       .array(

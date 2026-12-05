@@ -147,12 +147,17 @@ describe("FinancialStatementImportService", () => {
   it("detects columns from the row data when header names are unknown", async () => {
     parseStatementFile.mockReturnValue({
       hash: "a".repeat(64),
+      declaredPeriod: { start: "2026-11-01", end: "2026-11-30" },
       headers: ["A", "B", "C"],
       rows: [{ sourceRow: 2, values: ["14/11/2026", "Compra", "10,00"] }],
     });
     const result = await financialStatementImportService.preview({
       name: "extrato.csv",
       buffer: Buffer.from("x"),
+    });
+    expect(result.declaredPeriod).toEqual({
+      start: "2026-11-01",
+      end: "2026-11-30",
     });
     expect(result.mapping).toMatchObject({
       dateColumn: 0,

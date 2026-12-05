@@ -1,0 +1,3 @@
+ALTER TABLE "financial_statement_imports" ADD COLUMN "declaredStart" date;--> statement-breakpoint
+ALTER TABLE "financial_statement_imports" ADD COLUMN "declaredEnd" date;--> statement-breakpoint
+ALTER TABLE "financial_statement_imports" ADD CONSTRAINT "financial_statement_imports_declared_pair_check" CHECK (("financial_statement_imports"."declaredStart" is null and "financial_statement_imports"."declaredEnd" is null) or ("financial_statement_imports"."declaredStart" is not null and "financial_statement_imports"."declaredEnd" is not null and "financial_statement_imports"."declaredStart" <= "financial_statement_imports"."declaredEnd"));

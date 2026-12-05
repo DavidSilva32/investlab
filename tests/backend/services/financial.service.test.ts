@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const repositories = vi.hoisted(() => ({
   listCategories: vi.fn(),
   listEntries: vi.fn(),
+  listDeclaredStatementPeriods: vi.fn(),
   findCategory: vi.fn(),
   findEntry: vi.fn(),
   createEntry: vi.fn(),
@@ -21,6 +22,7 @@ vi.mock("@/backend/repositories/financial.repository", () => ({
   financialRepository: {
     listCategories: repositories.listCategories,
     listEntries: repositories.listEntries,
+    listDeclaredStatementPeriods: repositories.listDeclaredStatementPeriods,
     findCategory: repositories.findCategory,
     findEntry: repositories.findEntry,
     createEntry: repositories.createEntry,
@@ -221,6 +223,7 @@ describe("FinancialService", () => {
       }),
     );
     repositories.listRelations.mockResolvedValue([]);
+    repositories.listDeclaredStatementPeriods.mockResolvedValue([]);
   });
 
   it("lists categories and validates the month when listing entries", async () => {
@@ -718,7 +721,14 @@ describe("FinancialService", () => {
       }),
     ]);
 
+    const stated = [{ start: "2026-09-18", end: "2026-10-17" }];
+    repositories.listDeclaredStatementPeriods.mockResolvedValueOnce(stated);
     const result = await service.getMonthlyOverview("2026-10");
+    expect(repositories.listDeclaredStatementPeriods).toHaveBeenCalledWith(
+      "2026-10-01",
+      "2026-10-31",
+    );
+    expect(result.declaredStatementPeriods).toEqual(stated);
 
     expect(result.summary).toEqual({
       expectedIncome: "3000.00",

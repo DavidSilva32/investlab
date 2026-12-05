@@ -566,6 +566,7 @@ export class FinancialStatementImportService {
       headers: parsedFile.headers,
       coverageStart: recognizedDates[0] ?? null,
       coverageEnd: recognizedDates.at(-1) ?? null,
+      declaredPeriod: parsedFile.declaredPeriod,
       accountAliases,
       detectedAccountLabel,
       mapping,

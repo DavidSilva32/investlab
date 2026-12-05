@@ -103,3 +103,52 @@ it("opens the month summary with the keyboard without a second disclosure", asyn
   }
   expect(screen.queryByText(/como foi calculado/i)).toBeNull();
 });
+
+it("shows the latest recorded date without claiming statement coverage, plus the review shortcut", async () => {
+  render(
+    <FinancialMonthlyClose
+      month="2026-12"
+      monthInProgress
+      summary={closed}
+      expenses={[]}
+      lastRegisteredOn="2026-12-04"
+      hasReviewItems
+    />,
+  );
+  await userEvent.click(
+    screen.getByRole("button", { name: "Fechamento do mês" }),
+  );
+  expect(screen.getByText("04/12/2026").getAttribute("datetime")).toBe(
+    "2026-12-04",
+  );
+  expect(
+    screen.getByText("O período coberto pelo extrato não está confirmado."),
+  ).toBeTruthy();
+  expect(
+    screen
+      .getByRole("link", { name: "Ver pendências de conferência" })
+      .getAttribute("href"),
+  ).toBe("#pendencias-de-conferencia");
+  expect(screen.queryByText("Mês completo")).toBeNull();
+});
+
+it("shows file-declared periods without treating them as reconciled", async () => {
+  render(
+    <FinancialMonthlyClose
+      month="2026-12"
+      monthInProgress
+      summary={closed}
+      expenses={[]}
+      lastRegisteredOn="2026-12-15"
+      declaredStatementPeriods={[{ start: "2026-12-01", end: "2026-12-31" }]}
+    />,
+  );
+  await userEvent.click(
+    screen.getByRole("button", { name: "Fechamento do mês" }),
+  );
+  expect(screen.getByText("15/12/2026")).toBeTruthy();
+  expect(screen.getByText("01/12/2026")).toBeTruthy();
+  expect(screen.getByText("31/12/2026")).toBeTruthy();
+  expect(screen.getByText(/não indica que todos os lançamentos/)).toBeTruthy();
+  expect(screen.queryByText(/extrato não está confirmado/)).toBeNull();
+});

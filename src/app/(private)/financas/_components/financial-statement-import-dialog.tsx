@@ -39,7 +39,10 @@ import type {
 } from "@/lib/financial-statement-import-receipt";
 import { toast } from "sonner";
 import { FinancialCategoryPicker } from "@/app/(private)/financas/_components/financial-category-picker";
-import type { ParsedStatementRow } from "@/backend/services/financial-statement-import-parser";
+import type {
+  DeclaredStatementPeriod,
+  ParsedStatementRow,
+} from "@/backend/services/financial-statement-import-parser";
 
 type Kind = "INCOME" | "EXPENSE";
 type Category = {
@@ -52,6 +55,7 @@ type PreviewResponse = {
   hash: string;
   coverageStart?: string | null;
   coverageEnd?: string | null;
+  declaredPeriod?: DeclaredStatementPeriod | null;
   accountAliases?: string[];
   detectedAccountLabel?: string | null;
   rows: Array<
@@ -460,6 +464,7 @@ export function FinancialStatementImportDialog({
             fileHash: selectedPreview.hash,
             coverageStart: selectedPreview.coverageStart ?? null,
             coverageEnd: selectedPreview.coverageEnd ?? null,
+            declaredPeriod: selectedPreview.declaredPeriod ?? null,
             accountAlias: accountAlias.trim() || null,
             rememberCategories,
             rows: includedRows.map((row) => ({

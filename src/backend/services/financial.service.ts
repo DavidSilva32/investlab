@@ -433,20 +433,27 @@ export class FinancialService {
     )
       .toISOString()
       .slice(0, 10);
-    const [loadedEntries, recurrences, savedOccurrences, categories, close] =
-      await Promise.all([
-        financialRepository.listEntries(
-          month.historyStartDate,
-          nextMonthEndDate,
-        ),
-        financialRecurrencesRepository.listRecurrences(),
-        financialRecurrencesRepository.listOccurrencesForFinancialPeriod(
-          month.historyStartDate,
-          historyEndDate,
-        ),
-        financialRepository.listCategories(),
-        financialMonthCloseRepository.getCurrent(monthValue!),
-      ]);
+    const [
+      loadedEntries,
+      recurrences,
+      savedOccurrences,
+      categories,
+      close,
+      declaredStatementPeriods,
+    ] = await Promise.all([
+      financialRepository.listEntries(month.historyStartDate, nextMonthEndDate),
+      financialRecurrencesRepository.listRecurrences(),
+      financialRecurrencesRepository.listOccurrencesForFinancialPeriod(
+        month.historyStartDate,
+        historyEndDate,
+      ),
+      financialRepository.listCategories(),
+      financialMonthCloseRepository.getCurrent(monthValue!),
+      financialRepository.listDeclaredStatementPeriods(
+        month.startDate,
+        month.endDate,
+      ),
+    ]);
     const entries = loadedEntries.filter((entry) => entry.channel !== "CARD");
     const relationships =
       await financialEntryRelationsRepository.listForEntries(
@@ -927,6 +934,7 @@ export class FinancialService {
       },
       close,
       entries: currentEntries,
+      declaredStatementPeriods,
       transferCandidates,
       reversalReviews,
       simulationActualOnly,

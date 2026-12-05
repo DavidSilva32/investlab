@@ -5,6 +5,7 @@ import { runWithDataOwner } from "@/infrastructure/auth/data-owner-context";
 
 const database = vi.hoisted(() => ({
   select: vi.fn(),
+  selectDistinct: vi.fn(),
   insert: vi.fn(),
   update: vi.fn(),
   delete: vi.fn(),
@@ -56,6 +57,34 @@ describe("FinancialRepository", () => {
     expect(leftJoin).toHaveBeenCalledOnce();
     const predicate = where.mock.calls[0][0];
     expect(new PgDialect().sqlToQuery(predicate).params).toContain("owner-a");
+  });
+
+  it("lists only account statement declarations overlapping the owner and month", async () => {
+    const periods = [
+      { start: "2026-09-18", end: "2026-10-17" },
+      { start: null, end: "2026-10-20" },
+      { start: "2026-10-20", end: null },
+    ];
+    const limit = vi.fn().mockResolvedValue(periods);
+    const orderBy = vi.fn().mockReturnValue({ limit });
+    const where = vi.fn().mockReturnValue({ orderBy });
+    const from = vi.fn().mockReturnValue({ where });
+    database.selectDistinct.mockReturnValue({ from });
+    await expect(
+      runWithDataOwner("owner-safe", () =>
+        repository.listDeclaredStatementPeriods("2026-10-01", "2026-10-31"),
+      ),
+    ).resolves.toEqual([periods[0]]);
+    const scoped = new PgDialect().sqlToQuery(where.mock.calls[0][0]);
+    expect(scoped.params).toEqual([
+      "owner-safe",
+      "ACCOUNT",
+      "2026-10-31",
+      "2026-10-01",
+    ]);
+    expect(scoped.sql).toContain('"declaredStart" <=');
+    expect(scoped.sql).toContain('"declaredEnd" >=');
+    expect(limit).toHaveBeenCalledWith(5);
   });
 
   it("lists entries within expected or actual dates for the active owner", async () => {

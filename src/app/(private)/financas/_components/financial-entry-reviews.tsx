@@ -114,7 +114,10 @@ export function FinancialEntryReviews({
   };
 
   return (
-    <Collapsible className="rounded-xl border bg-card">
+    <Collapsible
+      id="pendencias-de-conferencia"
+      className="scroll-mt-24 rounded-xl border bg-card"
+    >
       <CollapsibleTrigger asChild>
         <Button
           type="button"

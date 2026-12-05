@@ -406,6 +406,7 @@ describe("FinancialStatementImportRepository", () => {
           source: "ACCOUNT",
           coverageStart: "2026-11-08",
           coverageEnd: "2026-11-14",
+          declaredPeriod: { start: "2026-11-01", end: "2026-11-30" },
           rememberCategories: false,
           rows: [
             {
@@ -429,6 +430,8 @@ describe("FinancialStatementImportRepository", () => {
       source: "ACCOUNT",
       coverageStart: "2026-11-08",
       coverageEnd: "2026-11-14",
+      declaredStart: "2026-11-01",
+      declaredEnd: "2026-11-30",
     });
     expect(insertedEntries[0]).toMatchObject({
       channel: "ACCOUNT",
