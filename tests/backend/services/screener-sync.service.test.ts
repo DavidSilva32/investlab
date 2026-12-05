@@ -97,6 +97,8 @@ const emptyShareCapitalProvider = () => ({
 
 function setup(
   overrides: {
+    cvmGate?: ConstructorParameters<typeof ScreenerSyncService>[6];
+    brapiGate?: ConstructorParameters<typeof ScreenerSyncService>[7];
     catalog?: ReturnType<BrapiScreenerProvider["getCatalog"]> extends Promise<
       infer V
     >
@@ -277,11 +279,33 @@ function setup(
     () => 2026,
     overrides.valuationProvider,
     overrides.shareCapitalProvider,
+    overrides.cvmGate,
+    overrides.brapiGate,
   );
   return { service, brapi, cvm, repository, saved, registry };
 }
 
 describe("ScreenerSyncService", () => {
+  it("uses separate CVM and BRAPI slots for the automatic screener archives", async () => {
+    const cvmRead = vi.fn(async (read: () => Promise<unknown>) => read());
+    const brapiRun = vi.fn(async (read: () => Promise<unknown>) => read());
+    const { service, brapi, cvm } = setup({
+      cvmGate: { read: cvmRead } as ConstructorParameters<
+        typeof ScreenerSyncService
+      >[6],
+      brapiGate: { run: brapiRun } as ConstructorParameters<
+        typeof ScreenerSyncService
+      >[7],
+    });
+    await service.sync();
+    expect(cvmRead).toHaveBeenCalledTimes(
+      cvm.getRegistry.mock.calls.length + cvm.getAnnualFacts.mock.calls.length,
+    );
+    expect(brapiRun).toHaveBeenCalledTimes(
+      brapi.getCatalog.mock.calls.length + brapi.getProfile.mock.calls.length,
+    );
+  });
+
   it("projects the last run with safe duration and error text", async () => {
     const repository = {
       getStatus: vi.fn().mockResolvedValue({

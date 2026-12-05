@@ -1,3 +1,4 @@
+import { checkCvmResponse } from "./cvm-http";
 import { Unzip, UnzipInflate } from "fflate";
 import { createHash } from "node:crypto";
 
@@ -290,8 +291,7 @@ export function parseCvmFreArchive(
   knownIssuerCnpjs: ReadonlySet<string>,
   fetchedAt = new Date(),
 ) {
-  if (!response.ok)
-    throw new Error(`CVM FRE request failed: ${response.status}`);
+  checkCvmResponse(response, "FRE");
   if (!response.body) throw new Error("CVM FRE response has no body");
 
   const sourceArchive = `fre_cia_aberta_${year}.zip`;

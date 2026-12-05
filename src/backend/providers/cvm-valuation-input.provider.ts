@@ -1,3 +1,4 @@
+import { checkCvmResponse } from "./cvm-http";
 import { createHash } from "node:crypto";
 import { Unzip, UnzipInflate } from "fflate";
 
@@ -498,8 +499,7 @@ async function parseAccountingArchive(
   registryByCvmCode: Map<string, string>,
   archiveFetchedAt: Date,
 ): Promise<ValuationAccountingFactRecord[]> {
-  if (!response.ok)
-    throw new Error(`CVM ${documentType} request failed: ${response.status}`);
+  checkCvmResponse(response, documentType);
   if (!response.body)
     throw new Error(`CVM ${documentType} response has no body`);
   const metadata = new Map<string, DocumentMetadata[]>();

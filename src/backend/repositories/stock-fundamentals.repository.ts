@@ -125,9 +125,22 @@ export class StockFundamentalsRepository {
       .limit(limit);
   }
 
-  async claimRefresh(ticker: string, cnpj: string, sourceVersion: string) {
+  async claimRefresh(
+    ticker: string,
+    cnpj: string,
+    sourceVersion: string,
+    mode: "scheduled" | "admin" = "scheduled",
+    database: Pick<
+      ReturnType<typeof getDatabaseClient>,
+      "insert"
+    > = getDatabaseClient(),
+  ): Promise<string | null> {
     const leaseToken = randomUUID();
-    const [claimed] = await getDatabaseClient()
+    // Only the authenticated administrative entry point may opt in. A failed
+    // attempt or active acquisition uses the same rules in either mode.
+    const completedWindow =
+      mode === "admin" ? sql`interval '15 minutes'` : sql`interval '7 days'`;
+    const [claimed] = await database
       .insert(stockFundamentalRefreshes)
       .values({
         ticker,
@@ -168,7 +181,7 @@ export class StockFundamentalsRepository {
           ),
           and(
             eq(stockFundamentalRefreshes.status, "COMPLETED"),
-            sql`${stockFundamentalRefreshes.completedAt} <= now() - interval '7 days'`,
+            sql`${stockFundamentalRefreshes.completedAt} <= now() - ${completedWindow}`,
           ),
         ),
       })

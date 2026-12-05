@@ -104,7 +104,10 @@ describe("StockAnalysisService fundamentals refresh leases", () => {
     cnpj: "33.000.167/0001-01",
   };
 
-  function localFundamentals(metadata: unknown[] = [issuer]) {
+  function localFundamentals(
+    metadata: unknown[] = [issuer],
+    shared?: ConstructorParameters<typeof StockAnalysisService>[4],
+  ) {
     const market = {
       getByTicker: vi.fn().mockRejectedValue(new Error("market unavailable")),
       getQuoteByTicker: vi
@@ -135,6 +138,7 @@ describe("StockAnalysisService fundamentals refresh leases", () => {
       provider,
       repository,
       screener,
+      shared,
     );
     function expectNoMarketCalls() {
       expect(market.getByTicker).not.toHaveBeenCalled();
@@ -229,6 +233,155 @@ describe("StockAnalysisService fundamentals refresh leases", () => {
     );
     expect(provider.getByTicker).toHaveBeenCalledTimes(1);
     expectNoMarketCalls();
+  });
+
+  it("reserves CVM and the locally resolved issuer before accepting an admin update", async () => {
+    const claim = vi.fn().mockResolvedValue({
+      status: "reserved",
+      sourceToken: "source-slot",
+      issuerToken: "issuer-slot",
+    });
+    const finishCvmStatements = vi.fn().mockResolvedValue(true);
+    const { service, repository, provider, expectNoMarketCalls } =
+      localFundamentals([issuer], {
+        admission: { claim },
+        source: { finishCvmStatements },
+      });
+    const refresh =
+      await service.requestAdminFundamentalsRefreshByTicker(" petr4 ");
+    expect(claim).toHaveBeenCalledWith({
+      ticker,
+      cnpj: issuerCnpj,
+      sourceVersion: expect.stringMatching(/^\d{4}-cvm-v8$/),
+      mode: "admin",
+    });
+    expect(repository.claimRefresh).not.toHaveBeenCalled();
+    expect(provider.getByTicker).not.toHaveBeenCalled();
+    expect(refresh).toMatchObject({
+      sourceBusy: false,
+      state: { status: "running" },
+    });
+    await refresh.run?.();
+    expect(repository.completeRefresh).toHaveBeenCalledWith(
+      ticker,
+      issuerCnpj,
+      expect.any(String),
+      "issuer-slot",
+      [reportedPeriod],
+    );
+    expect(finishCvmStatements).toHaveBeenCalledWith("source-slot", {
+      status: "COMPLETED",
+    });
+    expect(finishCvmStatements.mock.invocationCallOrder[0]).toBeGreaterThan(
+      repository.completeRefresh.mock.invocationCallOrder[0]!,
+    );
+    expectNoMarketCalls();
+  });
+
+  it.each(["source_busy", "issuer_not_due"] as const)(
+    "does not start any CVM work when admission returns %s",
+    async (status) => {
+      const claim = vi.fn().mockResolvedValue({ status });
+      const finishCvmStatements = vi.fn();
+      const { service, repository, provider, expectNoMarketCalls } =
+        localFundamentals([issuer], {
+          admission: { claim },
+          source: { finishCvmStatements },
+        });
+      await expect(
+        service.requestFundamentalsRefreshByTicker(ticker),
+      ).resolves.toMatchObject({
+        claimed: false,
+        run: null,
+        sourceBusy: status === "source_busy",
+      });
+      expect(claim).toHaveBeenCalledWith(
+        expect.objectContaining({ mode: "scheduled" }),
+      );
+      expect(repository.claimRefresh).not.toHaveBeenCalled();
+      expect(finishCvmStatements).not.toHaveBeenCalled();
+      expect(provider.getByTicker).not.toHaveBeenCalled();
+      expectNoMarketCalls();
+    },
+  );
+
+  it("does not report CVM success if the issuer returned no usable data", async () => {
+    const claim = vi.fn().mockResolvedValue({
+      status: "reserved",
+      sourceToken: "source-slot",
+      issuerToken: "issuer-slot",
+    });
+    const finishCvmStatements = vi.fn().mockResolvedValue(true);
+    const { service, provider, repository } = localFundamentals([issuer], {
+      admission: { claim },
+      source: { finishCvmStatements },
+    });
+    provider.getByTicker.mockResolvedValue([]);
+    await (await service.requestFundamentalsRefreshByTicker(ticker)).run?.();
+    expect(repository.completeRefresh).not.toHaveBeenCalled();
+    expect(finishCvmStatements).toHaveBeenCalledWith("source-slot", {
+      status: "FAILED",
+      retryAfter: null,
+    });
+  });
+
+  it("stores the CVM retry time when the required archive is rate limited", async () => {
+    const claim = vi.fn().mockResolvedValue({
+      status: "reserved",
+      sourceToken: "source-slot",
+      issuerToken: "issuer-slot",
+    });
+    const finishCvmStatements = vi.fn().mockResolvedValue(true);
+    const { service, provider, repository } = localFundamentals([issuer], {
+      admission: { claim },
+      source: { finishCvmStatements },
+    });
+    provider.getByTicker.mockRejectedValue(
+      new ApplicationError("CVM limitou", 429, 61),
+    );
+    await (await service.requestFundamentalsRefreshByTicker(ticker)).run?.();
+    expect(repository.completeRefresh).not.toHaveBeenCalled();
+    expect(finishCvmStatements).toHaveBeenCalledWith("source-slot", {
+      status: "FAILED",
+      retryAfter: expect.any(Date),
+    });
+  });
+
+  it("leaves a scheduled local issuer pending when the common CVM slot is busy", async () => {
+    const claim = vi.fn().mockResolvedValue({ status: "source_busy" });
+    const repository = {
+      listByTicker: vi.fn().mockResolvedValue([]),
+      listDueRefreshes: vi
+        .fn()
+        .mockResolvedValue([{ ticker, cnpj: issuerCnpj }]),
+    };
+    const service = new StockAnalysisService(
+      undefined,
+      undefined,
+      repository,
+      undefined,
+      {
+        admission: { claim },
+        source: { finishCvmStatements: vi.fn() },
+      },
+    );
+    await expect(
+      service.refreshDueFundamentals("schedule"),
+    ).resolves.toMatchObject({
+      selectedIssuers: 1,
+      attemptedIssuers: 0,
+      remainingIssuers: 1,
+    });
+  });
+
+  it("fails closed for an admin update when the shared source admission is unavailable", async () => {
+    const { service, repository } = localFundamentals();
+    await expect(
+      service.requestAdminFundamentalsRefreshByTicker(ticker),
+    ).rejects.toMatchObject({
+      statusCode: 503,
+    });
+    expect(repository.claimRefresh).not.toHaveBeenCalled();
   });
 
   const balanceObservation = {

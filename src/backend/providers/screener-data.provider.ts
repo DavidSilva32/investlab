@@ -1,3 +1,5 @@
+import { retryAfterSeconds } from "@/lib/http/retry-after";
+import { checkCvmResponse } from "./cvm-http";
 import { Unzip, UnzipInflate } from "fflate";
 import { z } from "zod";
 import { ApplicationError } from "@/backend/errors/application-error";
@@ -239,8 +241,7 @@ export async function readCvmRegistry(
   fetcher: typeof fetch = fetch,
 ): Promise<CvmRegistry> {
   const response = await fetcher(`${cvmBaseUrl}/CAD/DADOS/cad_cia_aberta.csv`);
-  if (!response.ok)
-    throw new Error(`CVM CAD request failed: ${response.status}`);
+  checkCvmResponse(response, "CAD");
   if (!response.body) throw new Error("CVM CAD response has no body");
   const registry: CvmRegistry = new Map();
   const reader = response.body.getReader();
@@ -341,8 +342,7 @@ export async function parseDfpResponse(
   registryByCvmCode: Map<string, string>,
   onDiagnostics?: (diagnostics: DfpParseDiagnostics) => void,
 ): Promise<ScreenerFactRecord[]> {
-  if (!response.ok)
-    throw new Error(`CVM DFP request failed: ${response.status}`);
+  checkCvmResponse(response, "DFP");
   if (!response.body) throw new Error("CVM DFP response has no body");
   const best = new Map<string, ScreenerFactRecord>();
   const unzip = new Unzip();
@@ -661,7 +661,11 @@ export class BrapiScreenerProvider {
       ...(responseShape ? { responseShape } : {}),
     });
     if (Number.isFinite(remaining) && remaining <= 0) {
-      const error = new ApplicationError("A cota BRAPI terminou.", 429);
+      const error = new ApplicationError(
+        "A cota BRAPI terminou.",
+        429,
+        retryAfterSeconds(response.headers.get("retry-after")) ?? undefined,
+      );
       Object.defineProperty(error, "diagnostic", {
         value: makeDiagnostic("http", "BrapiRateLimitError"),
       });
@@ -672,6 +676,7 @@ export class BrapiScreenerProvider {
         const error = new ApplicationError(
           "A BRAPI limitou as consultas.",
           429,
+          retryAfterSeconds(response.headers.get("retry-after")) ?? undefined,
         );
         Object.defineProperty(error, "diagnostic", {
           value: makeDiagnostic("http", "BrapiRateLimitError"),

@@ -1,3 +1,4 @@
+import { BrapiRefreshGateService } from "./brapi-refresh-gate.service";
 import { ApplicationError } from "@/backend/errors/application-error";
 import { BrapiMarketDataProvider } from "@/backend/providers/brapi-market-data.provider";
 import type { MarketQuote } from "@/backend/providers/market-data.provider";
@@ -196,6 +197,7 @@ export class ScreenerMarketService {
     private readonly provider: QuoteProvider = new BrapiMarketDataProvider(),
     private readonly repository: MarketRepository = screenerRepository,
     private readonly clock = () => new Date(),
+    private readonly brapiGate?: Pick<BrapiRefreshGateService, "run">,
   ) {}
 
   async status() {
@@ -203,6 +205,15 @@ export class ScreenerMarketService {
   }
 
   async refreshBatch(requestId?: string) {
+    return this.brapiGate
+      ? this.brapiGate.run(
+          () => this.refreshSelectedIssuers(requestId),
+          (result) => result.updatedIssuers > 0,
+        )
+      : this.refreshSelectedIssuers(requestId);
+  }
+
+  private async refreshSelectedIssuers(requestId?: string) {
     const now = this.clock();
     const universe = await this.repository.getUniverse();
     const eligible = filterScreenerCompanies(universe, {}).filter(
@@ -319,4 +330,9 @@ export class ScreenerMarketService {
   }
 }
 
-export const screenerMarketService = new ScreenerMarketService();
+export const screenerMarketService = new ScreenerMarketService(
+  undefined,
+  undefined,
+  undefined,
+  new BrapiRefreshGateService(),
+);

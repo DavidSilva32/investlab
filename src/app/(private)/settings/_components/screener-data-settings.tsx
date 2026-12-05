@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/collapsible";
 import { apiRequest } from "@/lib/api-client";
 import { queryKeys } from "@/lib/query-keys";
+import { CvmManualRefresh } from "./cvm-manual-refresh";
 
 type SyncStatus = {
   lastSuccessfulCompletedAt: string | null;
@@ -232,13 +233,13 @@ export function ScreenerDataSettings() {
               </>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Ainda não há dados sincronizados. A primeira carga será feita
-                pela execução semanal agendada; esta tela apenas acompanha o
-                status.
+                Ainda não há cadastro geral sincronizado. A primeira carga será
+                feita pela execução semanal agendada.
               </p>
             )}
           </>
         )}
+        <CvmManualRefresh />
       </CardContent>
     </Card>
   );

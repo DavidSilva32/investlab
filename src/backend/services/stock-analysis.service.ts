@@ -18,6 +18,9 @@ import {
   type ScreenerRepository,
 } from "@/backend/repositories/screener.repository";
 import { logger } from "@/infrastructure/logging/logger";
+import { upstreamRetryDate } from "@/lib/http/retry-after";
+import { CvmRefreshAdmissionRepository } from "@/backend/repositories/cvm-refresh-admission.repository";
+import { DataSourceRefreshRepository } from "@/backend/repositories/data-source-refresh.repository";
 
 const tickerSchema = z
   .string()
@@ -869,6 +872,12 @@ export type FundamentalsRefreshState = {
   errorCode: string | null;
 };
 
+type CvmRefreshMode = "scheduled" | "admin";
+type CvmRefreshResources = {
+  admission: Pick<CvmRefreshAdmissionRepository, "claim">;
+  source: Pick<DataSourceRefreshRepository, "finishCvmStatements">;
+};
+
 export class StockAnalysisService {
   constructor(
     private readonly marketProvider: MarketDataProvider = new BrapiMarketDataProvider(),
@@ -894,6 +903,7 @@ export class StockAnalysisService {
       Partial<
         Pick<ScreenerRepository, "getComparisonMetadata">
       > = screenerRepository,
+    private readonly cvmShared?: CvmRefreshResources,
   ) {}
 
   private async resolveValuationMarketData(
@@ -1484,6 +1494,14 @@ export class StockAnalysisService {
     return this.requestFundamentalsRefresh(ticker, cnpj, requestId);
   }
 
+  async requestAdminFundamentalsRefreshByTicker(
+    rawTicker: unknown,
+    requestId?: string,
+  ) {
+    const { ticker, cnpj } = await this.resolveLocalIssuer(rawTicker);
+    return this.requestFundamentalsRefresh(ticker, cnpj, requestId, "admin");
+  }
+
   async getFundamentalsSnapshot(rawTicker: unknown) {
     const issuer = await this.resolveLocalIssuer(rawTicker);
     const { ticker, cnpj } = issuer;
@@ -1547,6 +1565,7 @@ export class StockAnalysisService {
     rawTicker: unknown,
     rawCnpj: unknown,
     requestId?: string,
+    mode: CvmRefreshMode = "scheduled",
   ) {
     const parsedTicker = tickerSchema.safeParse(rawTicker);
     if (!parsedTicker.success)
@@ -1557,18 +1576,22 @@ export class StockAnalysisService {
         "Não foi possível confirmar o CNPJ do emissor.",
         422,
       );
-    if (!this.repository.claimRefresh)
+    if (!this.cvmShared && (!this.repository.claimRefresh || mode === "admin"))
       throw new ApplicationError(
         "Atualização de fundamentos indisponível.",
         503,
       );
     const ticker = parsedTicker.data;
     const sourceVersion = currentFundamentalsSourceVersion(ticker, cnpj);
-    const leaseToken = await this.repository.claimRefresh(
-      ticker,
-      cnpj,
-      sourceVersion,
-    );
+    const shared = this.cvmShared;
+    const admission = shared
+      ? await shared.admission.claim({ ticker, cnpj, sourceVersion, mode })
+      : null;
+    const leaseToken = admission
+      ? admission.status === "reserved"
+        ? admission.issuerToken
+        : null
+      : await this.repository.claimRefresh!(ticker, cnpj, sourceVersion);
     const state = leaseToken
       ? { status: "running" as const, retryAfter: null, errorCode: null }
       : await this.getRefreshState(ticker, cnpj);
@@ -1581,15 +1604,23 @@ export class StockAnalysisService {
     return {
       claimed: Boolean(leaseToken),
       state,
+      sourceBusy: admission?.status === "source_busy",
       run: leaseToken
-        ? () =>
-            this.runClaimedRefresh(
+        ? async () => {
+            const outcome = await this.runClaimedRefresh(
               ticker,
               cnpj,
               sourceVersion,
               leaseToken,
               requestId,
-            )
+            );
+            if (shared && admission?.status === "reserved") {
+              await shared.source.finishCvmStatements(
+                admission.sourceToken,
+                outcome,
+              );
+            }
+          }
         : null,
     };
   }
@@ -1614,6 +1645,7 @@ export class StockAnalysisService {
     let attemptedIssuers = 0;
     let updatedIssuers = 0;
     let unavailableIssuers = 0;
+    let deferredBySource = 0;
 
     for (const item of due) {
       const refresh = await this.requestFundamentalsRefresh(
@@ -1621,7 +1653,10 @@ export class StockAnalysisService {
         item.cnpj,
         requestId,
       );
-      if (!refresh.run) continue;
+      if (!refresh.run) {
+        if (refresh.sourceBusy) deferredBySource += 1;
+        continue;
+      }
       attemptedIssuers += 1;
       await refresh.run();
       const state = await this.getRefreshState(item.ticker, item.cnpj);
@@ -1634,7 +1669,10 @@ export class StockAnalysisService {
       attemptedIssuers,
       updatedIssuers,
       unavailableIssuers,
-      remainingIssuers: due.length === batchSize ? 1 : 0,
+      remainingIssuers: Math.max(
+        deferredBySource,
+        due.length === batchSize ? 1 : 0,
+      ),
     };
   }
 
@@ -1660,7 +1698,7 @@ export class StockAnalysisService {
           "NO_VALID_DATA",
           requestId,
         );
-        return;
+        return { status: "FAILED", retryAfter: null } as const;
       }
       const saved = await this.repository.completeRefresh?.(
         ticker,
@@ -1676,6 +1714,9 @@ export class StockAnalysisService {
         periods: saved ? periods.length : 0,
         durationMs: Date.now() - startedAt,
       });
+      return saved === true
+        ? ({ status: "COMPLETED" } as const)
+        : ({ status: "FAILED", retryAfter: null } as const);
     } catch (error) {
       await this.markRefreshFailed(
         ticker,
@@ -1693,6 +1734,13 @@ export class StockAnalysisService {
         errorType: error instanceof Error ? error.name : typeof error,
         durationMs: Date.now() - startedAt,
       });
+      return {
+        status: "FAILED",
+        retryAfter:
+          error instanceof ApplicationError && error.statusCode === 429
+            ? upstreamRetryDate(error.retryAfterSeconds)
+            : null,
+      } as const;
     }
   }
 
@@ -1722,4 +1770,13 @@ export class StockAnalysisService {
   }
 }
 
-export const stockAnalysisService = new StockAnalysisService();
+export const stockAnalysisService = new StockAnalysisService(
+  undefined,
+  undefined,
+  undefined,
+  undefined,
+  {
+    admission: new CvmRefreshAdmissionRepository(),
+    source: new DataSourceRefreshRepository(),
+  },
+);

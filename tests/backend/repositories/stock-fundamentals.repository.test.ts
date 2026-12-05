@@ -223,6 +223,32 @@ describe("StockFundamentalsRepository", () => {
     expect(onConflictDoUpdate).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ["admin", "15 minutes"],
+    ["scheduled", "7 days"],
+  ] as const)(
+    "uses the %s interval without bypassing a running lease or failure cooldown",
+    async (mode, interval) => {
+      const returning = vi.fn().mockResolvedValue([]);
+      const onConflictDoUpdate = vi.fn().mockReturnValue({ returning });
+      const values = vi.fn().mockReturnValue({ onConflictDoUpdate });
+      database.insert.mockReturnValue({ values });
+
+      await expect(
+        repository.claimRefresh("PETR4", "12345678000190", "v1", mode),
+      ).resolves.toBeNull();
+
+      const { sql, params } = new PgDialect().sqlToQuery(
+        onConflictDoUpdate.mock.calls[0]![0].setWhere,
+      );
+      expect(sql).toContain(`now() - interval '${interval}'`);
+      expect(sql).toContain('"leaseExpiresAt" <= now()');
+      expect(sql).toContain('"retryAfter" IS NULL');
+      expect(sql).toContain('"retryAfter" <= now()');
+      expect(params).toEqual(["RUNNING", "FAILED", "COMPLETED"]);
+    },
+  );
+
   it("returns null when another worker owns an unexpired lease", async () => {
     const returning = vi.fn().mockResolvedValue([]);
     const onConflictDoUpdate = vi.fn().mockReturnValue({ returning });
