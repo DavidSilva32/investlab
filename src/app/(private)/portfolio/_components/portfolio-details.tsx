@@ -101,7 +101,6 @@ const positionColumns = (
   {
     id: "product",
     mobileRole: "primary",
-    mobileRender: (row, expanded) => (expanded ? undefined : row.product),
     label: "Produto",
     width: "17%",
     value: (row) => row.product,
