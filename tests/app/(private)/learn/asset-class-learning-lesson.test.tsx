@@ -350,11 +350,11 @@ describe("AssetClassLearningLesson", () => {
     [
       "brazilian_equities",
       2,
-      "Cada indicador responde uma pergunta",
+      "Veja de onde vem o P/L",
+      "Preço",
+      "Lucro por ação",
       "P/L",
-      "P/VP",
-      "ROE",
-      "Relaciona lucro e patrimônio da empresa",
+      "R$ 20 ÷ R$ 2 = 10. O preço equivale a 10 vezes o lucro daquele período.",
     ],
     [
       "brazilian_equities",
@@ -427,23 +427,16 @@ describe("AssetClassLearningLesson", () => {
     },
   );
 
-  it("explains equity indicators in plain language", () => {
-    render(
-      <AssetClassLearningLesson
-        selectedClass="brazilian_equities"
-        lessonIndex={2}
-        lesson={assetClassLearningContent.brazilian_equities.courseLessons[2]}
-      />,
-    );
+  it("uses new prices and earnings to practice P/L without teaching a payback period", () => {
+    const lesson =
+      assetClassLearningContent.brazilian_equities.courseLessons[2];
+    const { question } = lesson;
 
-    const indicatorDetails = [
-      ["P/L", "Relaciona preço e lucro por ação"],
-      ["P/VP", "Compara preço e patrimônio por ação"],
-      ["ROE", "Relaciona lucro e patrimônio da empresa"],
-    ];
-    for (const [label, detail] of indicatorDetails) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
-      expect(screen.getByText(detail)).toBeTruthy();
-    }
+    expect(lesson.content).toContain("Não diz quando você recuperaria");
+    expect(lesson.content).toContain("Se a empresa não teve lucro");
+    expect(question.options[question.correctOptionIndex].text).toBe("12 vezes");
+    expect(
+      question.options.find(({ text }) => text === "33 vezes")?.explanation,
+    ).toContain("use a divisão");
   });
 });
