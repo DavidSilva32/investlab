@@ -371,10 +371,10 @@ export class FinancialService {
     const overview = await this.getMonthlyOverview(month);
     const addActualOnly = (expected: string | null, actualOnly: bigint) =>
       expected === null ? null : (parseCents(expected) + actualOnly).toString();
-    const simulationActualOnly =
-      month === currentFinancialMonth()
-        ? overview.simulationActualOnly
-        : { income: null, expenses: null };
+    const isCurrentMonth = month === currentFinancialMonth();
+    const simulationActualOnly = isCurrentMonth
+      ? overview.simulationActualOnly
+      : { income: null, expenses: null };
     const baselineIncomeCents = addActualOnly(
       overview.summary.expectedIncome,
       simulationActualOnly.income === null
@@ -400,8 +400,13 @@ export class FinancialService {
         ? null
         : (BigInt(incomeCents) - BigInt(expenseCents)).toString();
 
+    const toRealizedCents = (amount: string | null) =>
+      isCurrentMonth && amount !== null ? parseCents(amount).toString() : null;
+
     return {
       month,
+      realizedIncomeCents: toRealizedCents(overview.summary.realizedIncome),
+      realizedExpenseCents: toRealizedCents(overview.summary.realizedExpenses),
       baselineIncomeCents,
       baselineExpenseCents,
       baseBalanceCents: baseBalanceInCents,
@@ -418,8 +423,7 @@ export class FinancialService {
               : "zero",
       completeness: overview.summary.completeness,
       canSimulateStrategy:
-        incomeCents !== null &&
-        expenseCents !== null &&
+        baseBalanceInCents !== null &&
         simulatedBalanceCents !== null &&
         BigInt(simulatedBalanceCents) > 0n,
     } as const;
