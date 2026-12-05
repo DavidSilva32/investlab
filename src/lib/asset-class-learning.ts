@@ -468,13 +468,13 @@ export const assetClassLearningContent: Record<
       {
         title: "A empresa vendeu. Quanto deu de lucro?",
         content:
-          "Receita é o valor das vendas feitas no período, mesmo que parte seja recebida depois. Lucro é o que sobra da receita depois dos custos, despesas e impostos. Caixa conta o que de fato entrou e saiu.",
+          "Uma venda a prazo pode entrar na receita antes de virar dinheiro. Se a loja já entregou o produto e o pagamento ainda vai vencer, o valor fica a receber. O lucro desconta os gastos da venda; o caixa só conta o dinheiro que entrou ou saiu.",
         examples: [
           {
             title: "Uma padaria",
             icon: "building",
             description:
-              "Vendeu R$ 1.000 no mês, recebeu R$ 800 e teve R$ 700 de despesas pagas. Nesse exemplo, deu R$ 300 de lucro e entraram R$ 100 a mais do que saíram.",
+              "A padaria entregou R$ 1.000 em encomendas: recebeu R$ 800 na hora e combinou receber R$ 200 no mês seguinte. Pagou R$ 700 pelos gastos dessas vendas. Lucro: R$ 300. Sobra no caixa: R$ 100. Quando receber os R$ 200, o caixa sobe, mas não é uma nova venda.",
           },
           {
             title: "Demanda recorrente",
@@ -484,11 +484,11 @@ export const assetClassLearningContent: Record<
           },
         ],
         question: question(
-          "Uma loja vendeu R$ 1.250, recebeu R$ 1.100 e teve R$ 1.000 em custos e despesas já pagos. Qual foi o lucro neste exemplo?",
+          "Uma loja entregou R$ 1.250 em mercadorias. Recebeu R$ 1.100 na hora e vai receber os R$ 150 restantes no mês seguinte, no prazo combinado. Pagou R$ 1.000 em custos e despesas dessa venda. Sem perda esperada, qual foi o lucro?",
           ["R$ 250", "R$ 100", "R$ 1.100", "R$ 1.250"],
           [
-            "Isso! R$ 1.250 de vendas menos R$ 1.000 de custos e despesas dá R$ 250 de lucro.",
-            "R$ 100 é o que entrou menos o que saiu do caixa. O lucro usa o valor das vendas do período.",
+            "Isso! R$ 1.250 de vendas menos R$ 1.000 de custos e despesas dá R$ 250 de lucro. Os R$ 150 ainda estão a receber; sobram R$ 100 no caixa agora.",
+            "R$ 100 é o que entrou menos o que saiu do caixa. Para o lucro, conte também os R$ 150 da venda que ainda estão a receber.",
             "R$ 1.100 é quanto a loja recebeu. Para achar o lucro, comece pelas vendas e tire os custos e despesas.",
             "R$ 1.250 é a receita das vendas. Ainda falta tirar R$ 1.000 em custos e despesas.",
           ],

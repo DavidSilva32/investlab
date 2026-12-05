@@ -142,6 +142,12 @@ describe("AssetClassLearningLesson", () => {
       assetClassLearningContent.brazilian_equities.courseLessons[1];
     const correct = lesson.question.options[lesson.question.correctOptionIndex];
     expect(correct.text).toBe("R$ 250");
+    expect(lesson.question.question).toContain(
+      "R$ 150 restantes no mês seguinte, no prazo combinado",
+    );
+    expect(correct.explanation).toContain("Os R$ 150 ainda estão a receber");
+    expect(correct.explanation).toContain("sobram R$ 100 no caixa");
+    expect(lesson.examples?.[0].description).toContain("não é uma nova venda");
     expect(
       lesson.question.options.find((choice) => choice.text === "R$ 100")
         ?.explanation,
