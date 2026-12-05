@@ -1,25 +1,17 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
-import { ArrowRight, ChevronDown, CirclePlay } from "lucide-react";
+import { useRef, useState } from "react";
+import { ChevronDown, CirclePlay } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 
 export function LandingDemoVideo() {
-  const [open, setOpen] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [started, setStarted] = useState(false);
   const [summary, setSummary] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
 
@@ -28,61 +20,67 @@ export function LandingDemoVideo() {
     setSummary(true);
   }
 
+  function play() {
+    const video = videoRef.current;
+    if (!video) return;
+    void video
+      .play()
+      .then(() => video.focus())
+      .catch(showTextAlternative);
+  }
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) {
-          setSummary(false);
-          setUnavailable(false);
-        }
-      }}
+    <section
+      aria-labelledby="landing-demo-title"
+      className="min-w-0 overflow-hidden rounded-2xl border border-primary/15 bg-card shadow-xl shadow-primary/10"
     >
-      <DialogTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          className="min-h-11 w-fit gap-2 px-1"
+      <h2 id="landing-demo-title" className="sr-only">
+        Veja o InvestLab em funcionamento
+      </h2>
+      <div className="relative aspect-video bg-black">
+        <video
+          ref={videoRef}
+          tabIndex={started ? 0 : -1}
+          aria-label="Demonstração em vídeo do InvestLab"
+          className="block size-full"
+          controls={started}
+          playsInline
+          preload="none"
+          poster="/videos/visita-investlab.webp"
+          onPlay={() => setStarted(true)}
+          onError={showTextAlternative}
         >
-          <CirclePlay aria-hidden="true" className="size-4" />
-          Ver o InvestLab em 1 minuto
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>Veja como funciona</DialogTitle>
-          <DialogDescription>
-            Um passeio pela demonstração, com dados fictícios.
-          </DialogDescription>
-        </DialogHeader>
-        {open ? (
-          <video
-            aria-label="Demonstração em vídeo do InvestLab"
-            className="aspect-video w-full rounded-lg bg-black"
-            controls
-            playsInline
-            preload="none"
-            poster="/videos/visita-investlab.webp"
+          <source
+            src="/videos/visita-investlab.mp4"
+            type="video/mp4"
             onError={showTextAlternative}
+          />
+          <track
+            kind="captions"
+            src="/videos/visita-investlab.pt-BR.vtt"
+            srcLang="pt-BR"
+            label="Português (Brasil)"
+          />
+        </video>
+        {!started && !unavailable ? (
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={play}
+            className="absolute inset-0 size-full flex-col justify-center gap-2 rounded-none bg-black/45 text-white hover:bg-black/55 hover:text-white focus-visible:ring-inset"
           >
-            <source
-              src="/videos/visita-investlab.mp4"
-              type="video/mp4"
-              onError={showTextAlternative}
+            <CirclePlay
+              aria-hidden="true"
+              className="size-14 drop-shadow sm:size-16"
             />
-            <track
-              kind="captions"
-              src="/videos/visita-investlab.pt-BR.vtt"
-              srcLang="pt-BR"
-              label="Português (Brasil)"
-            />
-          </video>
+            Ver o InvestLab em 1 minuto
+          </Button>
         ) : null}
+      </div>
+      <div className="px-4 py-1 sm:px-5">
         {unavailable ? (
-          <p role="status" className="text-sm">
-            O vídeo não carregou. Você pode ler o resumo ou abrir a
-            demonstração.
+          <p role="status" className="pt-3 text-sm">
+            O vídeo não carregou. Você pode ler o resumo ou testar sem cadastro.
           </p>
         ) : null}
         <Collapsible open={summary} onOpenChange={setSummary}>
@@ -99,13 +97,14 @@ export function LandingDemoVideo() {
               />
             </Button>
           </CollapsibleTrigger>
-          <CollapsibleContent className="space-y-2 text-sm">
+          <CollapsibleContent className="space-y-2 pb-4 text-sm">
             <p>
-              Em <strong>Meu mês</strong>, veja o que entrou, o que saiu e a
-              diferença entre os registros.
+              No <strong>Painel</strong>, veja quanto entrou, quanto saiu e
+              quanto sobrou nos seus registros.
             </p>
             <p>
-              Em <strong>Reserva</strong>, veja quanto da meta já foi atingido.
+              Em <strong>Finanças</strong>, registre uma compra e confira o que
+              mudou no mês.
             </p>
             <p>
               Na demonstração, você pode explorar sem criar conta ou conectar um
@@ -113,13 +112,7 @@ export function LandingDemoVideo() {
             </p>
           </CollapsibleContent>
         </Collapsible>
-        <Button asChild className="min-h-11 w-fit">
-          <Link href="/demonstracao">
-            Testar sem cadastro{" "}
-            <ArrowRight aria-hidden="true" className="size-4" />
-          </Link>
-        </Button>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </section>
   );
 }
