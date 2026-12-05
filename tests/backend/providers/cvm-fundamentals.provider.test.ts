@@ -415,6 +415,70 @@ describe("CvmFundamentalsProvider", () => {
     },
   );
 
+  it.each([
+    ["Lucro/Prejuízo Consolidado do Período", "45849000000.00"],
+    ["Resultado Antes dos Tributos sobre o Lucro", null],
+  ])(
+    "recognizes the bank layout only with a consolidated label (%s)",
+    async (label, expected) => {
+      const year = new Date().getUTCFullYear() - 1;
+      const filing = {
+        CNPJ_CIA: "60.872.504/0001-23",
+        CD_CVM: "019348",
+        DT_REFER: `${year}-12-31`,
+        VERSAO: "2",
+      };
+      const annual = csvZip(
+        `dfp_cia_aberta_DRE_con_${year}.csv`,
+        documentCsv([
+          row("3.01", "387118000", {
+            ...filing,
+            DS_CONTA: "Receitas da Intermediação Financeira",
+          }),
+          row("3.09", "45849000", { ...filing, DS_CONTA: label }),
+          row("3.09.01", "44857000", {
+            ...filing,
+            DS_CONTA: "Atribuído a Sócios da Empresa Controladora",
+          }),
+          row("3.99", "16.12", {
+            ...filing,
+            DS_CONTA: "Lucro por Ação - (R$ / Ação)",
+          }),
+        ]),
+      );
+      const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("cad_cia_aberta.csv")) {
+          return new Response(
+            issuerCsv([
+              "60.872.504/0001-23;019348;ITAU UNIBANCO HOLDING S.A.;ATIVA",
+            ]),
+          );
+        }
+        if (url.endsWith(`/dfp_cia_aberta_${year}.zip`))
+          return new Response(annual);
+        return new Response(null, { status: 404 });
+      });
+
+      await expect(
+        new CvmFundamentalsProvider(fetcher).getByTicker({
+          ticker: "ITUB4",
+          cnpj: "60872504000123",
+        }),
+      ).resolves.toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            referenceDate: `${year}-12-31`,
+            revenue: "387118000000.00",
+            netIncome: expected,
+            netIncomeAccount: expected ? "3.09" : null,
+            netIncomeConcept: expected ? "consolidated_net_income" : null,
+          }),
+        ]),
+      );
+    },
+  );
+
   it("starts the current interim archive while required annual archives load", async () => {
     const currentYear = new Date().getUTCFullYear();
     const currentAnnualUrl = `https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/DFP/DADOS/dfp_cia_aberta_${currentYear - 1}.zip`;

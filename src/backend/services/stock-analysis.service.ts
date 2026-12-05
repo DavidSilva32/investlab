@@ -27,10 +27,10 @@ const tickerSchema = z
 const cacheDurationMs = 1000 * 60 * 60 * 24 * 7;
 const quoteFreshnessMs = 7 * 24 * 60 * 60 * 1000;
 const fundamentalsNormalizationRevision = "cvm-v8";
-const scopedBottomLineRefresh = {
-  ticker: "BBSE3",
-  cnpj: "17344597000194",
-} as const;
+const scopedBottomLineRefreshes = [
+  { ticker: "BBSE3", cnpj: "17344597000194" },
+  { ticker: "ITUB4", cnpj: "60872504000123" },
+] as const;
 const unavailableMarketCapReason =
   "Não foi possível validar a capitalização total do emissor para este ticker e data da cotação.";
 
@@ -56,10 +56,11 @@ function valuationMethod(key: "pe" | "pb") {
 
 function currentFundamentalsSourceVersion(ticker?: string, cnpj?: string) {
   const baseVersion = `${new Date().getUTCFullYear()}-${fundamentalsNormalizationRevision}`;
-  // Invalidate only the known affected issuer, without introducing a bulk
-  // re-import. Existing verified statements remain visible as stale.
-  return ticker === scopedBottomLineRefresh.ticker &&
-    cnpj === scopedBottomLineRefresh.cnpj
+  // Invalidate only the known affected ticker and issuer pairs. Existing
+  // verified statements remain visible as stale during the targeted refresh.
+  return scopedBottomLineRefreshes.some(
+    (issuer) => issuer.ticker === ticker && issuer.cnpj === cnpj,
+  )
     ? `${baseVersion}-dfp-bottom-line`
     : baseVersion;
 }
@@ -1602,13 +1603,13 @@ export class StockAnalysisService {
     const due = await this.repository.listDueRefreshes(
       currentFundamentalsSourceVersion(),
       batchSize,
-      {
-        ...scopedBottomLineRefresh,
+      scopedBottomLineRefreshes.map((issuer) => ({
+        ...issuer,
         sourceVersion: currentFundamentalsSourceVersion(
-          scopedBottomLineRefresh.ticker,
-          scopedBottomLineRefresh.cnpj,
+          issuer.ticker,
+          issuer.cnpj,
         ),
-      },
+      })),
     );
     let attemptedIssuers = 0;
     let updatedIssuers = 0;

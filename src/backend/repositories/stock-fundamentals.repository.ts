@@ -62,25 +62,36 @@ export class StockFundamentalsRepository {
   async listDueRefreshes(
     sourceVersion: string,
     limit: number,
-    override?: { ticker: string; cnpj: string; sourceVersion: string },
+    overrides: ReadonlyArray<{
+      ticker: string;
+      cnpj: string;
+      sourceVersion: string;
+    }> = [],
   ) {
     const baseVersion = eq(
       stockFundamentalRefreshes.sourceVersion,
       sourceVersion,
     );
-    const sourceFilter = override
+    const sourceFilter = overrides.length
       ? or(
           and(
             baseVersion,
-            or(
-              ne(stockFundamentalRefreshes.ticker, override.ticker),
-              ne(stockFundamentalRefreshes.cnpj, override.cnpj),
+            ...overrides.map((override) =>
+              or(
+                ne(stockFundamentalRefreshes.ticker, override.ticker),
+                ne(stockFundamentalRefreshes.cnpj, override.cnpj),
+              ),
             ),
           ),
-          and(
-            eq(stockFundamentalRefreshes.ticker, override.ticker),
-            eq(stockFundamentalRefreshes.cnpj, override.cnpj),
-            eq(stockFundamentalRefreshes.sourceVersion, override.sourceVersion),
+          ...overrides.map((override) =>
+            and(
+              eq(stockFundamentalRefreshes.ticker, override.ticker),
+              eq(stockFundamentalRefreshes.cnpj, override.cnpj),
+              eq(
+                stockFundamentalRefreshes.sourceVersion,
+                override.sourceVersion,
+              ),
+            ),
           ),
         )
       : baseVersion;
