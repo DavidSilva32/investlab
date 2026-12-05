@@ -106,6 +106,14 @@ const ownPasswordChangeSchema = z
   .strict()
   .refine((body) => body.newPassword === body.confirmPassword);
 
+function pendingAuthenticatorHeaders(response: Response): Headers {
+  const headers = new Headers({ "Cache-Control": "no-store" });
+  for (const cookie of response.headers.getSetCookie()) {
+    headers.append("Set-Cookie", cookie);
+  }
+  return headers;
+}
+
 export class AuthController {
   async logout(_request: Request, response: Response) {
     response.headers.append(
@@ -380,6 +388,20 @@ export class AuthController {
         asResponse: true,
       });
       if (response.ok) {
+        const body: unknown = await response.clone().json();
+        if (
+          typeof body === "object" &&
+          body !== null &&
+          "twoFactorRedirect" in body &&
+          body.twoFactorRedirect === true
+        ) {
+          // The challenge is not a login. Forward the signed challenge cookie
+          // and session-clearing cookies, but not provider-specific data.
+          return Response.json(
+            { requiresAuthenticator: true },
+            { headers: pendingAuthenticatorHeaders(response) },
+          );
+        }
         if (!(await authService.recordSuccessfulLogin(credentials.email))) {
           return Response.json(
             { message: "E-mail ou senha incorretos." },
