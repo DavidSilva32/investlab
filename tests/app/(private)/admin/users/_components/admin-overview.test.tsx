@@ -32,17 +32,21 @@ describe("AdminOverview", () => {
     expect(
       screen.getByText("Contas ativas").parentElement?.textContent,
     ).toContain("8");
-    expect(
-      screen.getByText("Convites aguardando").parentElement?.textContent,
-    ).toContain("4");
-    expect(
-      screen.getByText(
-        (_, element) =>
-          element?.tagName === "P" &&
-          element.textContent?.replace(/\s+/g, " ").trim() ===
-            "3 acessos vencem em 7 dias · 1 acesso vencido",
-      ),
-    ).toBeTruthy();
+    for (const [name, href] of [
+      [
+        "4 convites pendentes",
+        "/admin/usuarios?pendencia=convites-pendentes#convites",
+      ],
+      [
+        "3 acessos vencem nos próximos 7 dias",
+        "/admin/usuarios?pendencia=beta-a-vencer#usuarios",
+      ],
+      ["1 acesso vencido", "/admin/usuarios?pendencia=beta-vencido#usuarios"],
+    ]) {
+      expect(screen.getByRole("link", { name }).getAttribute("href")).toBe(
+        href,
+      );
+    }
     expect(
       screen
         .getByRole("link", { name: "Gerenciar pessoas e acessos" })
@@ -69,13 +73,12 @@ describe("AdminOverview", () => {
           ...stats,
           expiringTrials: 0,
           expiredTrials: 0,
+          invitationsPending: 0,
         }}
         loading={false}
       />,
     );
-    expect(
-      screen.getByText("Nenhum acesso precisa de atenção agora."),
-    ).toBeTruthy();
+    expect(screen.getByText("Nenhuma pendência do beta agora.")).toBeTruthy();
 
     rerender(
       <AdminOverview
@@ -83,15 +86,28 @@ describe("AdminOverview", () => {
         loading={false}
       />,
     );
-    expect(screen.queryByText("Convites aguardando")).toBeNull();
+    expect(screen.queryByRole("link", { name: /convite/ })).toBeNull();
 
     rerender(
       <AdminOverview
-        stats={{ ...stats, invitationsPending: 1 }}
+        stats={{
+          ...stats,
+          invitationsPending: 1,
+          expiringTrials: 1,
+          expiredTrials: 2,
+        }}
         loading={false}
       />,
     );
-    expect(screen.getByText("Convites aguardando")).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "1 convite pendente" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "1 acesso vence nos próximos 7 dias" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "2 acessos vencidos" }),
+    ).toBeTruthy();
   });
 
   it("uses zero when a partially returned metric is absent", () => {
@@ -109,6 +125,6 @@ describe("AdminOverview", () => {
     expect(
       screen.getByText("Pessoas cadastradas").parentElement?.textContent,
     ).toContain("0");
-    expect(screen.queryByText("Convites aguardando")).toBeNull();
+    expect(screen.queryByRole("link", { name: /convite/ })).toBeNull();
   });
 });
