@@ -13,6 +13,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { CvmManualRefresh } from "@/app/(private)/settings/_components/cvm-manual-refresh";
 import { BrapiManualRefresh } from "@/app/(private)/settings/_components/brapi-manual-refresh";
 
+import { DataSourceBatch } from "@/app/(private)/settings/_components/data-source-batch";
+
 const lastSucceededAt = "2026-12-04T07:00:00Z";
 const retryAfter = "2026-12-05T10:30:00Z";
 const clients: QueryClient[] = [];
@@ -213,4 +215,80 @@ it("does not report completion if a queued CVM job subsequently fails", async ()
   await user.click(screen.getByRole("button", { name: "Atualizar balanços" }));
   await screen.findByText(/A tentativa não trouxe novos balanços/);
   expect(screen.getByText(/Último balanço atualizado/)).toBeTruthy();
+});
+
+it("starts both sources without a ticker and separates partial success from a limit", async () => {
+  let finish!: (response: Response) => void;
+  const fetcher = network(
+    () =>
+      new Promise<Response>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  mount(<DataSourceBatch />);
+  const user = userEvent.setup();
+  const button = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Atualizar balanços e cotações",
+  });
+  expect(fetcher).not.toHaveBeenCalled();
+  await user.click(button);
+  expect(button.disabled).toBe(true);
+  expect(screen.getByRole("status").textContent).toContain("Verificando");
+  finish(
+    Response.json({
+      cvm: { status: "checked", updated: 1, attempted: 1, hasPending: true },
+      brapi: { status: "limited" },
+    }),
+  );
+  expect(await screen.findByText(/Empresas atualizadas: 1/)).toBeTruthy();
+  expect(screen.getByText(/Ainda há dados pendentes/)).toBeTruthy();
+  expect(screen.getByText(/A fonte limitou novas consultas/)).toBeTruthy();
+  expect(fetcher).toHaveBeenCalledExactlyOnceWith(
+    "/api/admin/data-sources/batch",
+    expect.objectContaining({ method: "POST" }),
+  );
+});
+it.each([
+  {
+    cvm: { status: "busy" },
+    brapi: { status: "unavailable" },
+    first: /em andamento/,
+    second: /Não foi possível atualizar/,
+  },
+  {
+    cvm: { status: "checked", updated: 0, attempted: 0, hasPending: false },
+    brapi: { status: "checked", updated: 0, attempted: 3, hasPending: false },
+    first: /Nenhuma empresa/,
+    second: /Não chegaram dados novos/,
+  },
+])(
+  "explains the response from each source",
+  async ({ cvm, brapi, first, second }) => {
+    network(() => Response.json({ cvm, brapi }));
+    mount(<DataSourceBatch />);
+    await userEvent
+      .setup()
+      .click(
+        screen.getByRole("button", { name: "Atualizar balanços e cotações" }),
+      );
+    expect(await screen.findByText(first)).toBeTruthy();
+    expect(screen.getByText(second)).toBeTruthy();
+  },
+);
+it("reports request failure without pretending either source ran", async () => {
+  network(() =>
+    Response.json(
+      { message: "Não foi possível iniciar a atualização." },
+      { status: 503 },
+    ),
+  );
+  mount(<DataSourceBatch />);
+  await userEvent
+    .setup()
+    .click(
+      screen.getByRole("button", { name: "Atualizar balanços e cotações" }),
+    );
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Não foi possível iniciar",
+  );
 });

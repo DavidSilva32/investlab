@@ -25,6 +25,9 @@ vi.mock("@/components/app-shell", () => ({
     </main>
   ),
 }));
+vi.mock("@/app/(private)/settings/_components/data-source-batch", () => ({
+  DataSourceBatch: () => <div>Atualização geral</div>,
+}));
 vi.mock("@/app/(private)/settings/_components/screener-data-settings", () => ({
   ScreenerDataSettings: () => <section>Dados da CVM</section>,
 }));
@@ -51,6 +54,7 @@ describe("SettingsPage", () => {
     ).toBeTruthy();
     const panels = container.querySelectorAll("main section");
     expect(panels).toHaveLength(2);
+    expect(screen.getByText("Atualização geral")).toBeTruthy();
     expect(panels[0]?.parentElement?.className).toContain("space-y-5");
     expect(screen.getByText("Dados da CVM")).toBeTruthy();
     expect(screen.getByText("Dados de mercado")).toBeTruthy();
