@@ -100,6 +100,18 @@ it("shows only audit metadata and applies date, action and actor filters", async
     }),
   );
   await screen.findByText("Pedido de ajuda");
+  const filters = screen.getByRole("region", { name: "Filtros" });
+  const fromField = screen.getByLabelText("De");
+  const throughField = screen.getByLabelText("Até");
+  expect(filters.contains(fromField)).toBe(true);
+  expect(filters.contains(throughField)).toBe(true);
+  expect(
+    fromField.compareDocumentPosition(throughField) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    [...filters.querySelectorAll("label")].map((label) => label.textContent),
+  ).toEqual(["De", "Até", "Ação", "Pessoa"]);
   expect(screen.getAllByText("Administrador removido")).toHaveLength(2);
   expect(screen.getByText("Concluída")).toBeTruthy();
   expect(screen.getByText("Não realizada")).toBeTruthy();
