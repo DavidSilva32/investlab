@@ -527,6 +527,7 @@ export function FinancialEntriesTable({
   return (
     <>
       <PortfolioTable
+        preservePageOnRowsChange
         columns={columns}
         rows={rows}
         emptyMessage="Nenhum lançamento ou vencimento neste mês."
