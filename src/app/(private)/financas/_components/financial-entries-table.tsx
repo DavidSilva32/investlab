@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -271,27 +271,30 @@ export function FinancialEntriesTable({
       setRealizingBusy(false);
     }
   }
-  const rows: TableRow[] = [
-    ...entries.map((entry) => ({
-      ...entry,
-      entry,
-      source: entry.recurrenceId
-        ? ("Recorrente" as const)
-        : ("Avulso" as const),
-      due: entry.expectedDate ?? entry.actualDate,
-      amount: entry.expectedAmount,
-      realAmount: entry.actualAmount,
-      realDate: entry.actualDate,
-      state:
-        entry.actualAmount === null
-          ? ("Previsto" as const)
-          : ("Realizado" as const),
-    })),
-  ].sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"));
-  const selectedRows = rows.filter((row) => selectedIds.has(row.id));
-  const allRowsSelected =
-    rows.length > 0 && selectedRows.length === rows.length;
-  const someRowsSelected = selectedRows.length > 0 && !allRowsSelected;
+  const rows = useMemo<TableRow[]>(
+    () =>
+      entries
+        .map((entry) => ({
+          ...entry,
+          entry,
+          source: entry.recurrenceId
+            ? ("Recorrente" as const)
+            : ("Avulso" as const),
+          due: entry.expectedDate ?? entry.actualDate,
+          amount: entry.expectedAmount,
+          realAmount: entry.actualAmount,
+          realDate: entry.actualDate,
+          state:
+            entry.actualAmount === null
+              ? ("Previsto" as const)
+              : ("Realizado" as const),
+        }))
+        .sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999")),
+    [entries],
+  );
+  const totalSelectedRows = rows.filter((row) =>
+    selectedIds.has(row.id),
+  ).length;
   const categoryFilterOptions = Array.from(
     new Set(rows.map((row) => row.categoryName).filter(Boolean)),
   )
@@ -306,32 +309,44 @@ export function FinancialEntriesTable({
       className: "text-center",
 
       sortable: false,
-      header: (
-        <div className="flex justify-center">
-          <Checkbox
-            checked={
-              allRowsSelected
-                ? true
-                : someRowsSelected
-                  ? "indeterminate"
-                  : false
-            }
-            disabled={readOnly || rows.length === 0}
-            aria-label={
-              allRowsSelected
-                ? "Desmarcar todos os registros do mês"
-                : "Selecionar todos os registros do mês"
-            }
-            onCheckedChange={(checked) =>
-              setSelectedIds(
-                checked === true
-                  ? new Set(rows.map((row) => row.id))
-                  : new Set(),
-              )
-            }
-          />
-        </div>
-      ),
+      mobileHeaderLabel: "Selecionar página",
+      renderHeader: (visibleRows) => {
+        const visibleSelected = visibleRows.filter((row) =>
+          selectedIds.has(row.id),
+        );
+        const allSelected =
+          visibleRows.length > 0 &&
+          visibleSelected.length === visibleRows.length;
+        return (
+          <div className="flex justify-center">
+            <Checkbox
+              checked={
+                allSelected
+                  ? true
+                  : visibleSelected.length
+                    ? "indeterminate"
+                    : false
+              }
+              disabled={readOnly || visibleRows.length === 0}
+              aria-label={
+                allSelected
+                  ? "Desmarcar os registros desta página"
+                  : "Selecionar os registros desta página"
+              }
+              onCheckedChange={(checked) =>
+                setSelectedIds((current) => {
+                  const next = new Set(current);
+                  for (const row of visibleRows) {
+                    if (checked === true) next.add(row.id);
+                    else next.delete(row.id);
+                  }
+                  return next;
+                })
+              }
+            />
+          </div>
+        );
+      },
       render: (row) => (
         <div className="flex justify-center">
           <Checkbox
@@ -533,35 +548,47 @@ export function FinancialEntriesTable({
         emptyMessage="Nenhum lançamento ou vencimento neste mês."
         initialSort={{ id: "due", direction: "asc" }}
         toolbar={
-          !readOnly && rows.length > 0 ? (
-            <TooltipProvider>
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                <span
-                  aria-live="polite"
-                  className="text-sm text-muted-foreground"
-                >
-                  {selectedRows.length} selecionado(s)
-                </span>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="destructive"
-                      size="icon"
-                      aria-label={`Remover selecionados (${selectedRows.length})`}
-                      disabled={selectedRows.length === 0 || deleting}
-                      onClick={() => setRowsToDelete(selectedRows)}
-                    >
-                      <Trash2 aria-hidden="true" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    Remover selecionados ({selectedRows.length})
-                  </TooltipContent>
-                </Tooltip>
-              </div>
-            </TooltipProvider>
-          ) : null
+          !readOnly && rows.length > 0
+            ? (visibleRows) => {
+                const selectedRows = visibleRows.filter((row) =>
+                  selectedIds.has(row.id),
+                );
+                const hiddenSelectedCount =
+                  totalSelectedRows - selectedRows.length;
+                return (
+                  <TooltipProvider>
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <span
+                        aria-live="polite"
+                        className="text-sm text-muted-foreground"
+                      >
+                        {selectedRows.length} selecionado(s) nesta página
+                        {hiddenSelectedCount > 0
+                          ? ` · ${hiddenSelectedCount} fora da página (não serão removidos)`
+                          : null}
+                      </span>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="icon"
+                            aria-label={`Remover selecionados (${selectedRows.length})`}
+                            disabled={selectedRows.length === 0 || deleting}
+                            onClick={() => setRowsToDelete(selectedRows)}
+                          >
+                            <Trash2 aria-hidden="true" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          Remover selecionados ({selectedRows.length})
+                        </TooltipContent>
+                      </Tooltip>
+                    </div>
+                  </TooltipProvider>
+                );
+              }
+            : null
         }
       />
       {rowsToDelete.length > 0 && (

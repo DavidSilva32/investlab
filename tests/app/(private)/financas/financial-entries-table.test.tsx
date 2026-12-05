@@ -46,12 +46,12 @@ describe("FinancialEntriesTable", () => {
     );
 
     const selectAll = screen.getByRole("checkbox", {
-      name: "Selecionar todos os registros do mês",
+      name: "Selecionar os registros desta página",
     });
     expect(selectAll.closest("th")).toBeTruthy();
     expect(
       screen.queryByRole("button", {
-        name: "Selecionar todos os registros do mês",
+        name: "Selecionar os registros desta página",
       }),
     ).toBeNull();
 
@@ -62,7 +62,7 @@ describe("FinancialEntriesTable", () => {
     expect((deleteSelected as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("selects and clears the whole month from the header checkbox", async () => {
+  it("selects and clears the current page from the header checkbox", async () => {
     const user = userEvent.setup();
     render(
       <FinancialEntriesTable
@@ -74,7 +74,7 @@ describe("FinancialEntriesTable", () => {
 
     await user.click(
       screen.getByRole("checkbox", {
-        name: "Selecionar todos os registros do mês",
+        name: "Selecionar os registros desta página",
       }),
     );
     expect(
@@ -86,7 +86,7 @@ describe("FinancialEntriesTable", () => {
     ).toBe("true");
     await user.click(
       screen.getByRole("checkbox", {
-        name: "Desmarcar todos os registros do mês",
+        name: "Desmarcar os registros desta página",
       }),
     );
     expect(
@@ -96,6 +96,110 @@ describe("FinancialEntriesTable", () => {
         }) as HTMLButtonElement
       ).getAttribute("aria-checked"),
     ).toBe("false");
+  });
+
+  it("never includes hidden or other-page entries in a bulk removal", async () => {
+    const user = userEvent.setup();
+    const market = Array.from({ length: 11 }, (_, index) => {
+      const day = String(index + 1).padStart(2, "0");
+      return {
+        ...entry,
+        id: `market-${index + 1}`,
+        description: `Compra ${index + 1}`,
+        categoryId: "market",
+        categoryName: "Mercado",
+        expectedDate: `2026-10-${day}`,
+        actualDate: `2026-10-${day}`,
+      };
+    });
+    api.request.mockResolvedValue({});
+    render(
+      <FinancialEntriesTable
+        entries={[...market, { ...entry, expectedDate: "2026-10-12" }]}
+        readOnly={false}
+        onEdit={() => {}}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Próxima página" }));
+    await user.click(
+      screen.getByRole("checkbox", { name: "Selecionar Aluguel" }),
+    );
+    expect(screen.getByText("Página 2 de 2")).toBeTruthy();
+    expect(
+      screen
+        .getByRole("checkbox", {
+          name: "Selecionar os registros desta página",
+        })
+        .getAttribute("aria-checked"),
+    ).toBe("mixed");
+
+    await user.click(screen.getByRole("button", { name: "Filtros" }));
+    await user.click(screen.getByRole("combobox", { name: "Coluna 1" }));
+    await user.click(await screen.findByRole("option", { name: "Categoria" }));
+    await user.click(screen.getByRole("combobox", { name: "Valor 1" }));
+    await user.click(await screen.findByRole("option", { name: "Mercado" }));
+    await user.click(screen.getByRole("button", { name: "Filtrar" }));
+    expect(
+      screen.queryByRole("checkbox", { name: "Selecionar Aluguel" }),
+    ).toBeNull();
+    expect(
+      screen.getByText(/1 fora da página \(não serão removidos\)/),
+    ).toBeTruthy();
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Remover selecionados (0)",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "Próxima página" }));
+    await user.click(
+      screen.getByRole("checkbox", {
+        name: "Selecionar os registros desta página",
+      }),
+    );
+    expect(
+      screen
+        .getByRole("checkbox", { name: "Selecionar Compra 11" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    const remove = screen.getByRole("button", {
+      name: "Remover selecionados (1)",
+    });
+    await user.click(remove);
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(api.request).not.toHaveBeenCalled();
+    await user.click(remove);
+    await user.click(screen.getByRole("button", { name: "Confirmar remoção" }));
+
+    await waitFor(() => expect(api.request).toHaveBeenCalledTimes(1));
+    expect(api.request).toHaveBeenCalledWith(
+      "/api/financial-entries?id=market-11",
+      { method: "DELETE" },
+      "Não foi possível excluir o lançamento.",
+    );
+  });
+
+  it("copies the visible entry through its row action", async () => {
+    const user = userEvent.setup();
+    const onCopy = vi.fn();
+    render(
+      <FinancialEntriesTable
+        entries={[entry]}
+        readOnly={false}
+        onEdit={() => {}}
+        onCopy={onCopy}
+      />,
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Ações para Aluguel" }),
+    );
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Copiar lançamento" }),
+    );
+    expect(onCopy).toHaveBeenCalledWith(entry);
   });
 
   it("keeps Previsto and Realizado as Situação values, not filter columns", async () => {
@@ -641,7 +745,7 @@ describe("FinancialEntriesTable", () => {
     );
     await user.click(
       screen.getByRole("checkbox", {
-        name: "Selecionar todos os registros do mês",
+        name: "Selecionar os registros desta página",
       }),
     );
     await user.click(
@@ -695,7 +799,7 @@ describe("FinancialEntriesTable", () => {
     );
     await user.click(
       screen.getByRole("checkbox", {
-        name: "Selecionar todos os registros do mês",
+        name: "Selecionar os registros desta página",
       }),
     );
     await user.click(
@@ -722,7 +826,7 @@ describe("FinancialEntriesTable", () => {
     );
     await user.click(
       screen.getByRole("checkbox", {
-        name: "Selecionar todos os registros do mês",
+        name: "Selecionar os registros desta página",
       }),
     );
     await user.click(
@@ -757,7 +861,7 @@ describe("FinancialEntriesTable", () => {
     expect(checkbox.getAttribute("aria-checked")).toBe("false");
     await user.click(
       screen.getByRole("checkbox", {
-        name: "Selecionar todos os registros do mês",
+        name: "Selecionar os registros desta página",
       }),
     );
     await user.click(
