@@ -121,6 +121,28 @@ describe("AssetClassLearningLesson", () => {
     ).toBeNull();
   });
 
+  it("compares two exchange-rate conversions in the ETF lesson", () => {
+    const lesson =
+      assetClassLearningContent.international_etfs.courseLessons[2];
+    render(
+      <AssetClassLearningLesson
+        selectedClass="international_etfs"
+        lessonIndex={2}
+        lesson={lesson}
+      />,
+    );
+    const scene = screen.getByRole("region", {
+      name: "Exemplo: de dólares para reais",
+    });
+    expect(within(scene).getByText("US$ 100 × R$ 5,00")).toBeTruthy();
+    expect(within(scene).getByText("US$ 110 × R$ 4,50")).toBeTruthy();
+    expect(within(scene).getByText("R$ 500")).toBeTruthy();
+    expect(within(scene).getByText("R$ 495")).toBeTruthy();
+    expect(
+      lesson.question.options[lesson.question.correctOptionIndex].text,
+    ).toBe("R$ 480");
+  });
+
   it("connects the second FII lesson to the question with two different sources", () => {
     const lesson = assetClassLearningContent.fiis.courseLessons[1];
     render(
@@ -332,15 +354,6 @@ describe("AssetClassLearningLesson", () => {
       "Regras",
       "Ativos",
       "O que existe no fundo",
-    ],
-    [
-      "international_etfs",
-      2,
-      "Ativos, mercados e câmbio podem influenciar",
-      "Ativos",
-      "Mercados",
-      "Câmbio",
-      "Conversão para reais",
     ],
     [
       "international_etfs",

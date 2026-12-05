@@ -802,22 +802,17 @@ export const assetClassLearningContent: Record<
         ),
       },
       {
-        title: "Mercado externo e câmbio podem influenciar",
+        title: "Subiu em dólar. E em reais?",
         content:
-          "O resultado em reais pode refletir a variação dos ativos, dos mercados internacionais e da moeda, além de custos e regras do produto.",
+          "Câmbio é o preço de uma moeda em outra. Neste exemplo, um investimento sem proteção cambial subiu em dólares, mas cada dólar passou a valer menos em reais. Na conversão, os dois movimentos contam.",
         question: question(
-          "O que pode influenciar um ETF internacional medido em reais?",
+          "Agora tente outro exemplo: o valor subiu de US$ 100 para US$ 120, e o dólar caiu de R$ 5 para R$ 4. Quanto vale agora em reais?",
+          ["R$ 480", "R$ 600", "R$ 400", "R$ 500"],
           [
-            "Ativos, mercados externos e câmbio.",
-            "Somente a taxa básica brasileira.",
-            "Um rendimento fixo garantido.",
-            "A quantidade de cotas, sozinha.",
-          ],
-          [
-            "Correto. Esses fatores podem influenciar o valor em reais.",
-            "A taxa brasileira não é o único fator relevante.",
-            "ETF não garante retorno fixo.",
-            "Quantidade afeta o valor total investido, não a variação unitária sozinha.",
+            "Isso! US$ 120 × R$ 4 dá R$ 480. O investimento subiu em dólares, mas caiu de R$ 500 para R$ 480.",
+            "R$ 600 usa o preço antigo do dólar. Para o valor de hoje, use R$ 4.",
+            "R$ 400 usa o valor antigo do investimento. Agora ele vale US$ 120.",
+            "R$ 500 é o valor de antes. Multiplique os dois valores novos: 120 e 4.",
           ],
         ),
       },
@@ -1002,6 +997,10 @@ export const assetClassLearningContent: Record<
       {
         label: "Portal do Investidor: Como escolher um ETF",
         href: "https://www.gov.br/investidor/pt-br/investir/tipos-de-investimentos/etfs/como-escolher-um-etf",
+      },
+      {
+        label: "Portal do Investidor: Riscos dos ETFs",
+        href: "https://www.gov.br/investidor/pt-br/investir/tipos-de-investimentos/etfs/riscos",
       },
     ],
     availability: "available",
