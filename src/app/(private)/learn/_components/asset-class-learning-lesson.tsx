@@ -526,7 +526,9 @@ export function AssetClassLearningLesson({
             <div className="rounded-xl bg-muted/70 p-3">
               <h5 className="text-sm font-semibold">Vacância financeira</h5>
               <p className="mt-1 text-sm text-muted-foreground">
-                Estima o efeito dos espaços vagos na receita potencial.
+                Se as duas salas renderiam R$ 4 mil de um total possível de R$
+                10 mil, são <strong>40% do aluguel possível</strong> sem entrar.
+                Neste exemplo: 20% da área, 40% do aluguel.
               </p>
             </div>
           </div>

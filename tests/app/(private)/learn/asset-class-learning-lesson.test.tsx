@@ -62,6 +62,18 @@ describe("AssetClassLearningLesson", () => {
       screen.getByText(/2 de 10 vazias representam 20% da área/),
     ).toBeTruthy();
     expect(screen.getByText("Vacância financeira")).toBeTruthy();
+    expect(screen.getByText("40% do aluguel possível")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Ocupação" })).toBeNull();
+
+    const { question } = assetClassLearningContent.fiis.courseLessons[2];
+    expect(question.options[question.correctOptionIndex].text).toBe(
+      "30% da área e 50% do aluguel.",
+    );
+    expect(
+      question.options.find(
+        ({ text }) => text === "30% da área e 30% do aluguel.",
+      )?.explanation,
+    ).toContain("metade do aluguel");
   });
 
   it.each([
