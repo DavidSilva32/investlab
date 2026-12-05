@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Check, PartyPopper, RotateCcw, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -39,6 +39,8 @@ export function AssetClassLearningQuiz({
 }: AssetClassLearningQuizProps) {
   const quizId = useId();
   const questionHeading = useRef<HTMLHeadingElement>(null);
+  const retryButton = useRef<HTMLButtonElement>(null);
+  const [revealAnswer, setRevealAnswer] = useState(false);
   const [shuffledOptions, setShuffledOptions] = useState<
     ShuffledLearningOption[]
   >(() =>
@@ -65,6 +67,10 @@ export function AssetClassLearningQuiz({
     return () => window.clearTimeout(timeoutId);
   }, [correctOptionIndex, options]);
 
+  useLayoutEffect(() => {
+    if (answered) retryButton.current?.focus({ preventScroll: true });
+  }, [answered]);
+
   function submitAnswer() {
     if (selectedOption === null) return;
     setSubmittedOption(selectedOption);
@@ -85,6 +91,7 @@ export function AssetClassLearningQuiz({
     );
     setSelectedOption(null);
     setSubmittedOption(null);
+    setRevealAnswer(false);
     onAnswered?.(null, null);
     questionHeading.current?.focus();
   }
@@ -186,7 +193,7 @@ export function AssetClassLearningQuiz({
                   <Check aria-hidden="true" className="size-5" />
                   <Sparkles
                     aria-hidden="true"
-                    className="absolute -right-2 -top-2 size-3 motion-safe:animate-ping motion-reduce:animate-none"
+                    className="absolute -right-2 -top-2 size-3 motion-safe:animate-[ping_450ms_ease-out_1]"
                   />
                 </span>
               ) : (
@@ -200,33 +207,54 @@ export function AssetClassLearningQuiz({
             {correct && progressStatus && (
               <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-foreground">
                 {progressStatus === "saved" && (
-                  <PartyPopper
-                    aria-hidden="true"
-                    className="size-3.5 motion-safe:animate-bounce motion-reduce:animate-none"
-                  />
+                  <PartyPopper aria-hidden="true" className="size-3.5" />
                 )}
                 {progressMessages[progressStatus]}
               </p>
             )}
-            {!correct && (
-              <p className="mt-2 text-sm text-foreground">
-                A resposta correta é:{" "}
-                <strong>
-                  {shuffledOptions.find((option) => option.isCorrect)?.text}
-                </strong>
-              </p>
-            )}
           </div>
 
-          <Button
-            type="button"
-            variant="outline"
-            className="mt-3 min-h-10 focus-visible:ring-2 focus-visible:ring-offset-2"
-            onClick={retry}
-          >
-            <RotateCcw aria-hidden="true" className="size-4" />
-            Tentar novamente
-          </Button>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button
+              ref={retryButton}
+              type="button"
+              variant="outline"
+              className="min-h-10 focus-visible:ring-2 focus-visible:ring-offset-2"
+              onClick={retry}
+            >
+              <RotateCcw aria-hidden="true" className="size-4" />
+              Tentar novamente
+            </Button>
+            {!correct && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="min-h-10"
+                aria-controls={`${quizId}-solution`}
+                aria-expanded={revealAnswer}
+                onClick={() => setRevealAnswer((open) => !open)}
+              >
+                {revealAnswer ? "Ocultar resposta" : "Ver resposta"}
+              </Button>
+            )}
+          </div>
+          {!correct && (
+            <p
+              id={`${quizId}-solution`}
+              className="mt-2 text-sm text-foreground"
+              aria-live="polite"
+              hidden={!revealAnswer}
+            >
+              {revealAnswer && (
+                <>
+                  A resposta correta é:{" "}
+                  <strong>
+                    {shuffledOptions.find((option) => option.isCorrect)?.text}
+                  </strong>
+                </>
+              )}
+            </p>
+          )}
         </>
       )}
     </section>
