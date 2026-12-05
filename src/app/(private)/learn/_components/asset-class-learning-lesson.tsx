@@ -160,7 +160,12 @@ const lessonVisuals: Record<
     1: {
       title: "Veja os três números da padaria",
       steps: [
-        { label: "Receita", detail: "R$ 1.000 em vendas", icon: Coins },
+        {
+          label: "Receita",
+          detail:
+            "R$ 1.000 em vendas: R$ 800 recebidos e R$ 200 a receber no mês seguinte.",
+          icon: Coins,
+        },
         { label: "Lucro", detail: "R$ 1.000 − R$ 700 = R$ 300", icon: Scale },
         { label: "Caixa", detail: "R$ 800 − R$ 700 = R$ 100", icon: Wallet },
       ],
