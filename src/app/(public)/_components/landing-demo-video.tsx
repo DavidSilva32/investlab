@@ -21,8 +21,8 @@ export function LandingDemoVideo() {
   }
 
   function play() {
-    const video = videoRef.current;
-    if (!video) return;
+    // The Play button only exists beside the mounted video.
+    const video = videoRef.current!;
     void video
       .play()
       .then(() => video.focus())

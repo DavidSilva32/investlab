@@ -2,6 +2,7 @@
 import {
   cleanup,
   fireEvent,
+  waitFor,
   render,
   screen,
   within,
@@ -60,6 +61,27 @@ it("plays inline only on request and shows a text alternative if it fails", asyn
       "O vídeo não carregou",
     );
     expect(items.getByText(/explorar sem criar conta/)).toBeTruthy();
+  } finally {
+    play.mockRestore();
+  }
+});
+
+it("offers the summary when the browser rejects playback", async () => {
+  const user = userEvent.setup();
+  const play = vi
+    .spyOn(HTMLMediaElement.prototype, "play")
+    .mockRejectedValue(new Error("playback denied"));
+  try {
+    render(<LandingDemoVideo />);
+    await user.click(
+      screen.getByRole("button", { name: "Ver o InvestLab em 1 minuto" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toContain(
+        "O vídeo não carregou",
+      ),
+    );
+    expect(screen.getByText(/explorar sem criar conta/)).toBeTruthy();
   } finally {
     play.mockRestore();
   }
