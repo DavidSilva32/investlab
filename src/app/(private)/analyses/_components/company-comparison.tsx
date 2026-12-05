@@ -352,8 +352,12 @@ function ComparisonCriterionStatus({
 
 export function CompanyComparison({
   initialTicker = "",
+  active = true,
+  sessionScope,
 }: {
   initialTicker?: string;
+  active?: boolean;
+  sessionScope?: string;
 }) {
   const initialOption = initialTicker
     ? { ticker: initialTicker.toUpperCase(), name: initialTicker.toUpperCase() }
@@ -372,9 +376,18 @@ export function CompanyComparison({
     dataUpdatedAt: 0,
     intervalMs: 2_000,
   });
+  const activeRef = useRef(active);
+  useEffect(() => {
+    activeRef.current = active;
+  }, [active]);
+
   const criteriaPreferences = useStockCriteriaPreferences();
   const comparisonQuery = useQuery({
-    queryKey: queryKeys.analyses.comparison(submittedTickers),
+    queryKey: sessionScope
+      ? [...queryKeys.analyses.comparison(submittedTickers), sessionScope]
+      : queryKeys.analyses.comparison(submittedTickers),
+    refetchOnWindowFocus: active,
+    refetchOnReconnect: active,
     enabled: shouldCompare && submittedTickers.length > 0,
     queryFn: async ({ client, queryKey }) => {
       const key = submittedTickers.join(",");
@@ -398,6 +411,9 @@ export function CompanyComparison({
         const status = await getRefreshStatus();
         const current = client.getQueryData<ComparisonResult>(queryKey);
         if (!current) return postComparison();
+        // If the panel became hidden during this poll, keep the previous
+        // status and let visible polling resume without a follow-up request.
+        if (!activeRef.current) return current;
         const statuses = new Map(
           status.companies.map((company) => [
             company.ticker,
@@ -450,6 +466,7 @@ export function CompanyComparison({
       return applyRefreshStatus();
     },
     refetchInterval: (query) => {
+      if (!active) return false;
       const result = query.state.data;
       const key = submittedTickers.join(",");
       const isRunning = Boolean(
@@ -518,14 +535,14 @@ export function CompanyComparison({
       : selected;
 
   useEffect(() => {
-    if (retryAfterMs <= 0) return;
+    if (!active || retryAfterMs <= 0) return;
     const nowTimer = window.setTimeout(() => setClockNow(Date.now()), 0);
     const timer = window.setInterval(() => setClockNow(Date.now()), 1_000);
     return () => {
       window.clearTimeout(nowTimer);
       window.clearInterval(timer);
     };
-  }, [retryAfterMs]);
+  }, [active, retryAfterMs]);
 
   function addTicker(option: TickerOption) {
     setSearchTicker(option.ticker);
@@ -620,7 +637,9 @@ export function CompanyComparison({
 
       <Card>
         <CardContent className="grid gap-4 p-4 md:grid-cols-[minmax(14rem,1.15fr)_minmax(12rem,1fr)_auto] md:items-center md:p-5">
-          <AnalysisStockSearch ticker={searchTicker} onSelect={addTicker} />
+          {active && (
+            <AnalysisStockSearch ticker={searchTicker} onSelect={addTicker} />
+          )}
           <div
             aria-label="Empresas selecionadas"
             className="flex min-h-11 flex-wrap content-center gap-2"

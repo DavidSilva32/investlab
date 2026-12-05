@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -392,6 +393,64 @@ describe("StrategyAllocationWorkspace", () => {
     expect(
       input("Fundos imobiliários (FIIs) planejada em porcentagem").value,
     ).toBe("20,00");
+  });
+
+  it("labels the chart as editing until a changed composition is restored or saved", async () => {
+    const user = userEvent.setup();
+    render(
+      <StrategyAllocationWorkspace
+        {...baseProps}
+        savedAllocationPercentages={percentages}
+      />,
+    );
+    const chart = () =>
+      within(
+        screen.getByRole("group", {
+          name: "Comparação da composição percentual por classe",
+        }),
+      );
+    expect(chart().getByText("Planejada")).toBeTruthy();
+    openEditor();
+    const original: [string, string, string, string] = [
+      String(percentages.fixed_income),
+      String(percentages.brazilian_equities),
+      String(percentages.international_etfs),
+      String(percentages.fiis),
+    ];
+    setPercentages(["100", "0", "0", "0"]);
+    await user.keyboard("{Escape}");
+    expect(chart().getByText("Em edição")).toBeTruthy();
+    expect(chart().queryByText("Planejada")).toBeNull();
+
+    openEditor();
+    setPercentages(original);
+    await user.keyboard("{Escape}");
+    expect(chart().getByText("Planejada")).toBeTruthy();
+
+    openEditor();
+    setPercentages(["100", "0", "0", "0"]);
+    vi.mocked(fetch).mockResolvedValueOnce(
+      await jsonResponse({ message: "Falha" }, false),
+    );
+    await user.click(screen.getByRole("button", { name: "Salvar composição" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Falha"));
+    await user.keyboard("{Escape}");
+    expect(chart().getByText("Em edição")).toBeTruthy();
+
+    openEditor();
+    vi.mocked(fetch).mockResolvedValueOnce(
+      await jsonResponse({
+        message: "Salva",
+        allocationPercentages: {
+          fixed_income: 100,
+          brazilian_equities: 0,
+          international_etfs: 0,
+          fiis: 0,
+        },
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Salvar composição" }));
+    await waitFor(() => expect(chart().getByText("Planejada")).toBeTruthy());
   });
 
   it("saves a validated composition without activating the assistant source", async () => {

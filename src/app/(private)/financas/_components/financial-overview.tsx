@@ -197,6 +197,11 @@ const monthNow = () => {
 };
 const money = (value: string | null) =>
   value === null ? "Sem registro" : formatCurrency(Number(value));
+const financeMonth = (value: string | null) =>
+  value && /^(19[0-9]{2}|20[0-9]{2})-(0[1-9]|1[0-2])$/.test(value)
+    ? value
+    : monthNow();
+
 const monthLabel = (value: string) =>
   new Intl.DateTimeFormat("pt-BR", {
     month: "long",
@@ -220,11 +225,7 @@ export function FinancialOverview() {
   const canEdit = supportView === false;
   const monthParam = searchParams.get("mes");
   const targetEntry = searchParams.get("lancamento");
-  const [month, setMonth] = useState(() =>
-    monthParam && /^(19[0-9]{2}|20[0-9]{2})-(0[1-9]|1[0-2])$/.test(monthParam)
-      ? monthParam
-      : monthNow(),
-  );
+  const [month, setMonth] = useState(() => financeMonth(monthParam));
   const [savedLocation, setSavedLocation] = useState<{
     id: string;
     month: string;
@@ -240,11 +241,37 @@ export function FinancialOverview() {
   );
   const entriesHeading = useRef<HTMLHeadingElement>(null);
 
+  useEffect(() => {
+    function restoreMonth() {
+      const params = new URLSearchParams(window.location.search);
+      setCategoryFocus(null);
+      setImportReview(null);
+      setSelectionFromSearch(false);
+      setFocusedEntryId(params.get("lancamento"));
+      setMonth(financeMonth(params.get("mes")));
+    }
+
+    window.addEventListener("popstate", restoreMonth);
+    return () => window.removeEventListener("popstate", restoreMonth);
+  }, []);
+
+  function navigateToMonth(nextMonth: string, entryId?: string) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("mes", nextMonth);
+    if (entryId) url.searchParams.set("lancamento", entryId);
+    else url.searchParams.delete("lancamento");
+    if (url.href !== window.location.href) {
+      window.history.pushState(null, "", url);
+    }
+    setMonth(nextMonth);
+  }
+
   function changeMonth(offset: number) {
     setCategoryFocus(null);
     setImportReview(null);
+    setSelectionFromSearch(false);
     setFocusedEntryId(null);
-    setMonth((value) => monthShift(value, offset));
+    navigateToMonth(monthShift(month, offset));
   }
   const [entryOpen, setEntryOpen] = useState(false);
   const [entryIntentDismissed, setEntryIntentDismissed] = useState(false);
@@ -426,7 +453,7 @@ export function FinancialOverview() {
             setImportReview(null);
             setSelectionFromSearch(true);
             setCategoryFocus(null);
-            setMonth(entry.date.slice(0, 7));
+            navigateToMonth(entry.date.slice(0, 7), entry.id);
             setFocusedEntryId(entry.id);
           }}
         />
@@ -442,7 +469,7 @@ export function FinancialOverview() {
               className="min-h-11"
               onClick={() => {
                 setCategoryFocus(null);
-                setMonth(savedLocation.month);
+                navigateToMonth(savedLocation.month, savedLocation.id);
                 setSelectionFromSearch(false);
                 setFocusedEntryId(savedLocation.id);
                 setSavedLocation(null);
@@ -584,7 +611,10 @@ export function FinancialOverview() {
                   <p role="status" className="text-sm text-muted-foreground">
                     Mostrando apenas o que entrou nesta importação.
                   </p>
-                  <Select value={month} onValueChange={setMonth}>
+                  <Select
+                    value={month}
+                    onValueChange={(period) => navigateToMonth(period)}
+                  >
                     <SelectTrigger
                       aria-label="Mês da importação"
                       className="min-h-11 w-full sm:w-auto"
@@ -857,7 +887,7 @@ export function FinancialOverview() {
           setFocusedEntryId(null);
           setCategoryFocus(null);
           setImportReview(review);
-          setMonth(review.month);
+          navigateToMonth(review.month);
         }}
       />
     </div>
