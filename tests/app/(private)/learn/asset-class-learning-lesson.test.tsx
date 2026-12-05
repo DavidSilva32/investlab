@@ -236,13 +236,11 @@ describe("AssetClassLearningLesson", () => {
       expect(icons).toHaveLength(2);
       expect(icons[1].getAttribute("class")).toContain("sm:absolute");
     }
-    expect(within(examples).getByText(/resgate em dias úteis/)).toBeTruthy();
     expect(
-      within(examples).getByText(/data prevista para o título terminar/),
+      within(examples).getByText(/conta para pagar no dia 20/),
     ).toBeTruthy();
-    expect(
-      within(examples).getByText(/acompanha uma referência, como o CDI/),
-    ).toBeTruthy();
+    expect(within(examples).getByText(/pode pedir no dia 18/)).toBeTruthy();
+    expect(within(examples).getByText(/dinheiro cai no dia 19/)).toBeTruthy();
     expect(examples.querySelectorAll("svg")).toHaveLength(6);
   });
 
@@ -295,11 +293,11 @@ describe("AssetClassLearningLesson", () => {
     [
       "fixed_income",
       1,
-      "Prazo e liquidez definem quando usar o recurso",
-      "Prazo",
-      "Liquidez",
-      "Produto",
-      "Regras de saída",
+      "Separe três datas",
+      "Conta",
+      "Pedido",
+      "Dinheiro",
+      "Dia 19 · receber",
     ],
     [
       "fixed_income",

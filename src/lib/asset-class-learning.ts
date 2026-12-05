@@ -1070,42 +1070,41 @@ export const assetClassLearningContent: Record<
         ),
       },
       {
-        title: "Prazo e liquidez mudam de produto para produto",
+        title: "O dinheiro fica disponível a tempo?",
         content:
-          "Liquidez descreve quando e em que condições o recurso pode ser resgatado. Um título pode vencer em uma data futura e ter ou não resgate antes disso. Confira carência, vencimento e se há possibilidade de venda; o nome popular ou a taxa não revela essas condições.",
+          "Liquidez é a facilidade de transformar a aplicação em dinheiro. Para uma conta com data marcada, veja quando o dinheiro cai, não só quando dá para pedir o resgate.",
         examples: [
           {
-            title: "Liquidez diária",
+            title: "Quando você precisa",
             icon: "clock",
-            description:
-              "A oferta costuma permitir solicitar o resgate em dias úteis. O horário-limite e quando o dinheiro cai variam conforme o produto.",
+            description: "Ana tem uma conta para pagar no dia 20.",
           },
           {
-            title: "Vencimento",
+            title: "Quando pode pedir",
             icon: "file",
             description:
-              "É a data prevista para o título terminar. Compare com o dia em que você planeja usar o dinheiro; resgate antes pode ter outras regras.",
+              "Na aplicação do exemplo, Ana pode pedir no dia 18. Antes disso, ela não consegue retirar: é a carência.",
           },
           {
-            title: "Prefixado, pós-fixado ou híbrido",
-            icon: "percent",
+            title: "Quando cai na conta",
+            icon: "bank",
             description:
-              "Prefixado: taxa combinada. Pós-fixado: acompanha uma referência, como o CDI. Híbrido: combina taxa e inflação, como IPCA mais juros.",
+              "O dinheiro cai no dia 19, a tempo da conta. Já o vencimento é a data de fim da aplicação, que pode ser mais tarde.",
           },
         ],
         question: question(
-          "O que significa liquidez?",
+          "Uma conta vence dia 10. Uma oferta libera o dinheiro no dia 8; a outra, só dia 12. Qual informação resolve a dúvida de prazo?",
           [
-            "Facilidade e condições para transformar o investimento em dinheiro.",
-            "A taxa de retorno garantida.",
-            "A segurança absoluta do emissor.",
-            "O prazo para a empresa distribuir dividendos.",
+            "O dinheiro precisa cair até o dia 10. A oferta do dia 8 atende a esse prazo.",
+            "A oferta do dia 12 serve se permitir pedir o resgate antes do dia 10.",
+            "As duas atendem, porque a diferença é de poucos dias.",
+            "Só a taxa de rendimento diz se dá para pagar no dia 10.",
           ],
           [
-            "Isso. Liquidez trata das condições de resgate ou negociação.",
-            "Retorno e liquidez são características distintas.",
-            "Liquidez não elimina o risco de crédito.",
-            "Dividendos não são próprios de todo investimento de renda fixa.",
+            "Isso! Para essa conta, importa quando o dinheiro fica disponível. A taxa é outra parte da comparação.",
+            "Pedir é diferente de receber. Se o dinheiro só cair dia 12, chega depois da conta.",
+            "Poucos dias já fazem diferença. Dia 12 vem depois do vencimento da conta.",
+            "A taxa não indica a data em que o dinheiro entra na sua conta. Confira as regras de resgate.",
           ],
         ),
       },
@@ -1303,6 +1302,10 @@ export const assetClassLearningContent: Record<
       ),
     ],
     sources: [
+      {
+        label: "Portal do Investidor: Liquidez",
+        href: "https://www.gov.br/investidor/pt-br/investir/antes-de-investir/entenda-as-caracteristicas-dos-investimentos/liquidez",
+      },
       {
         label: "Portal do Investidor: Características dos investimentos",
         href: "https://www.gov.br/investidor/pt-br/investir/antes-de-investir/entenda-as-caracteristicas-dos-investimentos",
