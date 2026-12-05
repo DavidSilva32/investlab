@@ -196,14 +196,8 @@ export const assetClassLearningContent: Record<
       {
         title: "Vacância mostra espaços sem locação",
         content:
-          "Vacância física indica espaço desocupado. Vacância financeira estima o efeito dos espaços vagos na receita potencial. Também observe se poucos imóveis, inquilinos ou regiões concentram boa parte da carteira: um número grande de imóveis, sozinho, não conta toda a história.",
+          "Vacância mostra o que está sem aluguel. Ela pode medir a área vazia ou o aluguel que deixa de entrar. Esses números nem sempre são iguais.",
         examples: [
-          {
-            title: "Ocupação",
-            icon: "building",
-            description:
-              "Se duas de dez salas de mesma área estão vazias, 20% da área está sem locação. Isso não informa, sozinho, quanto de receita deixou de entrar.",
-          },
           {
             title: "Concentração",
             icon: "scale",
@@ -212,18 +206,18 @@ export const assetClassLearningContent: Record<
           },
         ],
         question: question(
-          "Uma reportagem informa vacância física de 15%. O que são esses 15%, nesse indicador?",
+          "Um prédio tem 10 salas do mesmo tamanho. Três estão vazias e valem metade do aluguel que o prédio poderia receber. Qual é a vacância física e qual é a financeira?",
           [
-            "A parcela da área que está vazia.",
-            "A parcela da área já ocupada.",
-            "A parcela do aluguel ainda devido.",
-            "A parcela do valor da cota perdida.",
+            "30% da área e 50% do aluguel.",
+            "50% da área e 30% do aluguel.",
+            "30% da área e 30% do aluguel.",
+            "50% da área e 50% do aluguel.",
           ],
           [
-            "Isso. Vacância física trata do espaço sem ocupação.",
-            "A ocupação é a parte que não está vazia.",
-            "Dívida de aluguel é falta de pagamento, não área vazia.",
-            "Queda do preço da cota é outro dado.",
+            "Isso! Três salas são 30% da área. Elas representam metade do aluguel possível: 50%.",
+            "As medidas ficaram invertidas: conte as salas para a área e use o valor para o aluguel.",
+            "A área está certa. Mas as salas vazias representam metade do aluguel, e não 30%.",
+            "O aluguel está certo. Mas três de dez salas representam 30% da área, e não 50%.",
           ],
         ),
       },
