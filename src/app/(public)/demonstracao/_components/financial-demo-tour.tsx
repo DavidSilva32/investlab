@@ -1,15 +1,33 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDown, ArrowRight, MessageCircle } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowRight,
+  MessageCircle,
+  ShoppingBasket,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
+const demoIncome = 5_000;
+const demoExpenses = 4_200;
+const demoPurchase = 100;
+const currency = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+  maximumFractionDigits: 0,
+});
+const money = (value: number) => currency.format(value).replace("\u00a0", " ");
+
 export function FinancialDemoTour() {
   const [step, setStep] = useState("month");
   const [showAnswer, setShowAnswer] = useState(false);
+  const [purchaseAdded, setPurchaseAdded] = useState(false);
+  const expenses = demoExpenses + (purchaseAdded ? demoPurchase : 0);
+  const leftover = demoIncome - expenses;
 
   return (
     <section aria-labelledby="financial-tour-title" className="mt-7">
@@ -26,8 +44,8 @@ export function FinancialDemoTour() {
               Do mês à carteira, em três passos
             </h2>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              Veja o mês, acompanhe uma meta e experimente uma pergunta. Não
-              precisa criar conta nem informar seus dados.
+              Lance um gasto de exemplo, acompanhe uma meta e experimente uma
+              pergunta. Seus dados não são usados.
             </p>
           </div>
           <Tabs value={step} onValueChange={setStep}>
@@ -51,13 +69,13 @@ export function FinancialDemoTour() {
                   <div>
                     <dt className="text-sm text-muted-foreground">Entradas</dt>
                     <dd className="mt-1 font-semibold tabular-nums">
-                      R$ 5.000
+                      {money(demoIncome)}
                     </dd>
                   </div>
                   <div>
                     <dt className="text-sm text-muted-foreground">Saídas</dt>
                     <dd className="mt-1 font-semibold tabular-nums">
-                      R$ 4.200
+                      {money(expenses)}
                     </dd>
                   </div>
                   <div className="col-span-2 sm:col-span-1">
@@ -65,7 +83,7 @@ export function FinancialDemoTour() {
                       Resultado do mês
                     </dt>
                     <dd className="mt-1 font-semibold text-primary tabular-nums">
-                      R$ 800
+                      {money(leftover)}
                     </dd>
                   </div>
                 </dl>
@@ -74,13 +92,29 @@ export function FinancialDemoTour() {
                   registradas, não o saldo do banco.
                 </p>
               </div>
-              <Button
-                type="button"
-                className="mt-4 min-h-11"
-                onClick={() => setStep("reserve")}
-              >
-                Ver a reserva <ArrowRight aria-hidden="true" />
-              </Button>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  className="h-auto min-h-11 max-w-full text-left whitespace-normal"
+                  onClick={() => setPurchaseAdded((added) => !added)}
+                >
+                  <ShoppingBasket aria-hidden="true" />
+                  {purchaseAdded
+                    ? "Desfazer compra de exemplo"
+                    : "Adicionar compra de mercado (R$ 100)"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11"
+                  onClick={() => setStep("reserve")}
+                >
+                  Ver a reserva <ArrowRight aria-hidden="true" />
+                </Button>
+              </div>
+              <p className="sr-only" role="status">
+                Sobra no mês de exemplo: {money(leftover)}.
+              </p>
             </TabsContent>
             <TabsContent value="reserve" className="mt-4">
               <div className="rounded-xl border border-border bg-muted/25 p-4">

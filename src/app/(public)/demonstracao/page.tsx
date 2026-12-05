@@ -22,15 +22,15 @@ export default function DemoPage() {
             Explore o InvestLab
           </p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-            Sua carteira, objetivos e estratégia em contexto.
+            Experimente organizar seu mês.
           </h1>
           <p className="mt-3 max-w-3xl text-base leading-7 text-muted-foreground">
-            Navegue por uma experiência guiada e veja como diferentes áreas do
-            produto se conectam para ajudar você a acompanhar seu patrimônio.
+            Lance uma compra de exemplo e veja quanto sobra. Não precisa criar
+            conta.
           </p>
         </div>
         <div className="flex shrink-0 flex-col gap-2 sm:items-end">
-          <Button asChild className="min-h-11">
+          <Button asChild variant="outline" className="min-h-11">
             <Link href="/cadastro">
               Criar conta beta gratuita <ArrowRight aria-hidden="true" />
             </Link>
