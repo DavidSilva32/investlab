@@ -77,6 +77,7 @@ type PortfolioTableProps<Row extends { id: string }> = {
   columns: PortfolioTableColumn<Row>[];
   rows: Row[];
   emptyMessage: string;
+  preservePageOnRowsChange?: boolean;
   initialSort: Sort;
   toolbar?: ReactNode | ((visibleRows: readonly Row[]) => ReactNode);
   toolbarSummary?: string;
@@ -93,6 +94,7 @@ export function PortfolioTable<Row extends { id: string }>({
   columns,
   rows,
   emptyMessage,
+  preservePageOnRowsChange = false,
   initialSort,
   toolbar: configuredToolbar,
   toolbarSummary,
@@ -104,8 +106,11 @@ export function PortfolioTable<Row extends { id: string }>({
   const [appliedFilters, setAppliedFilters] = useState<PortfolioTableFilter[]>(
     [],
   );
-  if (pagination.rows !== rows) setPagination({ rows, page: 0 });
-  const page = pagination.rows === rows ? pagination.page : 0;
+  const rowsChanged = pagination.rows !== rows;
+  if (rowsChanged && !preservePageOnRowsChange) {
+    setPagination({ rows, page: 0 });
+  }
+  const page = rowsChanged && !preservePageOnRowsChange ? 0 : pagination.page;
   const sortableColumns = columns.filter(isSortableColumn);
   const activeSortColumn =
     sortableColumns.find((item) => item.id === sort.id) ?? sortableColumns[0];
@@ -162,6 +167,14 @@ export function PortfolioTable<Row extends { id: string }>({
       return sort.direction === "asc" ? result : -result;
     });
   }, [columns, filteredRows, sort]);
+
+  if (preservePageOnRowsChange) {
+    const lastPage = Math.max(0, Math.ceil(sortedRows.length / pageSize) - 1);
+    const nextPage = Math.min(page, lastPage);
+    if (rowsChanged || nextPage !== page) {
+      setPagination({ rows, page: nextPage });
+    }
+  }
 
   const clearFilters = () => {
     setAppliedFilters([]);
