@@ -35,6 +35,13 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: state.replace }),
 }));
 
+vi.mock(
+  "@/app/(private)/financas/_components/financial-category-budgets",
+  () => ({
+    FinancialCategoryBudgets: () => null,
+  }),
+);
+
 import { FinancialOverview } from "@/app/(private)/financas/_components/financial-overview";
 import { queryKeys } from "@/lib/query-keys";
 
