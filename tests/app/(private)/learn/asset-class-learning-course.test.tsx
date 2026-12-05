@@ -533,6 +533,9 @@ describe("AssetClassLearningCourse", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Falha temporária.",
     );
+    expect(screen.queryByText("Progresso salvo")).toBeNull();
+    expect(screen.getByText(/O acerto continua aqui/)).toBeTruthy();
+    expect(screen.getByText("Boa! Você acertou")).toBeTruthy();
     failNextPut = true;
     const callsBeforeRetry = vi.mocked(fetch).mock.calls.length;
     fireEvent.click(
@@ -549,11 +552,35 @@ describe("AssetClassLearningCourse", () => {
       screen.getByRole("button", { name: "Tentar salvar novamente" }),
     );
     await screen.findByRole("button", { name: "Salvando…" });
+    expect(screen.getByText("Salvando seu progresso…")).toBeTruthy();
+    expect(screen.queryByText("Progresso salvo")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    fireEvent.click(
+      await screen.findByRole("radio", {
+        name: content.courseLessons[0].question.options[
+          content.courseLessons[0].question.correctOptionIndex
+        ].text,
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Conferir resposta" }));
+    expect(fetch).toHaveBeenCalledTimes(4);
     resolveHeldPut?.();
     await waitFor(() => {
       expect(screen.queryByRole("alert")).toBeNull();
       expect(fetch).toHaveBeenCalledTimes(4);
     });
+    expect(screen.getByText("Progresso salvo")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    fireEvent.click(
+      await screen.findByRole("radio", {
+        name: content.courseLessons[0].question.options[
+          content.courseLessons[0].question.correctOptionIndex
+        ].text,
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Conferir resposta" }));
+    expect(screen.getByText("Progresso salvo")).toBeTruthy();
+    expect(fetch).toHaveBeenCalledTimes(4);
   });
 
   it("uses a safe message when a checkpoint response is malformed", async () => {

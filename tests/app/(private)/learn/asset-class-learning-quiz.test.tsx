@@ -158,9 +158,7 @@ describe("AssetClassLearningQuiz", () => {
     expect(screen.getByRole("status").textContent).toContain(
       "Boa! Você acertou",
     );
-    expect(screen.getByRole("status").textContent).toContain(
-      "Aprendizado registrado",
-    );
+    expect(screen.queryByText("Progresso salvo")).toBeNull();
     expect(screen.getByRole("status").textContent).toContain(
       "Certa explicação.",
     );
