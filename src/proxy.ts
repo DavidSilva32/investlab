@@ -24,6 +24,7 @@ const publicPaths = new Set([
   "/docs/api",
   "/api/openapi.json",
   "/api/auth/login",
+  "/api/auth/confirm-authenticator",
   "/api/auth/public-signup",
   "/api/auth/logout",
   "/api/auth/session",

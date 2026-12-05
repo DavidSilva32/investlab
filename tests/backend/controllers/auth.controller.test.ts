@@ -662,7 +662,7 @@ describe("AuthController", () => {
   });
 
   it("completes valid sign-ins without creating or promoting accounts", async () => {
-    const success = new Response("signed-in", { status: 200 });
+    const success = Response.json({ user: { id: "user-1" } });
     mocks.signInEmail.mockResolvedValueOnce(success);
     await expect(
       controller.login(
@@ -673,11 +673,37 @@ describe("AuthController", () => {
     expect(mocks.signInEmail).toHaveBeenCalledOnce();
   });
 
-  it("does not return a session when account activation loses a concurrent race", async () => {
-    const signedIn = new Response("signed-in", {
-      status: 200,
-      headers: { "Set-Cookie": "better-auth.session_token=opaque; HttpOnly" },
+  it("keeps the authenticator challenge separate from a successful login", async () => {
+    const headers = new Headers();
+    headers.append("Set-Cookie", "fixture.challenge=pending; HttpOnly");
+    headers.append("Set-Cookie", "fixture.session=; Max-Age=0; HttpOnly");
+    mocks.signInEmail.mockResolvedValueOnce(
+      Response.json(
+        { twoFactorRedirect: true, twoFactorMethods: ["totp"] },
+        { headers },
+      ),
+    );
+
+    const response = await controller.login(
+      request({ email: "person@example.com", password: "password" }),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.getSetCookie()).toEqual(headers.getSetCookie());
+    await expect(response.json()).resolves.toEqual({
+      requiresAuthenticator: true,
     });
+    expect(mocks.service.recordSuccessfulLogin).not.toHaveBeenCalled();
+  });
+
+  it("does not return a session when account activation loses a concurrent race", async () => {
+    const signedIn = Response.json(
+      { user: { id: "user-1" } },
+      {
+        status: 200,
+        headers: { "Set-Cookie": "better-auth.session_token=opaque; HttpOnly" },
+      },
+    );
     mocks.signInEmail.mockResolvedValueOnce(signedIn);
     mocks.service.recordSuccessfulLogin.mockResolvedValueOnce(false);
 

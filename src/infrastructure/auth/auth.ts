@@ -1,6 +1,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { jwt } from "better-auth/plugins";
+import { jwt, twoFactor } from "better-auth/plugins";
 import { toNextJsHandler } from "better-auth/next-js";
 import { mcp } from "@better-auth/mcp";
 import * as schema from "@/infrastructure/database/schema";
@@ -31,6 +31,7 @@ export const auth = betterAuth({
       oauthResource: schema.oauthResources,
       oauthClientResource: schema.oauthClientResources,
       jwks: schema.authJwks,
+      twoFactor: schema.authTwoFactors,
     },
   }),
   secret: getAuthSecret(),
@@ -118,6 +119,11 @@ export const auth = betterAuth({
   },
   plugins: [
     jwt(),
+    twoFactor({
+      issuer: "InvestLab",
+      twoFactorCookieMaxAge: 300,
+      backupCodeOptions: { storeBackupCodes: "encrypted" },
+    }),
     mcp({
       loginPage: "/entrar",
       consentPage: "/mcp/consent",
