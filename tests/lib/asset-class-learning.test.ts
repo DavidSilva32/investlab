@@ -191,7 +191,9 @@ describe("asset class learning links", () => {
       "Híbridos",
     ]);
     expect(
-      assetClassLearningContent.brazilian_equities.courseLessons[1].content,
+      assetClassLearningContent.brazilian_equities.courseLessons[1].examples?.find(
+        (example) => example.title === "Demanda recorrente",
+      )?.description,
     ).toContain("não torna a empresa imune");
     expect(
       assetClassLearningContent.international_etfs.courseLessons[1].content,

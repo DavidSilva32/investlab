@@ -158,11 +158,11 @@ const lessonVisuals: Record<
   },
   brazilian_equities: {
     1: {
-      title: "O resultado começa no negócio",
+      title: "Veja os três números da padaria",
       steps: [
-        { label: "Empresa", detail: "O que faz", icon: Building2 },
-        { label: "Receita", detail: "Vendas e serviços", icon: Coins },
-        { label: "Lucro", detail: "Após despesas", icon: Scale },
+        { label: "Receita", detail: "R$ 1.000 em vendas", icon: Coins },
+        { label: "Lucro", detail: "R$ 1.000 − R$ 700 = R$ 300", icon: Scale },
+        { label: "Caixa", detail: "R$ 800 − R$ 700 = R$ 100", icon: Wallet },
       ],
     },
     2: {
