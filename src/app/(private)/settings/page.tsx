@@ -13,14 +13,15 @@ export default async function SettingsPage() {
   if (user.role !== "ADMIN") redirect("/");
   return (
     <AppShell title="Fontes de dados">
-      <div className="w-full space-y-5">
+      <div className="mx-auto w-full max-w-6xl space-y-5">
         <div className="flex flex-col justify-between gap-2 border-b pb-4 sm:flex-row sm:items-end">
           <div>
             <h2 className="text-2xl font-semibold tracking-tight">
-              Atualizações das análises
+              Balanços e cotações
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Acompanhe quando cada fonte atualizou os dados das análises.
+              Veja quando os dados foram atualizados. Cada fonte tem sua própria
+              rotina.
             </p>
           </div>
         </div>

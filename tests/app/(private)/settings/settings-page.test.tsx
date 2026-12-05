@@ -38,15 +38,15 @@ describe("SettingsPage", () => {
     expect(
       screen.getByRole("heading", { name: "Fontes de dados" }),
     ).toBeTruthy();
-    expect(container.querySelector("main > div")?.className).toBe(
-      "w-full space-y-5",
+    expect(container.querySelector("main > div")?.className).toContain(
+      "max-w-6xl",
     );
     expect(
-      screen.getByRole("heading", { name: "Atualizações das análises" }),
+      screen.getByRole("heading", { name: "Balanços e cotações" }),
     ).toBeTruthy();
     expect(
       screen.queryByText(
-        "Acompanhe quando cada fonte atualizou os dados das análises.",
+        "Veja quando os dados foram atualizados. Cada fonte tem sua própria rotina.",
       ),
     ).toBeTruthy();
     const panels = container.querySelectorAll("main section");

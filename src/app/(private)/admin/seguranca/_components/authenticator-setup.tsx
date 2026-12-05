@@ -138,8 +138,8 @@ export function AuthenticatorSetup({ enabled }: { enabled: boolean }) {
       ) : (
         <>
           <p className="text-sm text-muted-foreground">
-            Use um aplicativo autenticador para proteger seu acesso, sem
-            depender de e-mail.
+            Primeiro, confirme sua senha. Depois, vincule o aplicativo
+            autenticador.
           </p>
           <label htmlFor="setup-password" className="text-sm font-medium">
             Sua senha
@@ -160,11 +160,7 @@ export function AuthenticatorSetup({ enabled }: { enabled: boolean }) {
       )}
       <div className="flex flex-wrap gap-2">
         <Button disabled={busy} type="submit">
-          {busy
-            ? "Aguarde..."
-            : pending
-              ? "Ativar autenticador"
-              : "Começar configuração"}
+          {busy ? "Aguarde..." : pending ? "Ativar autenticador" : "Continuar"}
         </Button>
         {pending && (
           <Button

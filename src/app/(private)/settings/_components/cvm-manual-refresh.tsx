@@ -59,7 +59,7 @@ export function CvmManualRefresh() {
       <CollapsibleTrigger asChild>
         <Button type="button" variant="ghost" className="min-h-11 gap-2 px-1">
           <RefreshCw aria-hidden="true" className="size-4" />
-          Atualizar agora
+          Atualizar balanços de uma empresa
         </Button>
       </CollapsibleTrigger>
       <CollapsibleContent className="space-y-3 border-t py-3">
@@ -103,7 +103,7 @@ export function CvmManualRefresh() {
         </form>
         <div className="space-y-1 text-sm">
           <p className="text-muted-foreground">
-            O cadastro geral continua sendo atualizado automaticamente.
+            O cadastro de empresas continua sendo atualizado automaticamente.
           </p>
           {query.error ? <p role="alert">{query.error.message}</p> : null}
           {mutation.error ? <p role="alert">{mutation.error.message}</p> : null}

@@ -7,14 +7,14 @@ import { AuditTrail } from "./_components/audit-trail";
 export default async function AdminAuditPage() {
   if (hasAdminSupportViewCookie(await headers())) redirect("/admin");
   return (
-    <AppShell title="Trilha de auditoria">
-      <section className="mx-auto max-w-6xl space-y-4">
+    <AppShell title="Auditoria">
+      <section className="mx-auto w-full max-w-5xl space-y-4">
         <header>
-          <h2 className="text-xl font-semibold tracking-tight">
+          <h2 className="text-base font-semibold tracking-tight sm:text-lg">
             Ações administrativas
           </h2>
           <p className="text-sm text-muted-foreground">
-            Acessos de suporte e alterações de conta dos últimos 90 dias.
+            Acessos de suporte e mudanças de conta nos últimos 90 dias.
           </p>
         </header>
         <AuditTrail />

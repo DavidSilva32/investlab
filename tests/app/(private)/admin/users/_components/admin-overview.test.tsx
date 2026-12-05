@@ -60,11 +60,18 @@ describe("AdminOverview", () => {
     const { rerender } = render(
       <AdminOverview stats={undefined} loading={true} />,
     );
-    expect(screen.getByText("Consultando acessos…")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain(
+      "Consultando acessos…",
+    );
+    expect(
+      screen
+        .getByRole("region", { name: "Resumo de pessoas e acessos" })
+        .getAttribute("aria-busy"),
+    ).toBe("true");
 
     rerender(<AdminOverview stats={undefined} loading={false} />);
     expect(
-      screen.getByText("Os indicadores de acesso não estão disponíveis."),
+      screen.getByText("Não foi possível carregar os indicadores de acesso."),
     ).toBeTruthy();
 
     rerender(

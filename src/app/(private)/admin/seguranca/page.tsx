@@ -1,3 +1,7 @@
+import { ShieldCheck } from "lucide-react";
+import { AppShell } from "@/components/app-shell";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getAuthenticatedUser } from "@/infrastructure/auth/authorization";
@@ -11,13 +15,36 @@ export default async function AdministrativeSecurityPage() {
   if (user.role !== "ADMIN" || readAdminSupportViewToken(requestHeaders))
     redirect("/admin");
 
+  const enabled = user.twoFactorEnabled === true;
   return (
-    <main className="space-y-5">
-      <h1 className="text-2xl font-semibold">Segurança do acesso</h1>
-      <div className="space-y-4 rounded-xl border bg-card p-5">
-        <h2 className="text-lg font-semibold">Verificação em duas etapas</h2>
-        <AuthenticatorSetup enabled={user.twoFactorEnabled === true} />
-      </div>
-    </main>
+    <AppShell title="Segurança do acesso">
+      <section
+        className="mx-auto w-full max-w-3xl"
+        aria-label="Proteção da conta administrativa"
+      >
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="rounded-lg bg-primary/10 p-2.5 text-primary">
+                <ShieldCheck aria-hidden="true" className="size-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <CardTitle className="text-lg">
+                  <h2>Verificação em duas etapas</h2>
+                </CardTitle>
+              </div>
+              {!enabled && <Badge variant="secondary">Não configurada</Badge>}
+            </div>
+            <p className="max-w-prose text-sm text-muted-foreground">
+              Além da senha, use um código de um aplicativo autenticador para
+              proteger a área de administração. Não precisa de e-mail.
+            </p>
+          </CardHeader>
+          <CardContent>
+            <AuthenticatorSetup enabled={enabled} />
+          </CardContent>
+        </Card>
+      </section>
+    </AppShell>
   );
 }

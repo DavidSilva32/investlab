@@ -1,12 +1,8 @@
 import Link from "next/link";
 import { ArrowRight, UserRoundCheck, UsersRound } from "lucide-react";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
+import { Skeleton } from "@/components/ui/skeleton";
 
 export type AdminStats = {
   totalUsers: number;
@@ -76,6 +72,7 @@ export function AdminOverview({
 
       <section
         aria-label="Resumo de pessoas e acessos"
+        aria-busy={loading && stats === undefined}
         className="grid gap-3 sm:grid-cols-2"
       >
         {metrics.map(({ label, value, icon: Icon }) => (
@@ -85,9 +82,13 @@ export function AdminOverview({
                 <p className="text-sm font-medium text-muted-foreground">
                   {label}
                 </p>
-                <p className="text-2xl font-semibold tabular-nums">
-                  {stats === undefined ? "—" : (value ?? 0)}
-                </p>
+                {loading && stats === undefined ? (
+                  <Skeleton aria-hidden="true" className="h-8 w-16" />
+                ) : (
+                  <p className="text-2xl font-semibold tabular-nums">
+                    {stats === undefined ? "—" : (value ?? 0)}
+                  </p>
+                )}
               </div>
               <span className="rounded-xl bg-primary/10 p-2.5 text-primary">
                 <Icon aria-hidden="true" className="size-5" />
@@ -100,16 +101,17 @@ export function AdminOverview({
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base">Pendências do beta</CardTitle>
-          <CardDescription>
-            Consulta após o vencimento permanece disponível.
-          </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          {stats === undefined ? (
+          {loading && stats === undefined ? (
+            <div role="status" className="flex flex-wrap gap-2">
+              <span className="sr-only">Consultando acessos…</span>
+              <Skeleton aria-hidden="true" className="h-10 w-32" />
+              <Skeleton aria-hidden="true" className="h-10 w-44" />
+            </div>
+          ) : stats === undefined ? (
             <p className="text-sm text-muted-foreground" role="status">
-              {loading
-                ? "Consultando acessos…"
-                : "Os indicadores de acesso não estão disponíveis."}
+              Não foi possível carregar os indicadores de acesso.
             </p>
           ) : attention.length > 0 ? (
             <ul className="flex flex-col flex-wrap gap-2 sm:flex-row">

@@ -109,7 +109,7 @@ const navigation = [
 const adminNavigation = [
   { href: "/admin", label: "Visão geral" },
   { href: "/admin/usuarios", label: "Pessoas e acessos" },
-  { href: "/admin/auditoria", label: "Trilha de auditoria" },
+  { href: "/admin/auditoria", label: "Auditoria" },
   { href: "/admin/seguranca", label: "Segurança do acesso" },
   { href: "/configuracoes", label: "Fontes de dados" },
   { href: "/apresentacao", label: "Landing page" },
