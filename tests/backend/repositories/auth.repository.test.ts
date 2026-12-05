@@ -58,21 +58,12 @@ describe("AuthRepository", () => {
         { id: "admin", role: "ADMIN", accountStatus: "ACTIVE" },
       ]);
     const update = createUpdateQuery([{ id: "customer" }]);
+    const forUpdate = vi.fn().mockReturnValue({ limit: rows });
+    const where = vi.fn().mockReturnValue({ for: forUpdate });
+    const from = vi.fn().mockReturnValue({ where });
     const tx = {
       execute: vi.fn(),
-      select: vi
-        .fn()
-        .mockReturnValue({
-          from: vi
-            .fn()
-            .mockReturnValue({
-              where: vi
-                .fn()
-                .mockReturnValue({
-                  for: vi.fn().mockReturnValue({ limit: rows }),
-                }),
-            }),
-        }),
+      select: vi.fn().mockReturnValue({ from }),
       update: vi.fn().mockReturnValue(update),
     };
     database.transaction.mockImplementation(async (callback) => callback(tx));
