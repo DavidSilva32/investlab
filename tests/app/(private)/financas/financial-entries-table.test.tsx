@@ -898,4 +898,49 @@ describe("FinancialEntriesTable", () => {
       ),
     );
   });
+  it("keeps the active page while selecting and cancelling, then clamps when rows disappear", async () => {
+    const user = userEvent.setup();
+    const entries = Array.from({ length: 21 }, (_, index) => ({
+      ...entry,
+      id: `entry-${index + 1}`,
+      description: `Parcela ${index + 1}`,
+      expectedDate: `2026-10-${String(index + 1).padStart(2, "0")}`,
+    }));
+    const view = (rows: typeof entries) => (
+      <FinancialEntriesTable
+        entries={rows}
+        readOnly={false}
+        onEdit={() => {}}
+      />
+    );
+    const { rerender } = render(view(entries));
+    const nextPage = () =>
+      user.click(screen.getByRole("button", { name: "Próxima página" }));
+    await nextPage();
+    expect(screen.getByText("Página 2 de 3")).toBeTruthy();
+    const item = screen.getByRole("checkbox", {
+      name: "Selecionar Parcela 11",
+    });
+    await user.click(item);
+    await user.click(item);
+    expect(screen.getByText("Página 2 de 3")).toBeTruthy();
+
+    await user.click(
+      screen.getByRole("button", { name: "Ações para Parcela 11" }),
+    );
+    await user.click(await screen.findByRole("menuitem", { name: /Excluir/ }));
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByText("Página 2 de 3")).toBeTruthy();
+    expect(api.request).not.toHaveBeenCalled();
+
+    await nextPage();
+    expect(screen.getByText("Página 3 de 3")).toBeTruthy();
+    rerender(view([...entries]));
+    expect(screen.getByText("Página 3 de 3")).toBeTruthy();
+
+    rerender(view(entries.slice(0, 20)));
+    expect(screen.getByText("Página 2 de 2")).toBeTruthy();
+    rerender(view(entries));
+    expect(screen.getByText("Página 2 de 3")).toBeTruthy();
+  });
 });
