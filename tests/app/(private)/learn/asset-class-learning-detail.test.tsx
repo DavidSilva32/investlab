@@ -112,6 +112,18 @@ describe("AssetClassLearningDetail", () => {
       expect(video.getAttribute("poster")).toBe(posterByClass[id]);
       expect(source?.getAttribute("src")).toBe(`/videos/${id}.mp4`);
       expect(source?.getAttribute("type")).toBe("video/mp4");
+      expect(video.querySelector("track")?.getAttribute("src")).toBe(
+        `/videos/${id}.pt-BR.vtt`,
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Ler resumo da aula" }),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Ir para o exercício" }),
+      );
+      expect(
+        document.activeElement?.contains(screen.getAllByRole("radio")[0]),
+      ).toBe(true);
       expect(
         screen.getByRole("heading", { name: contentCourseLesson(id) }),
       ).toBeTruthy();

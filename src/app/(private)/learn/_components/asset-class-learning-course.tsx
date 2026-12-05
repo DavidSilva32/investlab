@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BookOpenCheck,
   Check,
@@ -24,6 +24,7 @@ import {
 import { AssetClassLearningAssessment } from "./asset-class-learning-assessment";
 import { AssetClassLearningQuiz } from "./asset-class-learning-quiz";
 import { AssetClassLearningLesson } from "./asset-class-learning-lesson";
+import { AssetClassLearningVideo } from "./asset-class-learning-video";
 
 type CourseProgress = {
   courseId: string;
@@ -63,6 +64,7 @@ export function AssetClassLearningCourse({
   content,
 }: AssetClassLearningCourseProps) {
   const assetClass = strategyAssetClassById[selectedClass];
+  const exercise = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState(0);
   const [answeredLessons, setAnsweredLessons] = useState<boolean[]>([]);
   const [progress, setProgress] = useState<CourseProgress | null>(null);
@@ -346,35 +348,15 @@ export function AssetClassLearningCourse({
 
               <div className="min-w-0">
                 {step === 0 && content.availability === "available" ? (
-                  <section
-                    aria-label={`Aula em vídeo: ${assetClass.label}`}
-                    className="overflow-hidden rounded-2xl border border-border/70 bg-foreground/[0.03] shadow-sm"
-                  >
-                    <div className="flex items-center gap-2 border-b border-border/60 px-3 py-2.5 sm:px-4">
-                      <CirclePlay
-                        aria-hidden="true"
-                        className="size-4 text-primary"
-                      />
-                      <h4 className="text-sm font-semibold">Assista à aula</h4>
-                      <span className="ml-auto text-xs text-muted-foreground">
-                        Vídeo introdutório
-                      </span>
-                    </div>
-                    <div className="bg-black">
-                      <video
-                        key={content.videoSrc}
-                        className="aspect-video w-full"
-                        controls
-                        playsInline
-                        preload="none"
-                        poster={content.thumbnailSrc}
-                        aria-label={`Vídeo educativo: ${assetClass.label}`}
-                      >
-                        <source src={content.videoSrc} type="video/mp4" />
-                        Seu navegador não oferece suporte à reprodução de vídeo.
-                      </video>
-                    </div>
-                  </section>
+                  <AssetClassLearningVideo
+                    key={content.videoSrc}
+                    label={assetClass.label}
+                    src={content.videoSrc}
+                    poster={content.thumbnailSrc}
+                    captions={content.videoCaptionsSrc}
+                    summary={content.videoSummary}
+                    onGoToExercise={() => exercise.current?.focus()}
+                  />
                 ) : step === 0 && content.availability === "coming-soon" ? (
                   <p
                     role="status"
@@ -392,7 +374,7 @@ export function AssetClassLearningCourse({
               </div>
             </div>
 
-            <div className="mt-5">
+            <div ref={exercise} tabIndex={-1} className="mt-5 scroll-mt-24">
               <AssetClassLearningQuiz
                 key={`lesson-${step}`}
                 question={lesson.question.question}
