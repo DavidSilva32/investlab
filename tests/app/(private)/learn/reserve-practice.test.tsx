@@ -23,12 +23,20 @@ it("lets a learner retry a fictional expense exercise using only the keyboard", 
   await user.keyboard("{Enter}");
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
   expect(screen.getByText("Lazer que pode esperar")).toBeTruthy();
+  expect(screen.queryByText("Fora dos gastos essenciais")).toBeNull();
   expect(screen.getByText(/dinheiro precisa estar acessível/)).toBeTruthy();
   await user.tab();
   await user.keyboard("{Enter}");
-  expect(screen.getByRole("status").textContent).toContain("Tente somar");
+  expect(screen.getByRole("status").textContent).toContain(
+    "cobre só a moradia",
+  );
   expect(screen.getByRole("status").textContent).toContain("Tente de novo.");
+  expect(screen.getByText("Fora dos gastos essenciais")).toBeTruthy();
   await user.tab();
+  await user.tab();
+  await user.keyboard("{Enter}");
+  expect(screen.getByRole("status").textContent).toContain("inclui lazer");
+  await user.keyboard("{Shift>}{Tab}{/Shift}");
   await user.keyboard(" ");
   expect(screen.getByRole("status").textContent).toContain("Acertou!");
   expect(screen.getByRole("status").textContent).toContain("R$ 1.500");
