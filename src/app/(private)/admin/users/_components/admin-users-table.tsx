@@ -149,10 +149,9 @@ export function AdminUsersTable({
   const [deactivatingUser, setDeactivatingUser] = useState<ManagedUser | null>(
     null,
   );
-  const [roleChange, setRoleChange] = useState<{
-    user: ManagedUser;
-    role: ManagedUser["role"];
-  } | null>(null);
+  type RoleChange = { user: ManagedUser; role: ManagedUser["role"] };
+  const [roleChange, setRoleChange] = useState<RoleChange | null>(null);
+  const roleChoice = useRef<RoleChange | null>(null);
   const [savingRole, setSavingRole] = useState(false);
   const roleChangeInFlight = useRef(false);
   const [name, setName] = useState("");
@@ -226,9 +225,9 @@ export function AdminUsersTable({
         return (
           <Select
             value={row.role}
-            onValueChange={(role: ManagedUser["role"]) =>
-              setRoleChange({ user: row.sourceUser, role })
-            }
+            onValueChange={(role: ManagedUser["role"]) => {
+              roleChoice.current = { user: row.sourceUser, role };
+            }}
           >
             <SelectTrigger
               className="h-10 w-full max-w-40"
@@ -236,7 +235,15 @@ export function AdminUsersTable({
             >
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent
+              onCloseAutoFocus={() => {
+                // Let the Select finish handling its activation key first.
+                const choice = roleChoice.current;
+                if (!choice) return;
+                roleChoice.current = null;
+                setRoleChange(choice);
+              }}
+            >
               {accessRoleOptions.map((option) => (
                 <SelectItem
                   key={option.value}
