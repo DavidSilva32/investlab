@@ -109,6 +109,9 @@ describe("AssetClassLearningQuiz", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
     expect(screen.queryByRole("status")).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: quiz.question }),
+    );
     const retryCorrectPosition = screen
       .getAllByRole("radio")
       .findIndex((radio) =>

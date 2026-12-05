@@ -224,19 +224,13 @@ export const assetClassLearningContent: Record<
       {
         title: "Rendimentos, patrimônio e preço pedem contexto",
         content:
-          "Distribuições podem ser recorrentes, mas variam. O patrimônio líquido é uma estimativa do valor dos ativos menos as obrigações; dividido pelas cotas, forma o valor patrimonial por cota. Comparar esse valor com o preço de mercado pode ajudar a abrir perguntas, mas diferença para baixo não significa automaticamente que a cota está barata. Veja também a origem das receitas e o histórico de distribuições.",
+          "O valor patrimonial por cota vem do patrimônio líquido do fundo dividido pelo número de cotas. Já o preço muda no mercado. Preço abaixo do valor patrimonial não é, sozinho, sinal de compra. Os rendimentos também variam.",
         examples: [
           {
             title: "Valor patrimonial por cota",
             icon: "scale",
             description:
               "É uma referência baseada nos registros e avaliações do fundo. O preço negociado pode ficar acima ou abaixo dela por vários motivos.",
-          },
-          {
-            title: "Rendimento passado",
-            icon: "percent",
-            description:
-              "Ajuda a contar o que foi distribuído em um período. Não promete o mesmo pagamento nos próximos meses.",
           },
         ],
         question: question(
@@ -1058,11 +1052,6 @@ export const assetClassLearningContent: Record<
           "Liquidez é a facilidade de transformar a aplicação em dinheiro. Para uma conta com data marcada, veja quando o dinheiro cai, não só quando dá para pedir o resgate.",
         examples: [
           {
-            title: "Quando você precisa",
-            icon: "clock",
-            description: "Ana tem uma conta para pagar no dia 20.",
-          },
-          {
             title: "Quando pode pedir",
             icon: "file",
             description:
@@ -1072,7 +1061,13 @@ export const assetClassLearningContent: Record<
             title: "Quando cai na conta",
             icon: "bank",
             description:
-              "O dinheiro cai no dia 19, a tempo da conta. Já o vencimento é a data de fim da aplicação, que pode ser mais tarde.",
+              "O dinheiro cai no dia 19. Já o vencimento da aplicação é a data em que ela termina, que pode ser mais tarde.",
+          },
+          {
+            title: "Quando a conta vence",
+            icon: "clock",
+            description:
+              "Ana tem uma conta para pagar no dia 20. Nesse exemplo, o dinheiro chega a tempo.",
           },
         ],
         question: question(

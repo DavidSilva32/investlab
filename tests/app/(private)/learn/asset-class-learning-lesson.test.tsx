@@ -113,8 +113,12 @@ describe("AssetClassLearningLesson", () => {
     expect(
       screen.getByLabelText("Roteiro de análise: Fundos imobiliários (FIIs)"),
     ).toBeTruthy();
-    expect(screen.getByText("DY histórico")).toBeTruthy();
-    expect(screen.getByText(/não promessa de rendimento/)).toBeTruthy();
+    expect(screen.getByText("Rendimento passado (DY)")).toBeTruthy();
+    expect(screen.getByText("8%")).toBeTruthy();
+    expect(screen.getByText("10%")).toBeTruthy();
+    expect(
+      screen.getByText(/o próximo rendimento pode ser diferente/),
+    ).toBeTruthy();
   });
 
   it("keeps the remaining FII lessons focused without duplicate visual panels", () => {
@@ -263,6 +267,10 @@ describe("AssetClassLearningLesson", () => {
     expect(within(examples).getByText(/pode pedir no dia 18/)).toBeTruthy();
     expect(within(examples).getByText(/dinheiro cai no dia 19/)).toBeTruthy();
     expect(examples.querySelectorAll("svg")).toHaveLength(6);
+    expect(
+      items.map((item) => item.textContent?.match(/dia (\d+)/)?.[1]),
+    ).toEqual(["18", "19", "20"]);
+    expect(screen.queryByText("Separe três datas")).toBeNull();
   });
 
   it("uses a package icon when a visual example has no specific icon", () => {
@@ -311,15 +319,6 @@ describe("AssetClassLearningLesson", () => {
   });
 
   it.each([
-    [
-      "fixed_income",
-      1,
-      "Separe três datas",
-      "Conta",
-      "Pedido",
-      "Dinheiro",
-      "Dia 19 · receber",
-    ],
     [
       "fixed_income",
       2,
@@ -377,11 +376,11 @@ describe("AssetClassLearningLesson", () => {
     [
       "international_etfs",
       3,
-      "Diversificar distribui exposição, sem zerar riscos",
-      "Cesta",
-      "Concentração",
-      "Riscos",
-      "Ainda podem existir",
+      "Duas cestas, riscos diferentes",
+      "Cesta A",
+      "Cesta B",
+      "O que muda?",
+      "A cesta B depende menos de um único setor. Se a bolsa cair de forma generalizada, as duas podem perder valor.",
     ],
   ] as const)(
     "shows the visual for %s lesson %i using that lesson's concepts",
@@ -426,6 +425,32 @@ describe("AssetClassLearningLesson", () => {
       expect(screen.getByText("Toque para explorar")).toBeTruthy();
     },
   );
+
+  it("opens a different lesson at its first visual step", () => {
+    const selectedClass = "brazilian_equities";
+    const lessons = assetClassLearningContent[selectedClass].courseLessons;
+    const { rerender } = render(
+      <AssetClassLearningLesson
+        selectedClass={selectedClass}
+        lessonIndex={1}
+        lesson={lessons[1]}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Caixa" }));
+    rerender(
+      <AssetClassLearningLesson
+        selectedClass={selectedClass}
+        lessonIndex={2}
+        lesson={lessons[2]}
+      />,
+    );
+    expect(
+      screen
+        .getByRole("button", { name: "Preço" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(screen.getByText("A ação custa R$ 20.")).toBeTruthy();
+  });
 
   it("uses new prices and earnings to practice P/L without teaching a payback period", () => {
     const lesson =
