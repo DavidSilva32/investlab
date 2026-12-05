@@ -211,14 +211,6 @@ const lessonVisuals: Record<
         { label: "Ativos", detail: "O que existe no fundo", icon: Layers3 },
       ],
     },
-    2: {
-      title: "Ativos, mercados e câmbio podem influenciar",
-      steps: [
-        { label: "Ativos", detail: "Variação da carteira", icon: Layers3 },
-        { label: "Mercados", detail: "Oscilações externas", icon: Network },
-        { label: "Câmbio", detail: "Conversão para reais", icon: Coins },
-      ],
-    },
     3: {
       title: "Diversificar distribui exposição, sem zerar riscos",
       steps: [
@@ -372,6 +364,39 @@ export function AssetClassLearningLesson({
       </ul>
     </section>
   );
+
+  if (selectedClass === "international_etfs" && lessonIndex === 2) {
+    return (
+      <section
+        aria-label="Exemplo: de dólares para reais"
+        className="rounded-2xl border border-border/60 bg-card p-4 sm:p-5"
+      >
+        <div className="flex items-center gap-2">
+          <Coins
+            aria-hidden="true"
+            className="size-4 text-asset-class-international-etfs"
+          />
+          <h4 className="text-sm font-semibold">Antes e depois da conversão</h4>
+        </div>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <div className="rounded-xl bg-muted/50 p-3">
+            <p className="text-sm text-muted-foreground">Antes</p>
+            <p className="mt-1 text-sm">US$ 100 × R$ 5,00</p>
+            <p className="mt-1 font-semibold tabular-nums">R$ 500</p>
+          </div>
+          <div className="rounded-xl border border-asset-class-international-etfs/25 bg-asset-class-international-etfs/10 p-3">
+            <p className="text-sm text-muted-foreground">Agora</p>
+            <p className="mt-1 text-sm">US$ 110 × R$ 4,50</p>
+            <p className="mt-1 font-semibold tabular-nums">R$ 495</p>
+          </div>
+        </div>
+        <p className="mt-3 text-sm text-muted-foreground">
+          Exemplo simplificado, sem custos nem proteção contra a variação da
+          moeda. As regras do fundo podem mudar o resultado.
+        </p>
+      </section>
+    );
+  }
 
   if (!isFii) {
     const visual = lessonVisuals[selectedClass][lessonIndex];
