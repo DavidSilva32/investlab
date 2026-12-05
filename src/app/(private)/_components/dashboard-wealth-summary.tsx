@@ -1,3 +1,9 @@
+import { ChevronDown } from "lucide-react";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Card, CardContent } from "@/components/ui/card";
 import type {
   PortfolioInsightPosition,
@@ -107,25 +113,34 @@ export function DashboardWealthSummary({
             )}
           </div>
           {sources.length > 0 && (
-            <details className="min-w-0 border-t pt-3 lg:col-span-2">
-              <summary className="cursor-pointer rounded text-sm font-medium text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <Collapsible className="min-w-0 border-t pt-2 lg:col-span-2">
+              <CollapsibleTrigger className="group inline-flex min-h-10 items-center gap-2 rounded text-sm font-medium text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 Origem e data dos valores
-              </summary>
-              <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-                {sources.map(({ label, count, reference }) => (
-                  <li
-                    key={label}
-                    className="rounded-lg bg-muted/40 px-3 py-2 text-sm"
-                  >
-                    <span className="font-medium">{label}</span>{" "}
-                    <span className="text-muted-foreground">({count})</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {reference}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </details>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="size-4 motion-safe:transition-transform group-data-[state=open]:rotate-180"
+                />
+              </CollapsibleTrigger>
+              <CollapsibleContent
+                forceMount
+                className="data-[state=closed]:hidden"
+              >
+                <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+                  {sources.map(({ label, count, reference }) => (
+                    <li
+                      key={label}
+                      className="rounded-lg bg-muted/40 px-3 py-2 text-sm"
+                    >
+                      <span className="font-medium">{label}</span>{" "}
+                      <span className="text-muted-foreground">({count})</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {reference}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </CollapsibleContent>
+            </Collapsible>
           )}
         </CardContent>
       </Card>

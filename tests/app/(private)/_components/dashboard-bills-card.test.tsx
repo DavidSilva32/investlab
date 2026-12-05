@@ -59,11 +59,11 @@ it("labels projection, includes direct links, keeps the list short and lets the 
     "/financas?mes=2027-01&gerenciar=recorrencias&recorrencia=weekly",
   );
   expect(screen.getAllByText("Sem valor").length).toBeGreaterThan(0);
-  const showMore = screen.getByText("Ver mais (1)");
-  const detail = showMore.closest("details");
-  expect(detail?.open).toBe(false);
+  const showMore = screen.getByRole("button", { name: "Ver mais (1)" });
+  expect(showMore.getAttribute("aria-expanded")).toBe("false");
+  expect(showMore.className).toContain("xl:hidden");
   await user.click(showMore);
-  expect(detail?.open).toBe(true);
+  expect(showMore.getAttribute("aria-expanded")).toBe("true");
   expect(screen.getByRole("link", { name: /^Conta 3/ })).toBeTruthy();
 });
 

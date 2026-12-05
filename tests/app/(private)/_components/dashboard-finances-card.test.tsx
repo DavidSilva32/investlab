@@ -61,21 +61,30 @@ describe("DashboardFinancesCard", () => {
     });
     renderCard();
 
-    expect(await screen.findByText("Entradas", { exact: true })).toBeTruthy();
+    expect(await screen.findByText("Já entrou", { exact: true })).toBeTruthy();
+    expect(screen.getByText("Já entrou").parentElement?.textContent).toContain(
+      "3.400,00",
+    );
+    expect(screen.getByText("Já saiu").parentElement?.textContent).toContain(
+      "1.200,00",
+    );
+    expect(screen.getByText("Não é saldo do banco.")).toBeTruthy();
     expect(
-      screen.getByText("Entradas").parentElement?.parentElement?.textContent,
-    ).toContain("3.800,00");
-    expect(
-      screen.getByText("Saídas").parentElement?.parentElement?.textContent,
-    ).toContain("1.300,00");
-    expect(screen.getByText(/Entradas menos saídas registradas/)).toBeTruthy();
-    expect(screen.getByText(/2\.500,00/).className).toContain(
+      screen.getByText("Resultado do mês").parentElement?.textContent,
+    ).toContain("2.200,00");
+    expect(screen.getByText(/2\.200,00/).className).toContain(
       "text-status-danger",
     );
-    expect(screen.getByText("No mês").parentElement?.textContent).toContain(
-      "2.200,00",
-    );
-    expect(screen.getByText(/2\.200,00/).className).toContain(
+    expect(screen.queryByText("Entradas previstas")).toBeNull();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Ver previsão" }));
+    expect(
+      screen.getByText("Entradas previstas").parentElement?.textContent,
+    ).toContain("3.800,00");
+    expect(
+      screen.getByText("Saídas previstas").parentElement?.textContent,
+    ).toContain("1.300,00");
+    expect(screen.getByText(/2\.500,00/).className).toContain(
       "text-status-danger",
     );
     expect(
@@ -107,7 +116,7 @@ describe("DashboardFinancesCard", () => {
     expect(await screen.findByText("Resumo indisponível")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: /Tentar novamente/ }));
     await waitFor(() => expect(api.request).toHaveBeenCalledTimes(2));
-    expect(await screen.findByText("Entradas", { exact: true })).toBeTruthy();
+    expect(await screen.findByText("Já entrou", { exact: true })).toBeTruthy();
   });
 
   it("explains a new financial profile and support-mode read-only access", async () => {

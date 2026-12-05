@@ -218,8 +218,8 @@ describe("DashboardClient", () => {
     expect(await screen.findByText("Objetivos configurados: 0")).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledWith("/api/portfolio");
     expect(fetchMock).toHaveBeenCalledWith("/api/portfolio/objectives");
-    expect(fetchMock).toHaveBeenCalledWith("/api/learning/progress");
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).not.toHaveBeenCalledWith("/api/learning/progress");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("passes the confirmed empty financial month to dashboard priorities", async () => {
@@ -605,7 +605,7 @@ describe("DashboardClient", () => {
     screen.getByRole("button", { name: "Tentar novamente" }).click();
 
     expect(await screen.findByText("Objetivos configurados: 0")).toBeTruthy();
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(
       fetchMock.mock.calls.filter(
         ([url]) => url === "/api/portfolio/objectives",

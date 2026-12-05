@@ -1,5 +1,12 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+
 import { useId, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -65,56 +72,62 @@ export function ReserveYieldSimulator({ hasBalance }: { hasBalance: boolean }) {
   }
 
   return (
-    <details className="mt-4 border-t pt-3">
-      <summary className="w-fit cursor-pointer rounded text-sm font-medium text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    <Collapsible className="mt-3 border-t pt-2">
+      <CollapsibleTrigger className="group inline-flex min-h-10 items-center gap-2 rounded text-sm font-medium text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         Simular rendimento da reserva
-      </summary>
-      {hasBalance ? (
-        <form className="mt-3 space-y-3" onSubmit={simulate}>
-          <p id={`${fieldId}-help`} className="text-sm text-muted-foreground">
-            100% do CDI é o padrão. Troque pela taxa que quiser simular.
-          </p>
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="w-full space-y-1.5 sm:w-40">
-              <Label htmlFor={fieldId}>Percentual do CDI</Label>
-              <Input
-                id={fieldId}
-                aria-describedby={`${fieldId}-help`}
-                inputMode="decimal"
-                placeholder="Ex.: 105,5"
-                maxLength={11}
-                value={rate}
-                onChange={(event) => updateRate(event.target.value)}
-                disabled={loading}
-              />
-            </div>
-            <Button type="submit" disabled={loading}>
-              {loading ? "Calculando…" : "Simular"}
-            </Button>
-          </div>
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
+        <ChevronDown
+          aria-hidden="true"
+          className="size-4 motion-safe:transition-transform group-data-[state=open]:rotate-180"
+        />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        {hasBalance ? (
+          <form className="mt-3 space-y-3" onSubmit={simulate}>
+            <p id={`${fieldId}-help`} className="text-sm text-muted-foreground">
+              100% do CDI é o padrão. Troque pela taxa que quiser simular.
             </p>
-          )}
-          {result && (
-            <div role="status">
-              {result.reserveYield ? (
-                <ReserveYieldResult result={result.reserveYield} />
-              ) : (
-                <p className="rounded-md border bg-muted/30 p-3 text-sm whitespace-pre-line">
-                  {result.message}
-                </p>
-              )}
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="w-full space-y-1.5 sm:w-40">
+                <Label htmlFor={fieldId}>Percentual do CDI</Label>
+                <Input
+                  id={fieldId}
+                  aria-describedby={`${fieldId}-help`}
+                  inputMode="decimal"
+                  placeholder="Ex.: 105,5"
+                  maxLength={11}
+                  value={rate}
+                  onChange={(event) => updateRate(event.target.value)}
+                  disabled={loading}
+                />
+              </div>
+              <Button type="submit" disabled={loading}>
+                {loading ? "Calculando…" : "Simular"}
+              </Button>
             </div>
-          )}
-        </form>
-      ) : (
-        <p className="mt-3 text-sm text-muted-foreground">
-          Informe o saldo da reserva antes de simular. Sem esse dado não há como
-          calcular um valor em reais.
-        </p>
-      )}
-    </details>
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
+            {result && (
+              <div role="status">
+                {result.reserveYield ? (
+                  <ReserveYieldResult result={result.reserveYield} />
+                ) : (
+                  <p className="rounded-md border bg-muted/30 p-3 text-sm whitespace-pre-line">
+                    {result.message}
+                  </p>
+                )}
+              </div>
+            )}
+          </form>
+        ) : (
+          <p className="mt-3 text-sm text-muted-foreground">
+            Informe o saldo da reserva antes de simular. Sem esse dado não há
+            como calcular um valor em reais.
+          </p>
+        )}
+      </CollapsibleContent>
+    </Collapsible>
   );
 }

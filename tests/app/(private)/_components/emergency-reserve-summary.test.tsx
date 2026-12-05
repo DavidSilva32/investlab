@@ -126,7 +126,7 @@ describe("EmergencyReserveSummary", () => {
       />,
     );
     const trigger = screen.getByRole("button", {
-      name: "Origem, cálculo e limitações",
+      name: "Como calculamos",
     });
 
     await user.click(trigger);
@@ -179,7 +179,7 @@ describe("EmergencyReserveSummary", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: "Comparar metas de 3, 6, 9 e 12 meses",
+        name: "Comparar metas",
       }),
     );
     expect(screen.getByText("Valor atingido")).toBeTruthy();

@@ -1,9 +1,14 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, CalendarClock } from "lucide-react";
+import { ArrowRight, CalendarClock, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Card, CardContent } from "@/components/ui/card";
 import { apiRequest } from "@/lib/api-client";
 import {
@@ -59,24 +64,57 @@ function BillRows({ bills }: { bills: FinancialBill[] }) {
 function BillGroup({
   title,
   bills,
+  wide,
 }: {
   title: string;
   bills: FinancialBill[];
+  wide: boolean;
 }) {
   if (!bills.length) return null;
+  const hiddenCount = bills.length - previewCount;
+  const twoColumns = wide && hiddenCount > 0;
   return (
-    <div className="min-w-0">
-      <h3 className="text-sm font-semibold">{title}</h3>
+    <Collapsible
+      className={
+        twoColumns
+          ? "min-w-0 xl:grid xl:grid-cols-2 xl:items-start xl:gap-x-6"
+          : "min-w-0"
+      }
+    >
+      <h3
+        className={
+          twoColumns
+            ? "text-sm font-semibold xl:col-span-2"
+            : "text-sm font-semibold"
+        }
+      >
+        {title}
+      </h3>
       <BillRows bills={bills.slice(0, previewCount)} />
-      {bills.length > previewCount && (
-        <details className="mt-1">
-          <summary className="min-h-11 cursor-pointer py-2 text-sm text-primary">
-            Ver mais ({bills.length - previewCount})
-          </summary>
-          <BillRows bills={bills.slice(previewCount)} />
-        </details>
+      {hiddenCount > 0 && (
+        <>
+          <CollapsibleTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              className="group -ml-2 mt-1 min-h-11 gap-2 px-2 text-primary xl:hidden"
+            >
+              Ver mais ({hiddenCount})
+              <ChevronDown
+                aria-hidden="true"
+                className="size-4 group-data-[state=open]:rotate-180"
+              />
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent
+            forceMount
+            className="data-[state=closed]:hidden xl:data-[state=closed]:block"
+          >
+            <BillRows bills={bills.slice(previewCount)} />
+          </CollapsibleContent>
+        </>
       )}
-    </div>
+    </Collapsible>
   );
 }
 
@@ -132,11 +170,22 @@ export function DashboardBillsCard() {
                   Nenhuma conta pendente nesse período.
                 </p>
               ) : (
-                <div className="grid gap-4 md:grid-cols-2">
-                  <BillGroup title="Vencidas" bills={bills.data.overdue} />
+                <div
+                  className={
+                    bills.data.overdue.length && bills.data.upcoming.length
+                      ? "grid gap-4 md:grid-cols-2"
+                      : "grid gap-4"
+                  }
+                >
+                  <BillGroup
+                    title="Vencidas"
+                    bills={bills.data.overdue}
+                    wide={!bills.data.upcoming.length}
+                  />
                   <BillGroup
                     title="Hoje e próximos 7 dias"
                     bills={bills.data.upcoming}
+                    wide={!bills.data.overdue.length}
                   />
                 </div>
               )}

@@ -105,7 +105,6 @@ export function DashboardClient({
   return (
     <div className="space-y-4">
       {showGoalChooser && <DashboardGoalChooser />}
-      <DashboardLearningEntry />
       <DashboardFinancesCard query={financeQuery} />
       {supportView === false && <DashboardBillsCard />}
       {overviewQuery.isError && error && (
@@ -182,6 +181,7 @@ export function DashboardClient({
         destinationsUnavailable={objectivesQuery.isError}
         onRetryDestinations={() => void objectivesQuery.refetch()}
       />
+      {supportView === false && <DashboardLearningEntry />}
     </div>
   );
 }
