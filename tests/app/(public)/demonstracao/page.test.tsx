@@ -70,6 +70,35 @@ describe("fictional portfolio demonstration page", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("adds one fictional expense with the keyboard, keeps it across steps and undoes it", async () => {
+    const user = userEvent.setup();
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    render(<DemoPage />);
+
+    const add = screen.getByRole("button", {
+      name: "Adicionar compra de mercado (R$ 100)",
+    });
+    add.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByText("R$ 4.300")).toBeTruthy();
+    expect(screen.getByText("R$ 700")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("R$ 700");
+    expect(
+      screen.queryByRole("button", { name: /Adicionar compra/ }),
+    ).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Ver a reserva" }));
+    await user.click(screen.getByRole("tab", { name: "1. Meu mês" }));
+    expect(screen.getByText("R$ 700")).toBeTruthy();
+    await user.click(
+      screen.getByRole("button", { name: "Desfazer compra de exemplo" }),
+    );
+    expect(screen.getByText("R$ 4.200")).toBeTruthy();
+    expect(screen.getByText("R$ 800")).toBeTruthy();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("introduces the preview and offers separate signup and login paths", () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
@@ -77,7 +106,7 @@ describe("fictional portfolio demonstration page", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: "Sua carteira, objetivos e estratégia em contexto.",
+        name: "Experimente organizar seu mês.",
       }),
     ).toBeTruthy();
     expect(screen.getByRole("tab", { name: /Posições/ })).toBeTruthy();
