@@ -7,8 +7,10 @@ import { CompanyComparison } from "./company-comparison";
 
 export function AnalysesTabs({
   initialTicker = "",
+  recentTickerScope,
 }: {
   initialTicker?: string;
+  recentTickerScope?: string;
 }) {
   return (
     <Tabs defaultValue="individual" className="space-y-3">
@@ -29,7 +31,10 @@ export function AnalysesTabs({
         value="individual"
         className="mt-0 data-[state=inactive]:hidden"
       >
-        <StockAnalysisDashboard initialTicker={initialTicker} />
+        <StockAnalysisDashboard
+          initialTicker={initialTicker}
+          recentTickerScope={recentTickerScope}
+        />
       </TabsContent>
       <TabsContent
         value="comparison"

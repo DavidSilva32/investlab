@@ -51,6 +51,7 @@ import {
 } from "@/components/ui/card";
 import { AnalysisSkeleton } from "./analysis-skeleton";
 import { AnalysisStockSearch } from "./analysis-stock-search";
+import { createRecentTickerStore, emptyRecentTickers } from "./recent-tickers";
 import { FundamentalsEvolution } from "./fundamentals-evolution";
 import { FundamentalsGrid } from "./fundamentals-grid";
 import { PriceHistoryChart } from "./price-history-chart";
@@ -83,79 +84,6 @@ function fundamentalsEndpoint(ticker: string) {
 
 function cvmQueryKey(ticker: string, cnpj: string | null) {
   return [...queryKeys.analyses.stock(ticker), "cvm", cnpj] as const;
-}
-const recentTickersKey = "investlab:analyses:recent-tickers";
-const recentTickersUpdatedEvent = "investlab:analyses:recent-tickers-updated";
-const recentTickerLimit = 5;
-const emptyRecentTickers: TickerOption[] = [];
-let recentTickersSnapshot: TickerOption[] | null = null;
-let recentTickersStorageValue: string | null | undefined;
-
-function readRecentTickers(): TickerOption[] {
-  try {
-    const stored: unknown = JSON.parse(
-      window.localStorage.getItem(recentTickersKey) ?? "[]",
-    );
-    if (!Array.isArray(stored)) return [];
-    return stored
-      .filter(
-        (item): item is TickerOption =>
-          typeof item === "object" &&
-          item !== null &&
-          "ticker" in item &&
-          typeof item.ticker === "string" &&
-          /^[A-Z]{4}[0-9]{1,2}$/.test(item.ticker) &&
-          "name" in item &&
-          typeof item.name === "string",
-      )
-      .slice(0, recentTickerLimit);
-  } catch {
-    return [];
-  }
-}
-
-function saveRecentTicker(option: TickerOption) {
-  try {
-    const recent = [
-      option,
-      ...readRecentTickers().filter((item) => item.ticker !== option.ticker),
-    ].slice(0, recentTickerLimit);
-    window.localStorage.setItem(recentTickersKey, JSON.stringify(recent));
-    recentTickersStorageValue = JSON.stringify(recent);
-    recentTickersSnapshot = recent;
-    window.dispatchEvent(new Event(recentTickersUpdatedEvent));
-  } catch {
-    // Recent tickers are a convenience and must not interrupt an analysis.
-  }
-}
-
-function subscribeToRecentTickers(onStoreChange: () => void) {
-  const refresh = () => {
-    recentTickersStorageValue = window.localStorage.getItem(recentTickersKey);
-    recentTickersSnapshot = readRecentTickers();
-    onStoreChange();
-  };
-  window.addEventListener(recentTickersUpdatedEvent, refresh);
-  window.addEventListener("storage", refresh);
-  return () => {
-    window.removeEventListener(recentTickersUpdatedEvent, refresh);
-    window.removeEventListener("storage", refresh);
-  };
-}
-
-function getRecentTickersSnapshot() {
-  try {
-    const storageValue = window.localStorage.getItem(recentTickersKey);
-    if (storageValue !== recentTickersStorageValue) {
-      recentTickersStorageValue = storageValue;
-      recentTickersSnapshot = readRecentTickers();
-    }
-  } catch {
-    recentTickersStorageValue = null;
-    recentTickersSnapshot = emptyRecentTickers;
-  }
-  recentTickersSnapshot ??= readRecentTickers();
-  return recentTickersSnapshot;
 }
 const money = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -228,12 +156,18 @@ function hasPeriodCoverage(history: StockAnalysis["history"], days: number) {
 
 export function StockAnalysisDashboard({
   initialTicker = "",
+  recentTickerScope,
 }: {
   initialTicker?: string;
+  recentTickerScope?: string;
 }) {
+  const recentTickerStore = useMemo(
+    () => createRecentTickerStore(recentTickerScope),
+    [recentTickerScope],
+  );
   const recentTickers = useSyncExternalStore(
-    subscribeToRecentTickers,
-    getRecentTickersSnapshot,
+    recentTickerStore.subscribe,
+    recentTickerStore.getSnapshot,
     () => emptyRecentTickers,
   );
   const [selectedTicker, setSelectedTicker] = useState(initialTicker);
@@ -738,7 +672,7 @@ export function StockAnalysisDashboard({
   useEffect(() => {
     const loadedAnalysis = analysisQuery.data;
     if (!loadedAnalysis) return;
-    saveRecentTicker({
+    recentTickerStore.save({
       ticker: loadedAnalysis.ticker.toUpperCase(),
       name: loadedAnalysis.companyName ?? loadedAnalysis.ticker.toUpperCase(),
       ...(loadedAnalysis.logoUrl ? { logoUrl: loadedAnalysis.logoUrl } : {}),
@@ -759,7 +693,7 @@ export function StockAnalysisDashboard({
       );
       pendingNotification.current = null;
     }
-  }, [analysisQuery.data, hasContent]);
+  }, [analysisQuery.data, hasContent, recentTickerStore]);
 
   const search = (
     <AnalysisStockSearch ticker={selectedTicker} onSelect={selectTicker} />
