@@ -1542,7 +1542,11 @@ describe("StockAnalysisDashboard", () => {
     ).toBeNull();
   });
 
-  it("retries only history after the initial analysis preserved a rate limit", async () => {
+  it("shows a loading message while retrying only the history", async () => {
+    let resolveHistory!: (response: Response) => void;
+    const pendingHistory = new Promise<Response>((resolve) => {
+      resolveHistory = resolve;
+    });
     const fetcher = vi
       .fn()
       .mockResolvedValueOnce(
@@ -1553,33 +1557,39 @@ describe("StockAnalysisDashboard", () => {
           historyFailure: { reason: "rate_limited" },
         }),
       )
-      .mockResolvedValueOnce(
-        jsonResponse({
-          ticker: "PETR4",
-          history: [
-            { date: "2025-09-19", close: 25 },
-            { date: "2026-09-19", close: 31 },
-          ],
-          historyStatus: "available",
-        }),
-      );
+      .mockReturnValueOnce(pendingHistory);
     vi.stubGlobal("fetch", fetcher);
-    render(<StockAnalysisDashboard initialTicker={"PETR4"} />);
+    render(<StockAnalysisDashboard initialTicker="PETR4" />);
+
     expect(
       await screen.findByText("Histórico temporariamente indisponível"),
     ).toBeTruthy();
-    const retry = await screen.findByRole("button", {
-      name: "Tentar novamente",
-    });
-    await userEvent.setup().click(retry);
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Tentar novamente" }));
+
+    expect(
+      await screen.findByText("Carregando histórico de cotações"),
+    ).toBeTruthy();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher.mock.calls[1]?.[0]).toBe(
+      "/api/analyses/stocks/PETR4/history",
+    );
+
+    resolveHistory(
+      jsonResponse({
+        ticker: "PETR4",
+        history: [
+          { date: "2025-09-19", close: 25 },
+          { date: "2026-09-19", close: 31 },
+        ],
+        historyStatus: "available",
+      }),
+    );
     await waitFor(() =>
       expect(screen.getByTestId("price-chart").dataset.points).toBe(
         "2025-09-19,2026-09-19",
       ),
-    );
-    expect(fetcher).toHaveBeenCalledTimes(2);
-    expect(fetcher.mock.calls[1]?.[0]).toBe(
-      "/api/analyses/stocks/PETR4/history",
     );
   });
 
@@ -2007,9 +2017,11 @@ it("renders the server snapshot without reading browser storage", () => {
   queryClient.clear();
 });
 
+const recentScopeKey = "investlab:analyses:recent-tickers:test-account";
+
 it("offers recent tickers stored locally and lets the user resume one", async () => {
   window.localStorage.setItem(
-    "investlab:analyses:recent-tickers",
+    recentScopeKey,
     JSON.stringify([
       { ticker: "PETR4", name: "Petrobras" },
       { ticker: "VALE3", name: "Vale" },
@@ -2018,7 +2030,7 @@ it("offers recent tickers stored locally and lets the user resume one", async ()
   const fetcher = vi.fn().mockResolvedValue(jsonResponse(analysis));
   vi.stubGlobal("fetch", fetcher);
 
-  render(<StockAnalysisDashboard />);
+  render(<StockAnalysisDashboard recentTickerScope="test-account" />);
   expect(await screen.findByText("Consultadas recentemente")).toBeTruthy();
   expect(fetcher).not.toHaveBeenCalled();
   await userEvent
@@ -2030,16 +2042,16 @@ it("offers recent tickers stored locally and lets the user resume one", async ()
 });
 
 it("ignores malformed recent ticker storage and keeps the search available", async () => {
-  window.localStorage.setItem("investlab:analyses:recent-tickers", "{");
-  render(<StockAnalysisDashboard />);
+  window.localStorage.setItem(recentScopeKey, "{");
+  render(<StockAnalysisDashboard recentTickerScope="test-account" />);
 
   expect(await screen.findByLabelText("Pesquisar ação")).toBeTruthy();
   expect(screen.queryByText("Consultadas recentemente")).toBeNull();
 });
 
 it("ignores recent ticker storage that is not an array", async () => {
-  window.localStorage.setItem("investlab:analyses:recent-tickers", "null");
-  render(<StockAnalysisDashboard />);
+  window.localStorage.setItem(recentScopeKey, "null");
+  render(<StockAnalysisDashboard recentTickerScope="test-account" />);
 
   expect(await screen.findByLabelText("Pesquisar ação")).toBeTruthy();
   expect(screen.queryByText("Consultadas recentemente")).toBeNull();
@@ -2052,7 +2064,7 @@ it("treats inaccessible recent ticker storage as empty", () => {
       throw new Error("Storage access denied");
     });
 
-  render(<StockAnalysisDashboard />);
+  render(<StockAnalysisDashboard recentTickerScope="test-account" />);
 
   expect(screen.getByLabelText("Pesquisar ação")).toBeTruthy();
   expect(screen.queryByText("Consultadas recentemente")).toBeNull();
@@ -2066,7 +2078,7 @@ it("keeps the stock search available when browser storage is blocked", () => {
       throw new Error("Storage is unavailable");
     });
 
-  render(<StockAnalysisDashboard />);
+  render(<StockAnalysisDashboard recentTickerScope="test-account" />);
 
   expect(screen.getByLabelText("Pesquisar ação")).toBeTruthy();
   expect(screen.queryByText("Consultadas recentemente")).toBeNull();
@@ -2078,18 +2090,21 @@ it("stores recent ticker metadata when the analysis has no logo", async () => {
     "fetch",
     vi.fn().mockResolvedValue(jsonResponse({ ...analysis, logoUrl: null })),
   );
-  render(<StockAnalysisDashboard initialTicker="PETR4" />);
+  render(
+    <StockAnalysisDashboard
+      initialTicker="PETR4"
+      recentTickerScope="test-account"
+    />,
+  );
   await screen.findByRole("heading", { name: "PETR4" });
   expect(
-    JSON.parse(
-      window.localStorage.getItem("investlab:analyses:recent-tickers") ?? "[]",
-    )[0],
+    JSON.parse(window.localStorage.getItem(recentScopeKey) ?? "[]")[0],
   ).toEqual({ ticker: "PETR4", name: "Petrobras" });
 });
 
 it("moves a newly consulted ticker to the front and keeps only five unique entries", async () => {
   window.localStorage.setItem(
-    "investlab:analyses:recent-tickers",
+    recentScopeKey,
     JSON.stringify([
       { ticker: "PETR4", name: "Old name" },
       { ticker: "VALE3", name: "Vale" },
@@ -2100,13 +2115,18 @@ it("moves a newly consulted ticker to the front and keeps only five unique entri
   );
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(analysis)));
 
-  render(<StockAnalysisDashboard initialTicker="PETR4" />);
+  render(
+    <StockAnalysisDashboard
+      initialTicker="PETR4"
+      recentTickerScope="test-account"
+    />,
+  );
   expect(
     await screen.findByRole("button", { name: "Data da cotação" }),
   ).toBeTruthy();
 
   const recent = JSON.parse(
-    window.localStorage.getItem("investlab:analyses:recent-tickers") ?? "[]",
+    window.localStorage.getItem(recentScopeKey) ?? "[]",
   ) as Array<{ ticker: string; name: string }>;
   expect(recent).toHaveLength(5);
   expect(recent[0]).toEqual({
@@ -2115,6 +2135,55 @@ it("moves a newly consulted ticker to the front and keeps only five unique entri
     logoUrl: analysis.logoUrl,
   });
   expect(new Set(recent.map(({ ticker }) => ticker)).size).toBe(5);
+});
+
+it("does not show another account’s history or legacy history on this browser", () => {
+  window.localStorage.setItem(
+    "investlab:analyses:recent-tickers",
+    JSON.stringify([{ ticker: "ITUB4", name: "Shared legacy" }]),
+  );
+  window.localStorage.setItem(
+    recentScopeKey,
+    JSON.stringify([{ ticker: "PETR4", name: "Petrobras" }]),
+  );
+  const first = render(
+    <StockAnalysisDashboard recentTickerScope="test-account" />,
+  );
+  expect(
+    screen.getByRole("button", { name: "Retomar análise de PETR4" }),
+  ).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Retomar análise de ITUB4" }),
+  ).toBeNull();
+  first.unmount();
+
+  const second = render(
+    <StockAnalysisDashboard recentTickerScope="other-account" />,
+  );
+  expect(screen.queryByText("Consultadas recentemente")).toBeNull();
+  act(() => {
+    const otherKey = "investlab:analyses:recent-tickers:other-account";
+    window.localStorage.setItem(
+      otherKey,
+      JSON.stringify([{ ticker: "VALE3", name: "Vale" }]),
+    );
+    window.dispatchEvent(new StorageEvent("storage", { key: otherKey }));
+  });
+  expect(
+    screen.getByRole("button", { name: "Retomar análise de VALE3" }),
+  ).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Retomar análise de PETR4" }),
+  ).toBeNull();
+  second.unmount();
+
+  render(<StockAnalysisDashboard recentTickerScope="test-account" />);
+  expect(
+    screen.getByRole("button", { name: "Retomar análise de PETR4" }),
+  ).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Retomar análise de VALE3" }),
+  ).toBeNull();
 });
 
 it("shows the annual fact reading and keeps statement detail collapsed", async () => {
