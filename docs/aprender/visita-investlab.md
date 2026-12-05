@@ -1,5 +1,5 @@
-# Visita à demonstração do InvestLab
+# Visita ao InvestLab
 
-Capturas da versão pública do InvestLab em navegador sem sessão, com os dados fictícios da demonstração. Não inclui carteira, extrato, conta ou perfil real. Não tem música nem material comercial de terceiros.
+A versão de 35 segundos mostra o painel, um gasto de mercado registrado pelo formulário comum e o valor que sobrou depois. São capturas da interface autenticada, montadas com dados fictícios de uma conta beta descartável no ambiente de testes. Nenhuma conta real, saldo bancário, carteira pessoal ou dado de produção foi usado.
 
-Roteiro e montagem do InvestLab. Narração sintetizada localmente com Piper / [Faber médio (pt-BR)](https://huggingface.co/rhasspy/piper-voices/blob/2f358b6/pt/pt_BR/faber/medium/MODEL_CARD), com dados de treinamento CC0 e [repositório de modelos com licença MIT](https://huggingface.co/rhasspy/piper-voices). Tipografia das cartelas: Noto Sans. Texto e legendas foram preparados para a visita e não representam recomendação financeira.
+Roteiro e montagem próprios. Locução gerada localmente com Piper e a voz [Faber médio (pt-BR)](https://huggingface.co/rhasspy/piper-voices/blob/2f358b6/pt/pt_BR/faber/medium/MODEL_CARD). Legendas opcionais em português acompanham a demonstração. O vídeo não começa sozinho, não tem música e não carrega o MP4 antes de a pessoa pedir a reprodução.

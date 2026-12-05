@@ -37,10 +37,12 @@ export function LandingHeroSection() {
           </div>
         </div>
 
+        <LandingDemoVideo />
+
         <Card
           role="region"
           aria-label="Prévia fictícia da vida financeira no InvestLab"
-          className="min-w-0 overflow-hidden rounded-2xl border-primary/15 bg-card shadow-xl shadow-primary/10"
+          className="w-full max-w-2xl justify-self-center overflow-hidden rounded-2xl border-primary/15 bg-card lg:col-span-2"
         >
           <CardContent className="p-4 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -99,9 +101,6 @@ export function LandingHeroSection() {
               <p className="mt-2 text-sm tabular-nums text-muted-foreground">
                 R$ 7.500 de R$ 10.000
               </p>
-            </div>
-            <div className="mt-4 border-t border-border pt-2">
-              <LandingDemoVideo />
             </div>
           </CardContent>
         </Card>
