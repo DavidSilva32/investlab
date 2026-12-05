@@ -72,6 +72,7 @@ describe("financial statement import parser", () => {
       null,
     ],
     ["Período;", null],
+    ["Período", null],
     ["Gerado;01/11/2026 a 30/11/2026", null],
   ])(
     "distinguishes explicit, valid ranges from movement dates (%s)",
