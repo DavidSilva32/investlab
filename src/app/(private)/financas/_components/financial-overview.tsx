@@ -8,6 +8,7 @@ import {
 import { FinancialEntriesTable } from "@/app/(private)/financas/_components/financial-entries-table";
 import { latestRecordedEntryDate } from "@/lib/financial-close-evidence";
 import { FinancialMonthlyClose } from "@/app/(private)/financas/_components/financial-monthly-close";
+import { FinancialInstallmentPreview } from "@/app/(private)/financas/_components/financial-installment-preview";
 import { FinancialHistory } from "@/app/(private)/financas/_components/financial-history";
 import {
   FinancialCategoryChart,
@@ -773,6 +774,7 @@ export function FinancialOverview() {
             </CardContent>
           </Card>
           <FinancialHistory months={data?.history.months ?? []} />
+          <FinancialInstallmentPreview />
           <FinancialCapacitySimulator
             key={`simulator:${month}`}
             month={month}
