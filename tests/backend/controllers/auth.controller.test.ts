@@ -72,6 +72,15 @@ describe("AuthController", () => {
     mocks.logger.error.mockReset();
   });
 
+  it("clears the support-view cookie during local development", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    const response = await controller.logout(request(), new Response());
+    const cookies = response.headers.get("Set-Cookie");
+    expect(cookies).toContain("Max-Age=0");
+    expect(cookies).not.toContain("Secure");
+    vi.unstubAllEnvs();
+  });
+
   it("clears the support-view cookie securely on logout in production", async () => {
     vi.stubEnv("NODE_ENV", "production");
     const response = await controller.logout(

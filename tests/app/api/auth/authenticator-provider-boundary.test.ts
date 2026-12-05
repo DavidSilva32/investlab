@@ -25,6 +25,13 @@ describe("provider authenticator boundary", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
+  it("returns a bad request for invalid URL encoding", async () => {
+    const response = await POST(
+      new Request("https://example.test/api/auth/%ZZ", { method: "POST" }),
+    );
+    expect(response.status).toBe(400);
+  });
+
   it("continues forwarding existing non-authenticator routes", async () => {
     handler.mockResolvedValue(Response.json({ ok: true }));
     const response = await POST(

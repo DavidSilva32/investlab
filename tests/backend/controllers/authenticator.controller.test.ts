@@ -219,3 +219,144 @@ describe("setUpAuthenticator", () => {
     expect(mocks.deleteAll).not.toHaveBeenCalled();
   });
 });
+
+describe("authenticator error paths", () => {
+  const totp = { method: "totp", code: "123456" };
+  const begin = { step: "begin", password: "test-only-password" };
+  const activation = { step: "activate", code: "123456" };
+  const invalidJSON = () =>
+    new Request(origin + "/api/auth/confirm-authenticator", {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json" },
+      body: "{",
+    });
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.getSession.mockResolvedValue(null);
+  });
+
+  it("handles malformed JSON and refuses unexpected content types", async () => {
+    expect((await confirmAuthenticator(invalidJSON())).status).toBe(400);
+    const wrongType = new Request(origin, { headers: { Origin: origin } });
+    expect((await confirmAuthenticator(wrongType)).status).toBe(403);
+    expect(mocks.handler).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [429, { code: "RATE_LIMITED" }, 429, /Muitas tentativas/],
+    [400, { code: "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE" }, 401, /expirou/],
+    [401, { code: "INVALID_CODE" }, 401, /incorreto/],
+    [500, { code: "INTERNAL" }, 503, /agora/],
+  ] as const)(
+    "handles confirmation provider status %s",
+    async (providerStatus, body, status, message) => {
+      mocks.handler.mockResolvedValue(
+        Response.json(body, { status: providerStatus }),
+      );
+      const result = await confirmAuthenticator(request(totp));
+      expect(result.status).toBe(status);
+      expect((await result.json()).message).toMatch(message);
+      expect(mocks.recordSuccessfulLogin).not.toHaveBeenCalled();
+    },
+  );
+
+  it("handles malformed provider replies and does not pass unexpected details to the browser", async () => {
+    mocks.handler
+      .mockResolvedValueOnce(new Response("unexpected", { status: 401 }))
+      .mockResolvedValueOnce(Response.json({ unexpected: true }));
+    expect((await confirmAuthenticator(request(totp))).status).toBe(401);
+    expect((await confirmAuthenticator(request(totp))).status).toBe(401);
+    expect(mocks.recordSuccessfulLogin).not.toHaveBeenCalled();
+    mocks.getSession.mockRejectedValueOnce(
+      new Error("private dependency failure"),
+    );
+    const result = await confirmAuthenticator(request(totp));
+    expect(result.status).toBe(503);
+    expect(JSON.stringify(await result.json())).not.toContain(
+      "private dependency",
+    );
+  });
+
+  it("rejects foreign origins, invalid setup inputs and inactive administrators", async () => {
+    expect(
+      (await setUpAuthenticator(request(begin, "https://other.test"))).status,
+    ).toBe(403);
+    expect((await setUpAuthenticator(invalidJSON())).status).toBe(400);
+    expect(
+      (await setUpAuthenticator(request({ step: "activate", code: "bad" })))
+        .status,
+    ).toBe(400);
+    mocks.getSession.mockResolvedValueOnce({
+      user: { id: "pending", role: "ADMIN", accountStatus: "PENDING" },
+    });
+    expect((await setUpAuthenticator(request(begin))).status).toBe(403);
+    expect(mocks.handler).not.toHaveBeenCalled();
+  });
+
+  describe("with an active administrator", () => {
+    beforeEach(() => {
+      mocks.getSession.mockResolvedValue({
+        user: { id: "local", role: "ADMIN", accountStatus: "ACTIVE" },
+      });
+    });
+
+    it.each([
+      [begin, 400, 400, /Confira a senha/],
+      [activation, 400, 400, /Confira o código/],
+      [begin, 503, 503, /agora/],
+    ] as const)(
+      "handles setup rejection without changing any session",
+      async (input, sourceStatus, status, errorText) => {
+        mocks.handler.mockResolvedValue(
+          Response.json({}, { status: sourceStatus }),
+        );
+        const result = await setUpAuthenticator(request(input));
+        expect(result.status).toBe(status);
+        expect((await result.json()).message).toMatch(errorText);
+        expect(mocks.deleteAll).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      null,
+      {
+        totpURI: "https://example.test/totp?secret=ABCDEF",
+        backupCodes: ["abcde-12345"],
+      },
+      {
+        totpURI: "otpauth://hotp/Fixture?secret=ABCDEF",
+        backupCodes: ["abcde-12345"],
+      },
+      { totpURI: "otpauth://totp/Fixture", backupCodes: ["abcde-12345"] },
+      {
+        totpURI: "otpauth://totp/Fixture?secret=bad",
+        backupCodes: ["abcde-12345"],
+      },
+    ])("refuses unusable setup details from the provider", async (payload) => {
+      mocks.handler.mockResolvedValueOnce(
+        payload ? Response.json(payload) : new Response("not-json"),
+      );
+      expect((await setUpAuthenticator(request(begin))).status).toBe(503);
+    });
+
+    it("does not finish activation on an invalid reply or database failure", async () => {
+      mocks.handler.mockResolvedValueOnce(Response.json({ partial: true }));
+      expect((await setUpAuthenticator(request(activation))).status).toBe(503);
+      expect(mocks.deleteAll).not.toHaveBeenCalled();
+      mocks.handler.mockResolvedValueOnce(
+        Response.json({
+          token: "fixture",
+          user: { email: "fixture@example.test" },
+        }),
+      );
+      mocks.deleteAll.mockRejectedValueOnce(
+        new Error("private database failure"),
+      );
+      const result = await setUpAuthenticator(request(activation));
+      expect(result.status).toBe(503);
+      expect(JSON.stringify(await result.json())).not.toContain(
+        "private database",
+      );
+    });
+  });
+});

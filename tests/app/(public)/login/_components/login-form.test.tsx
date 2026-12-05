@@ -311,3 +311,41 @@ describe("login form", () => {
     ).toBeNull();
   });
 });
+
+describe("returning from the authenticator step", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("allows returning to the password without completing the challenge", async () => {
+    push.mockClear();
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ requiresAuthenticator: true }))
+      .mockRejectedValueOnce(new Error("connection fixture"));
+    vi.stubGlobal("fetch", fetch);
+    render(<LoginForm supportWhatsAppUrl={null} />);
+    fireEvent.change(screen.getByLabelText("E-mail"), {
+      target: { value: "fixture@example.test" },
+    });
+    fireEvent.submit(
+      screen.getByRole("button", { name: "Entrar" }).closest("form")!,
+    );
+    const code = await screen.findByLabelText("Código do aplicativo");
+    const form = screen
+      .getByRole("button", { name: "Confirmar código" })
+      .closest("form")!;
+    code.remove();
+    fireEvent.submit(form);
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Não foi possível confirmar o código. Tente de novo.",
+    );
+    expect(fetch.mock.calls[1][1].body).toBe(
+      JSON.stringify({ code: "", method: "totp" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Voltar ao login" }));
+    expect(screen.getByLabelText("Senha")).toBeTruthy();
+    expect(push).not.toHaveBeenCalled();
+  });
+});
