@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/collapsible";
 import { apiRequest } from "@/lib/api-client";
 import { queryKeys } from "@/lib/query-keys";
+import { BrapiManualRefresh } from "./brapi-manual-refresh";
 
 type MarketDataStatus = {
   lastSuccessfulCompletedAt: string | null;
@@ -212,6 +213,7 @@ export function MarketDataSettings() {
             </Collapsible>
           </>
         )}
+        <BrapiManualRefresh />
       </CardContent>
     </Card>
   );

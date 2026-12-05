@@ -1623,6 +1623,26 @@ export const stockFundamentalRefreshes = pgTable(
   ],
 );
 
+export const dataSourceRefreshLeases = pgTable(
+  "data_source_refresh_leases",
+  {
+    source: varchar({ length: 32 }).primaryKey(),
+    status: varchar({ length: 12 }).notNull(),
+    leaseToken: uuid().notNull(),
+    leaseExpiresAt: timestamp({ withTimezone: true }).notNull(),
+    startedAt: timestamp({ withTimezone: true }).notNull(),
+    finishedAt: timestamp({ withTimezone: true }),
+    lastSucceededAt: timestamp({ withTimezone: true }),
+    retryAfter: timestamp({ withTimezone: true }),
+  },
+  (table) => [
+    check(
+      "data_source_refresh_lease_status_check",
+      sql`${table.status} IN ('RUNNING', 'COMPLETED', 'FAILED')`,
+    ),
+  ],
+);
+
 export const stockOpportunityManualInputs = pgTable(
   "stock_opportunity_manual_inputs",
   {

@@ -153,6 +153,35 @@ describe("validateIssuerMarketQuotes", () => {
 });
 
 describe("ScreenerMarketService", () => {
+  it("holds the BRAPI slot around a quote batch and marks actual new data", async () => {
+    const repository = repositoryFor([company("slc", ["SLCE3"])]);
+    const provider = {
+      getQuoteByTicker: vi.fn().mockResolvedValue(quote("SLCE3")),
+    };
+    const recorded = vi.fn();
+    const gate = {
+      run: async <T>(
+        operation: () => Promise<T>,
+        persisted?: (result: T) => boolean,
+      ) => {
+        expect(provider.getQuoteByTicker).not.toHaveBeenCalled();
+        const result = await operation();
+        recorded(persisted?.(result));
+        return result;
+      },
+    };
+    const service = new ScreenerMarketService(
+      provider,
+      repository,
+      () => now,
+      gate,
+    );
+    await expect(service.refreshBatch("manual")).resolves.toMatchObject({
+      updatedIssuers: 1,
+    });
+    expect(recorded).toHaveBeenCalledWith(true);
+  });
+
   it("serially persists the matching quote and market-run provenance", async () => {
     const storedCompany = company("slc", ["SLCE3"]);
     const repository = repositoryFor([storedCompany]);

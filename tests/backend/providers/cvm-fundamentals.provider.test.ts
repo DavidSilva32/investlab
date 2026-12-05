@@ -1904,6 +1904,38 @@ describe("CvmFundamentalsProvider", () => {
     ).rejects.toThrow("CVM DFP request failed: 503");
   });
 
+  it("lets outstanding archive reads settle before rejecting a required request", async () => {
+    let finishOptionalRead!: (response: Response) => void;
+    const optionalRead = new Promise<Response>((resolve) => {
+      finishOptionalRead = resolve;
+    });
+    const fetcher = vi
+      .fn()
+      .mockResolvedValue(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(
+        new Response(issuerCsv(["33.000.167/0001-01;9512;Petrobras;ATIVO"])),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockReturnValueOnce(optionalRead);
+    const settled = vi.fn();
+    const outcome = new CvmFundamentalsProvider(fetcher)
+      .getByTicker({ ticker: "PETR4", cnpj })
+      .then(settled, settled);
+    await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(6));
+    expect(
+      fetcher.mock.calls.every(
+        ([, options]) => options?.signal instanceof AbortSignal,
+      ),
+    ).toBe(true);
+    expect(settled).not.toHaveBeenCalled();
+    finishOptionalRead(new Response(null, { status: 404 }));
+    await outcome;
+    expect(settled).toHaveBeenCalledOnce();
+    expect(settled.mock.calls[0]?.[0]).toMatchObject({
+      message: "CVM DFP request failed: 503",
+    });
+  });
+
   it("rejects an annual document response without a body", async () => {
     const fetcher = vi
       .fn()

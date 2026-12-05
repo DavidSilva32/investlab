@@ -1,3 +1,5 @@
+import { BrapiRefreshGateService } from "./brapi-refresh-gate.service";
+import { CvmArchiveAccessService } from "./cvm-archive-access.service";
 import { randomUUID } from "node:crypto";
 import {
   CvmValuationInputProvider,
@@ -92,7 +94,17 @@ export class ScreenerSyncService {
       CvmShareCapitalProvider,
       "getAnnualFacts"
     >,
+    private readonly cvmArchiveAccess?: Pick<CvmArchiveAccessService, "read">,
+    private readonly brapiGate?: Pick<BrapiRefreshGateService, "run">,
   ) {}
+
+  private readCvmArchive<T>(read: () => Promise<T>): Promise<T> {
+    return this.cvmArchiveAccess ? this.cvmArchiveAccess.read(read) : read();
+  }
+
+  private readBrapi<T>(read: () => Promise<T>): Promise<T> {
+    return this.brapiGate ? this.brapiGate.run(read) : read();
+  }
 
   async status() {
     const status = await this.repository.getStatus?.();
@@ -154,9 +166,9 @@ export class ScreenerSyncService {
     let profileTicker: string | undefined;
     let catalogCount = 0;
     try {
-      const registry = await this.cvm.getRegistry();
+      const registry = await this.readCvmArchive(() => this.cvm.getRegistry());
       stage = "brapi_catalog";
-      const catalog = await this.brapi.getCatalog();
+      const catalog = await this.readBrapi(() => this.brapi.getCatalog());
       catalogCount = catalog.length;
       profileTotal = catalog.filter(
         (stock) =>
@@ -185,7 +197,9 @@ export class ScreenerSyncService {
         stage = "brapi_profiles";
         profilesConsulted += 1;
         profileTicker = stock.ticker;
-        const profile = await this.brapi.getProfile(stock.ticker);
+        const profile = await this.readBrapi(() =>
+          this.brapi.getProfile(stock.ticker),
+        );
         if (
           profile.changed ||
           profile.ticker !== stock.ticker ||
@@ -226,16 +240,14 @@ export class ScreenerSyncService {
       const factMap = new Map<string, ScreenerFactRecord>();
       let annualDuplicateSuperseded = 0;
       for (let year = firstYear; year <= latestCompletedYear; year += 1) {
-        const facts = await this.cvm.getAnnualFacts(
-          year,
-          registryByCvmCode,
-          (diagnostics) => {
+        const facts = await this.readCvmArchive(() =>
+          this.cvm.getAnnualFacts(year, registryByCvmCode, (diagnostics) => {
             logger.info("screener_dfp_year_diagnostics", {
               runId,
               year,
               ...diagnostics,
             });
-          },
+          }),
         );
         for (const fact of facts) {
           if (!issuers.has(fact.issuerCnpj)) continue;
@@ -283,9 +295,11 @@ export class ScreenerSyncService {
         : "NOT_CONFIGURED";
       if (this.shareCapitalCvm) {
         try {
-          const shareCapital = await this.shareCapitalCvm.getAnnualFacts(
-            this.currentYear(),
-            new Set(issuers.keys()),
+          const shareCapital = await this.readCvmArchive(() =>
+            this.shareCapitalCvm!.getAnnualFacts(
+              this.currentYear(),
+              new Set(issuers.keys()),
+            ),
           );
           shareCapitalFacts = shareCapital.records;
           shareCapitalDiagnostics = shareCapital.diagnostics;
@@ -373,10 +387,12 @@ export class ScreenerSyncService {
             const documentTypes: ValuationDocumentType[] =
               year <= latestCompletedYear ? ["DFP", "ITR"] : ["ITR"];
             for (const documentType of documentTypes) {
-              const archiveFacts = await this.valuationCvm.getArchive(
-                documentType,
-                year,
-                registryByCvmCode,
+              const archiveFacts = await this.readCvmArchive(() =>
+                this.valuationCvm!.getArchive(
+                  documentType,
+                  year,
+                  registryByCvmCode,
+                ),
               );
               reportedFacts.push(
                 ...archiveFacts.filter((fact) => issuers.has(fact.issuerCnpj)),
@@ -560,4 +576,6 @@ export const screenerSyncService = new ScreenerSyncService(
   undefined,
   new CvmValuationInputProvider(),
   new CvmShareCapitalProvider(),
+  new CvmArchiveAccessService(),
+  new BrapiRefreshGateService(),
 );

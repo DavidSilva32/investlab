@@ -1,5 +1,6 @@
 import { Unzip, UnzipInflate } from "fflate";
 import { ApplicationError } from "@/backend/errors/application-error";
+import { checkCvmResponse } from "./cvm-http";
 import { logger } from "@/infrastructure/logging/logger";
 import { getCurrentRequestId } from "@/infrastructure/logging/request-context";
 import type {
@@ -8,6 +9,8 @@ import type {
 } from "./fundamentals.provider";
 
 const cvmBaseUrl = "https://dados.cvm.gov.br/dados/CIA_ABERTA";
+// Bound each download/stream independently, including stalled response bodies.
+const cvmDownloadBudgetMs = 65_000;
 const requiredAccounts = new Set([
   "3.01",
   "3.09",
@@ -399,6 +402,7 @@ export class CvmFundamentalsProvider implements FundamentalsProvider {
   ) {
     const response = await this.fetcher(
       `${cvmBaseUrl}/CAD/DADOS/cad_cia_aberta.csv`,
+      { signal: AbortSignal.timeout(cvmDownloadBudgetMs) },
     );
     logger.info("stock_fundamentals_cvm_issuer_response_received", {
       requestId,
@@ -406,8 +410,7 @@ export class CvmFundamentalsProvider implements FundamentalsProvider {
       httpStatus: response.status,
       timeToHeadersMs: Date.now() - startedAt,
     });
-    if (!response.ok)
-      throw new Error(`CVM CAD request failed: ${response.status}`);
+    checkCvmResponse(response, "CAD");
     let header: string[] | null = null;
     let issuer: Issuer | null = null;
     await streamResponse(response, (line) => {
@@ -488,7 +491,9 @@ export class CvmFundamentalsProvider implements FundamentalsProvider {
       document,
       year,
     });
-    const response = await this.fetcher(url);
+    const response = await this.fetcher(url, {
+      signal: AbortSignal.timeout(cvmDownloadBudgetMs),
+    });
     const timeToHeadersMs = Date.now() - startedAt;
     logger.info("stock_fundamentals_cvm_document_response_received", {
       requestId,
@@ -498,8 +503,7 @@ export class CvmFundamentalsProvider implements FundamentalsProvider {
       httpStatus: response.status,
       timeToHeadersMs,
     });
-    if (!response.ok)
-      throw new Error(`CVM ${document} request failed: ${response.status}`);
+    checkCvmResponse(response, document);
     if (!response.body) throw new Error(`CVM ${document} response has no body`);
 
     const periods = new Map<string, PeriodAccounts>();
@@ -824,7 +828,12 @@ export class CvmFundamentalsProvider implements FundamentalsProvider {
       documentPromises.set(key, pending);
       return pending;
     };
-    const annualPromise = readDocumentOnce("DFP", currentYear - 1);
+    // A required archive can fail before concurrent reads finish. Drain the
+    // other reads before releasing the shared refresh slot to another runner.
+    const annualPromise = readDocumentOnce("DFP", currentYear - 1).then(
+      (periods) => ({ ok: true, periods }) as const,
+      (error: unknown) => ({ ok: false, error }) as const,
+    );
     const previousAnnualPromise = Promise.all(
       [currentYear - 2, currentYear - 3, currentYear - 4].map((year) =>
         readDocumentOnce("DFP", year).catch(() => []),
@@ -846,7 +855,8 @@ export class CvmFundamentalsProvider implements FundamentalsProvider {
       previousAnnualPromise,
       quarterlyPromise,
     ]);
-    const annual = [currentAnnual, ...previousAnnual].flat();
+    if (!currentAnnual.ok) throw currentAnnual.error;
+    const annual = [currentAnnual.periods, ...previousAnnual].flat();
     const historicalItrPromise = Promise.all(
       [currentYear - 1, currentYear - 2, currentYear - 3, currentYear - 4]
         .filter((year) => !hasYearEndEquity(annual, year))
