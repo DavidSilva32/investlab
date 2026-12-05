@@ -200,6 +200,10 @@ for (const width of [390, 1280]) {
       password: password!,
     });
     await page.goto("/dashboard");
+    await page
+      .getByRole("region", { name: "Preferências de cookies" })
+      .getByRole("button", { name: "Rejeitar", exact: true })
+      .click();
     const link = page.getByRole("link", { name: "Ver esta posição" });
     await expect(link).toHaveAttribute(
       "href",
