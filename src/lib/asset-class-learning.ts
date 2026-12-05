@@ -58,6 +58,8 @@ export type AssetClassLearningContent =
   | (AssetClassLearningContentBase & {
       availability: "available";
       videoSrc: string;
+      videoCaptionsSrc: string;
+      videoSummary: readonly string[];
     })
   | (AssetClassLearningContentBase & {
       availability: "coming-soon";
@@ -428,6 +430,11 @@ export const assetClassLearningContent: Record<
     ],
     availability: "available",
     videoSrc: "/videos/fiis.mp4",
+    videoCaptionsSrc: "/videos/fiis.pt-BR.vtt",
+    videoSummary: [
+      "Ao comprar uma cota, você participa do fundo, não compra um pedaço de um imóvel específico.",
+      "Há fundos que investem em imóveis e outros que investem em títulos ligados ao setor. O preço das cotas e os pagamentos podem variar.",
+    ],
   },
   brazilian_equities: {
     imageSrc: "/images/asset-classes/brazilian-equities.webp",
@@ -714,6 +721,11 @@ export const assetClassLearningContent: Record<
     ],
     availability: "available",
     videoSrc: "/videos/brazilian_equities.mp4",
+    videoCaptionsSrc: "/videos/brazilian_equities.pt-BR.vtt",
+    videoSummary: [
+      "Uma ação representa uma pequena parte de uma empresa. Os direitos dependem do tipo de ação.",
+      "Comprar uma ação envolve risco. O preço pode cair e a empresa não é obrigada a distribuir sempre o mesmo valor.",
+    ],
   },
   international_etfs: {
     imageSrc: "/images/asset-classes/international-etfs.webp",
@@ -994,6 +1006,11 @@ export const assetClassLearningContent: Record<
     ],
     availability: "available",
     videoSrc: "/videos/international_etfs.mp4",
+    videoCaptionsSrc: "/videos/international_etfs.pt-BR.vtt",
+    videoSummary: [
+      "Um ETF é um fundo negociado em bolsa. Muitos seguem um índice, que define quais ativos entram naquela cesta.",
+      "Ao comprar uma cota, você participa da carteira do fundo, sem comprar diretamente cada ativo. O câmbio também pode afetar o valor.",
+    ],
   },
   fixed_income: {
     imageSrc: "/images/asset-classes/fixed-income-office.webp",
@@ -1314,6 +1331,11 @@ export const assetClassLearningContent: Record<
     ],
     availability: "available",
     videoSrc: "/videos/fixed_income.mp4",
+    videoCaptionsSrc: "/videos/fixed_income.pt-BR.vtt",
+    videoSummary: [
+      "Renda fixa significa que você conhece a regra de remuneração antes de aplicar. O valor final nem sempre é conhecido desde o início.",
+      "Confira o prazo, quando pode resgatar e os riscos de cada título. Poder resgatar antes não significa receber sempre o valor esperado.",
+    ],
   },
 };
 
