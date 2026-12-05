@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   AdminOverview,
@@ -10,6 +10,16 @@ afterEach(cleanup);
 
 const stats: AdminStats = {
   totalUsers: 12,
+  weeklySignups: [
+    { weekStart: "2026-10-19", count: 1 },
+    { weekStart: "2026-10-26", count: 0 },
+    { weekStart: "2026-11-02", count: 0 },
+    { weekStart: "2026-11-09", count: 0 },
+    { weekStart: "2026-11-16", count: 0 },
+    { weekStart: "2026-11-23", count: 2 },
+    { weekStart: "2026-11-30", count: 0 },
+    { weekStart: "2026-12-07", count: 1 },
+  ],
   activeUsers: 8,
   pendingUsers: 2,
   disabledUsers: 2,
@@ -56,6 +66,45 @@ describe("AdminOverview", () => {
     expect(screen.queryByText("Estado das contas")).toBeNull();
   });
 
+  it("shows aggregate signups, readable counts, and the current partial week", () => {
+    render(<AdminOverview stats={stats} loading={false} />);
+    expect(screen.getByText("Novas contas por semana")).toBeTruthy();
+    expect(screen.getByText("no período").parentElement?.textContent).toBe(
+      "4 no período",
+    );
+    const weeks = screen.getByRole("list", { name: /Cadastros por semana/ });
+    expect(within(weeks).getAllByRole("listitem")).toHaveLength(8);
+    expect(within(weeks).getByText("Semana de 30/11: 0")).toBeTruthy();
+    expect(
+      within(weeks).getByText("Semana de 07/12 (em andamento): 1"),
+    ).toBeTruthy();
+    expect(weeks.textContent).not.toContain("@");
+  });
+
+  it("keeps a visible zero total without an empty chart", () => {
+    render(
+      <AdminOverview
+        stats={{
+          ...stats,
+          weeklySignups: stats.weeklySignups.map((week) => ({
+            ...week,
+            count: 0,
+          })),
+        }}
+        loading={false}
+      />,
+    );
+    expect(screen.getByText("no período").parentElement?.textContent).toBe(
+      "0 no período",
+    );
+    expect(
+      screen.getByText("Nenhuma conta cadastrada no período."),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("list", { name: /Cadastros por semana/ }),
+    ).toBeNull();
+  });
+
   it("distinguishes loading, unavailable metrics, and no access attention", () => {
     const { rerender } = render(
       <AdminOverview stats={undefined} loading={true} />,
@@ -73,6 +122,7 @@ describe("AdminOverview", () => {
     expect(
       screen.getByText("Não foi possível carregar os indicadores de acesso."),
     ).toBeTruthy();
+    expect(screen.getByText("Histórico indisponível.")).toBeTruthy();
 
     rerender(
       <AdminOverview

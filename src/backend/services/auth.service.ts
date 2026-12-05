@@ -1,4 +1,5 @@
 import { classifyBetaDeadline } from "@/lib/admin-access-attention";
+import { getAdminWeeklySignups } from "@/lib/admin-weekly-signups";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { authRepository } from "@/backend/repositories/auth.repository";
 import { ApplicationError } from "@/backend/errors/application-error";
@@ -248,6 +249,10 @@ export class AuthService {
       statsAsOf: now,
       stats: {
         totalUsers: users.length,
+        weeklySignups: getAdminWeeklySignups(
+          users.map((user) => user.createdAt),
+          now,
+        ),
         activeUsers: users.filter((user) => user.accountStatus === "ACTIVE")
           .length,
         pendingUsers: users.filter((user) => user.accountStatus === "PENDING")

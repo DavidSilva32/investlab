@@ -751,18 +751,21 @@ describe("AuthService", () => {
     mocks.repository.listUsers.mockResolvedValue([
       {
         id: "u1",
+        createdAt: now,
         role: "USER",
         accountStatus: "ACTIVE",
         betaExpiresAt: new Date(Date.now() + 60_000),
       },
       {
         id: "u2",
+        createdAt: new Date(0),
         role: "USER",
         accountStatus: "PENDING",
         betaExpiresAt: new Date(0),
       },
       {
         id: "u3",
+        createdAt: now,
         role: "USER",
         accountStatus: "DISABLED",
         betaExpiresAt: null,
@@ -804,7 +807,14 @@ describe("AuthService", () => {
       expiringTrials: 1,
       expiredTrials: 1,
       invitationsPending: 1,
+      weeklySignups: expect.arrayContaining([
+        { weekStart: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), count: 2 },
+      ]),
     });
+    expect(result.stats.weeklySignups).toHaveLength(8);
+    expect(
+      result.stats.weeklySignups.reduce((sum, week) => sum + week.count, 0),
+    ).toBe(2);
     expect(JSON.stringify(result)).not.toContain("tokenHash");
   });
 

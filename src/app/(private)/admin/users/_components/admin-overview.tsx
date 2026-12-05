@@ -3,9 +3,11 @@ import { ArrowRight, UserRoundCheck, UsersRound } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 import { Skeleton } from "@/components/ui/skeleton";
+import type { WeeklySignups } from "@/lib/admin-weekly-signups";
 
 export type AdminStats = {
   totalUsers: number;
+  weeklySignups: WeeklySignups[];
   activeUsers: number;
   pendingUsers: number;
   disabledUsers: number;
@@ -141,6 +143,115 @@ export function AdminOverview({
           </Link>
         </CardContent>
       </Card>
+
+      <WeeklySignupsCard
+        weeks={stats?.weeklySignups}
+        loading={loading && stats === undefined}
+      />
     </div>
+  );
+}
+
+const shortWeekDate = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "UTC",
+  day: "2-digit",
+  month: "2-digit",
+});
+
+function WeeklySignupsCard({
+  weeks,
+  loading,
+}: {
+  weeks?: WeeklySignups[];
+  loading: boolean;
+}) {
+  const total = weeks?.reduce((sum, week) => sum + week.count, 0) ?? 0;
+  const max = Math.max(1, ...(weeks?.map((week) => week.count) ?? []));
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-base">Novas contas por semana</CardTitle>
+        <p className="text-sm text-muted-foreground">
+          Últimas 8 semanas · contas ainda cadastradas
+        </p>
+      </CardHeader>
+      <CardContent aria-busy={loading}>
+        {loading ? (
+          <Skeleton className="h-28 w-full" aria-hidden="true" />
+        ) : !weeks?.length ? (
+          <p className="text-sm text-muted-foreground">
+            Histórico indisponível.
+          </p>
+        ) : (
+          <>
+            <p className="text-2xl font-semibold tabular-nums">
+              {total}{" "}
+              <span className="text-sm font-normal text-muted-foreground">
+                no período
+              </span>
+            </p>
+            {total === 0 ? (
+              <p className="mt-2 text-sm text-muted-foreground">
+                Nenhuma conta cadastrada no período.
+              </p>
+            ) : (
+              <>
+                <ul
+                  aria-label="Cadastros por semana, da mais antiga à atual"
+                  className="mt-4 grid grid-cols-4 gap-3 sm:grid-cols-8"
+                >
+                  {weeks.map(({ weekStart, count }, index) => {
+                    const date = shortWeekDate.format(
+                      new Date(weekStart + "T00:00:00Z"),
+                    );
+                    const current = index === weeks.length - 1;
+                    return (
+                      <li
+                        key={weekStart}
+                        className="grid min-w-0 grid-rows-[5.5rem_auto] items-end gap-1 text-center"
+                      >
+                        <span className="sr-only">
+                          Semana de {date}
+                          {current ? " (em andamento)" : ""}: {count}
+                        </span>
+                        <div
+                          aria-hidden="true"
+                          className="flex h-full min-w-0 flex-col justify-end border-b border-border"
+                        >
+                          <span className="text-xs font-medium tabular-nums">
+                            {count}
+                          </span>
+                          <span
+                            className={
+                              current
+                                ? "mx-auto w-3/4 max-w-12 rounded-t bg-primary"
+                                : "mx-auto w-3/4 max-w-12 rounded-t bg-primary/65"
+                            }
+                            style={{
+                              height: count
+                                ? Math.max(6, (count / max) * 64)
+                                : 0,
+                            }}
+                          />
+                        </div>
+                        <span
+                          aria-hidden="true"
+                          className="text-[0.625rem] font-medium tabular-nums text-muted-foreground sm:text-xs"
+                        >
+                          {date}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="mt-3 text-xs text-muted-foreground">
+                  Semana atual em andamento. O gráfico não mede uso.
+                </p>
+              </>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }
