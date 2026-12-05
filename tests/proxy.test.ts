@@ -139,3 +139,20 @@ describe("optimistic authentication proxy", () => {
     ).toBe(401);
   });
 });
+
+it("serves only the published demo media without making other videos public", () => {
+  for (const file of [
+    "visita-investlab.mp4",
+    "visita-investlab.pt-BR.vtt",
+    "visita-investlab.webp",
+  ]) {
+    expect(proxy(new NextRequest(`http://test/videos/${file}`)).status).toBe(
+      200,
+    );
+  }
+  expect(
+    proxy(new NextRequest("http://test/videos/quanto-sobrou.mp4")).headers.get(
+      "location",
+    ),
+  ).toContain("/entrar");
+});
