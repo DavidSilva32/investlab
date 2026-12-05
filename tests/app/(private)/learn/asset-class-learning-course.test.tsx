@@ -681,25 +681,23 @@ describe("AssetClassLearningCourse", () => {
   it.each(["missing result", "network failure"])(
     "keeps a single exam retry and preserves its payload after %s",
     async (failure) => {
-      const content = assetClassLearningContent.fiis;
+      const course = assetClassLearningContent.fiis;
+      const content = { ...course, assessment: course.assessment.slice(0, 2) };
+      savedCourses = [
+        {
+          courseId: "fiis",
+          completedLessonIds: course.courseLessons.map(
+            (_, index) => `lesson-${index + 1}`,
+          ),
+          lastLessonId: `lesson-${course.courseLessons.length}`,
+          latestScore: null,
+          passed: false,
+        },
+      ];
       render(
         <AssetClassLearningCourse selectedClass="fiis" content={content} />,
       );
-      await screen.findByRole("heading", {
-        name: content.courseLessons[0].title,
-      });
-
-      for (const lesson of content.courseLessons) {
-        await answerCorrect(lesson.question);
-        fireEvent.click(
-          screen.getByRole("button", {
-            name:
-              lesson === content.courseLessons.at(-1)
-                ? "Começar prova"
-                : "Próxima aula",
-          }),
-        );
-      }
+      await screen.findAllByRole("heading", { name: "Prova final" });
 
       for (const [index, question] of content.assessment.entries()) {
         await answerCorrect(question);
