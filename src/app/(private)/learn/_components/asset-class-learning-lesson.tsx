@@ -545,6 +545,36 @@ export function AssetClassLearningLesson({
         </section>
       )}
 
+      {isFii && lessonIndex === 3 && (
+        <section
+          aria-label="Dois meses de rendimentos de um FII fictício"
+          className="rounded-2xl border border-asset-class-fiis/25 bg-asset-class-fiis/5 p-4"
+        >
+          <h4 className="text-sm font-semibold">
+            O que fez o rendimento subir?
+          </h4>
+          <dl className="mt-3 grid gap-2 sm:grid-cols-2">
+            <div className="rounded-xl bg-background p-3">
+              <dt className="text-sm font-medium">Abril</dt>
+              <dd className="mt-1 text-sm text-muted-foreground">
+                R$ 0,70 por cota, dos aluguéis.
+              </dd>
+            </div>
+            <div className="rounded-xl bg-background p-3">
+              <dt className="text-sm font-medium">Maio</dt>
+              <dd className="mt-1 text-sm text-muted-foreground">
+                R$ 1,10 por cota: R$ 0,70 dos aluguéis e R$ 0,40 do lucro da
+                venda de um imóvel.
+              </dd>
+            </div>
+          </dl>
+          <p className="mt-3 text-sm">
+            A venda foi pontual. Nem esse extra nem o valor dos aluguéis são
+            garantidos no próximo mês.
+          </p>
+        </section>
+      )}
+
       {examplesSection}
 
       {analysisRoadmap}

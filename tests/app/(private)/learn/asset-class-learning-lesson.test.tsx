@@ -121,6 +121,36 @@ describe("AssetClassLearningLesson", () => {
     ).toBeTruthy();
   });
 
+  it("separates rent from a one-off sale and makes the learner apply it to new amounts", () => {
+    const lesson = assetClassLearningContent.fiis.courseLessons[3];
+    render(
+      <AssetClassLearningLesson
+        selectedClass="fiis"
+        lessonIndex={3}
+        lesson={lesson}
+      />,
+    );
+    const example = within(
+      screen.getByRole("region", {
+        name: "Dois meses de rendimentos de um FII fictício",
+      }),
+    );
+    expect(example.getByText("Abril")).toBeTruthy();
+    expect(example.getByText("Maio")).toBeTruthy();
+    expect(example.getByText(/R\$ 1,10 por cota/).textContent).toContain(
+      "R$ 0,40 do lucro da venda",
+    );
+    expect(
+      example.getByText(/nem o valor dos aluguéis/i).textContent,
+    ).toContain("próximo mês");
+
+    const { question } = lesson;
+    expect(question.options[question.correctOptionIndex].text).toBe("R$ 0,50");
+    expect(
+      question.options.find(({ text }) => text === "R$ 0,65")?.explanation,
+    ).toContain("só a parte dos aluguéis");
+  });
+
   it("keeps the remaining FII lessons focused without duplicate visual panels", () => {
     const lesson = assetClassLearningContent.fiis.courseLessons[0];
     render(
