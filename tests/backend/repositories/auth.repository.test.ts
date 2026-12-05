@@ -41,6 +41,73 @@ describe("AuthRepository", () => {
     vi.clearAllMocks();
   });
 
+  it("records updates and denied removals within the account lifecycle transaction", async () => {
+    const append = vi.fn().mockResolvedValue(undefined);
+    const repo = new AuthRepository({ append });
+    const rows = vi
+      .fn()
+      .mockResolvedValueOnce([
+        {
+          id: "customer",
+          role: "USER",
+          accountStatus: "ACTIVE",
+          betaExpiresAt: null,
+        },
+      ])
+      .mockResolvedValueOnce([
+        { id: "admin", role: "ADMIN", accountStatus: "ACTIVE" },
+      ]);
+    const update = createUpdateQuery([{ id: "customer" }]);
+    const tx = {
+      execute: vi.fn(),
+      select: vi
+        .fn()
+        .mockReturnValue({
+          from: vi
+            .fn()
+            .mockReturnValue({
+              where: vi
+                .fn()
+                .mockReturnValue({
+                  for: vi.fn().mockReturnValue({ limit: rows }),
+                }),
+            }),
+        }),
+      update: vi.fn().mockReturnValue(update),
+    };
+    database.transaction.mockImplementation(async (callback) => callback(tx));
+    await expect(
+      repo.updateManagedUser({
+        id: "customer",
+        actorId: "admin",
+        name: "Name not to log",
+      }),
+    ).resolves.toEqual({ kind: "updated" });
+    await expect(
+      repo.deleteManagedUser({ id: "admin", actorId: "admin" }),
+    ).resolves.toEqual({ kind: "self-delete" });
+    expect(append).toHaveBeenNthCalledWith(
+      1,
+      {
+        actorId: "admin",
+        targetId: "customer",
+        action: "ACCOUNT_UPDATED",
+        result: "APPLIED",
+      },
+      tx,
+    );
+    expect(append).toHaveBeenNthCalledWith(
+      2,
+      {
+        actorId: "admin",
+        targetId: "admin",
+        action: "ACCOUNT_REMOVED",
+        result: "DENIED",
+      },
+      tx,
+    );
+  });
+
   it("checks all rate-limit keys atomically and returns no delay under the limit", async () => {
     const cleanupWhere = vi.fn().mockResolvedValue(undefined);
     const cleanup = vi.fn().mockReturnValue({ where: cleanupWhere });

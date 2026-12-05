@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
   refreshDueFundamentals: vi.fn(),
   error: vi.fn(),
+  warn: vi.fn(),
+  purgeExpired: vi.fn(),
 }));
 vi.mock("@/backend/controllers/screener-sync.controller", () => ({
   screenerSyncController: { sync: mocks.sync },
@@ -20,9 +22,13 @@ vi.mock("@/backend/controllers/stock-analysis.controller", () => ({
     refreshDueFundamentals: mocks.refreshDueFundamentals,
   },
 }));
+vi.mock("@/backend/repositories/admin-audit.repository", () => ({
+  adminAuditRepository: { purgeExpired: mocks.purgeExpired },
+}));
 vi.mock("@/infrastructure/logging/logger", () => ({
   logger: {
     error: mocks.error,
+    warn: mocks.warn,
     info: vi.fn(),
     withContext: (_context: unknown, operation: () => unknown) => operation(),
   },
@@ -315,3 +321,23 @@ describe("GET /api/cron/weekly-screener-sync/[task]", () => {
     );
   });
 });
+
+it.each([new Error("db unavailable"), 17])(
+  "reports audit retention failure without preventing the normal scheduled sync",
+  async (error) => {
+    vi.stubEnv("CRON_SECRET", secret);
+    mocks.purgeExpired.mockRejectedValueOnce(error);
+    mocks.sync.mockResolvedValueOnce({ issuerCount: 1 });
+    const response = await GET(
+      request(`Bearer ${secret}`),
+      context("fundamentals"),
+    );
+    expect(response.status).toBe(200);
+    expect(mocks.warn).toHaveBeenCalledWith(
+      "admin_audit_retention_failed",
+      expect.objectContaining({ requestId: "weekly-sync-test" }),
+    );
+    expect(mocks.sync).toHaveBeenCalled();
+    vi.unstubAllEnvs();
+  },
+);
