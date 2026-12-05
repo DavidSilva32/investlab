@@ -768,7 +768,21 @@ describe("AuthService", () => {
         createdAt: now,
         role: "USER",
         accountStatus: "DISABLED",
-        betaExpiresAt: null,
+        betaExpiresAt: new Date(Date.now() + 60_000),
+      },
+      {
+        id: "u4",
+        createdAt: new Date(0),
+        role: "USER",
+        accountStatus: "ACTIVE",
+        betaExpiresAt: new Date(0),
+      },
+      {
+        id: "u5",
+        createdAt: new Date(0),
+        role: "ADMIN",
+        accountStatus: "ACTIVE",
+        betaExpiresAt: new Date(0),
       },
     ]);
     mocks.repository.listInvitations.mockResolvedValue([
@@ -800,8 +814,8 @@ describe("AuthService", () => {
     ]);
     expect(result.passwordResets[0].status).toBe("pending");
     expect(result.stats).toEqual({
-      totalUsers: 3,
-      activeUsers: 1,
+      totalUsers: 5,
+      activeUsers: 3,
       pendingUsers: 1,
       disabledUsers: 1,
       expiringTrials: 1,
