@@ -127,14 +127,6 @@ const lessonVisuals: Record<
   Record<number, { title: string; steps: VisualStep[] }>
 > = {
   fixed_income: {
-    1: {
-      title: "Separe três datas",
-      steps: [
-        { label: "Conta", detail: "Dia 20 · pagar", icon: Clock3 },
-        { label: "Pedido", detail: "Dia 18 · solicitar", icon: FileSearch },
-        { label: "Dinheiro", detail: "Dia 19 · receber", icon: Wallet },
-      ],
-    },
     2: {
       title: "Emissor e proteções também importam",
       steps: [
@@ -209,11 +201,25 @@ const lessonVisuals: Record<
       ],
     },
     3: {
-      title: "Diversificar distribui exposição, sem zerar riscos",
+      title: "Duas cestas, riscos diferentes",
       steps: [
-        { label: "Cesta", detail: "Reúne ativos", icon: Layers3 },
-        { label: "Concentração", detail: "Depende da estratégia", icon: Scale },
-        { label: "Riscos", detail: "Ainda podem existir", icon: ShieldCheck },
+        {
+          label: "Cesta A",
+          detail: "Tem 20 empresas, mas todas são do setor de tecnologia.",
+          icon: Layers3,
+        },
+        {
+          label: "Cesta B",
+          detail:
+            "Também tem 20 empresas, distribuídas entre tecnologia, energia e saúde.",
+          icon: Scale,
+        },
+        {
+          label: "O que muda?",
+          detail:
+            "A cesta B depende menos de um único setor. Se a bolsa cair de forma generalizada, as duas podem perder valor.",
+          icon: ShieldCheck,
+        },
       ],
     },
   },
@@ -282,16 +288,17 @@ export function AssetClassLearningLesson({
         ))}
       </ol>
       {selectedClass === "fiis" && (
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-asset-class-fiis/20 bg-asset-class-fiis/5 p-3">
-          <span className="text-xs font-medium text-muted-foreground">
-            DY histórico
-          </span>
-          <span className="text-sm font-semibold">
-            distribuições passadas ÷ preço da cota
-          </span>
-          <span className="text-xs text-muted-foreground">
-            retrato do período, não promessa de rendimento
-          </span>
+        <div className="mt-3 rounded-lg border border-asset-class-fiis/20 bg-asset-class-fiis/5 p-3">
+          <h5 className="text-sm font-semibold">Rendimento passado (DY)</h5>
+          <p className="mt-1 text-sm">
+            O fundo pagou R$ 8 por cota nos últimos 12 meses. Ao preço de R$
+            100, isso representa <strong>8%</strong>.
+          </p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Se o preço cair para R$ 80, os mesmos R$ 8 passam a representar
+            <strong> 10%</strong>. O fundo não pagou mais, e o próximo
+            rendimento pode ser diferente.
+          </p>
         </div>
       )}
     </section>
@@ -402,6 +409,7 @@ export function AssetClassLearningLesson({
       return (
         <div className="mt-1 space-y-4">
           <InteractiveLessonScene
+            key={`${selectedClass}-${lessonIndex}`}
             assetClass={selectedClass}
             title={visual.title}
             steps={visual.steps}

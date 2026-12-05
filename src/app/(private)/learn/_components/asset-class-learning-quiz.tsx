@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Check, PartyPopper, RotateCcw, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -29,6 +29,7 @@ export function AssetClassLearningQuiz({
   onAnswered,
 }: AssetClassLearningQuizProps) {
   const quizId = useId();
+  const questionHeading = useRef<HTMLHeadingElement>(null);
   const [shuffledOptions, setShuffledOptions] = useState<
     ShuffledLearningOption[]
   >(() =>
@@ -76,6 +77,7 @@ export function AssetClassLearningQuiz({
     setSelectedOption(null);
     setSubmittedOption(null);
     onAnswered?.(null, null);
+    questionHeading.current?.focus();
   }
 
   return (
@@ -87,7 +89,12 @@ export function AssetClassLearningQuiz({
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           Confira o que aprendeu
         </p>
-        <h3 id={`${quizId}-title`} className="mt-1 text-lg font-semibold">
+        <h3
+          ref={questionHeading}
+          tabIndex={-1}
+          id={`${quizId}-title`}
+          className="mt-1 text-lg font-semibold"
+        >
           {question}
         </h3>
       </div>
