@@ -14,6 +14,21 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 describe("AdminUsersClient remaining action states", () => {
+  it("shows accessible skeletons while loading without false empty states", () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise(() => undefined)),
+    );
+
+    render(<AdminUsersClient />);
+
+    const accounts = screen.getByText("Carregando usuários…").parentElement;
+    const invites = screen.getByText("Carregando: Convites").parentElement;
+    expect(accounts?.getAttribute("aria-busy")).toBe("true");
+    expect(invites?.getAttribute("aria-busy")).toBe("true");
+    expect(screen.queryByText("Nenhum convite pendente.")).toBeNull();
+  });
+
   it("shows populated access links without an empty-state message", async () => {
     vi.stubGlobal(
       "fetch",
@@ -394,7 +409,7 @@ describe("AdminUsersClient administration overview", () => {
 
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(
-      screen.getByText("Os indicadores de acesso não estão disponíveis."),
+      screen.getByText("Não foi possível carregar os indicadores de acesso."),
     ).toBeTruthy();
   });
 

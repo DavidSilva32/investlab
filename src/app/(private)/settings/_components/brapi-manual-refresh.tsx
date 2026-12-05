@@ -51,7 +51,7 @@ export function BrapiManualRefresh() {
         onClick={() => mutation.mutate()}
       >
         <RefreshCw aria-hidden="true" className="size-4" />
-        Atualizar agora
+        Atualizar cotações
       </Button>
       <p role="status" className="text-sm">
         {busy

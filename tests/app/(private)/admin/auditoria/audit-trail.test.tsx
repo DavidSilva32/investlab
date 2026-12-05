@@ -106,10 +106,10 @@ it("shows only audit metadata and applies date, action and actor filters", async
   expect(screen.getByText(/Mostrando as 50/)).toBeTruthy();
 
   fireEvent.change(screen.getByLabelText("De"), {
-    target: { value: "2026-12-01" },
+    target: { value: "01/12/2026" },
   });
   fireEvent.change(screen.getByLabelText("Até"), {
-    target: { value: "2026-12-06" },
+    target: { value: "06/12/2026" },
   });
   const [actions, actors] = screen.getAllByRole("combobox");
   await user.selectOptions(actions!, "SUPPORT_STARTED");
@@ -145,4 +145,41 @@ it("shows an audit read error without exposing data", async () => {
   expect(
     screen.queryByRole("list", { name: "Ações administrativas" }),
   ).toBeNull();
+});
+
+it("opens the shared calendar and clears a partially typed date", async () => {
+  const user = userEvent.setup();
+  const request = mount(() => Response.json({ events: [], hasMore: false }));
+  await screen.findByText(/Nenhuma ação encontrada/);
+  await user.click(
+    screen.getByRole("button", { name: "Abrir calendário para De" }),
+  );
+  expect(await screen.findByRole("grid")).toBeTruthy();
+  await user.keyboard("{Escape}");
+  const from = screen.getByLabelText<HTMLInputElement>("De");
+  await user.type(from, "1212");
+  expect(from.value).toBe("12/12");
+  await user.click(screen.getByRole("button", { name: "Limpar filtros" }));
+  expect(screen.getByLabelText<HTMLInputElement>("De").value).toBe("");
+  expect(request.mock.calls.every(([url]) => !url.includes("from="))).toBe(
+    true,
+  );
+});
+
+it("does not search with an inverted range", async () => {
+  const request = mount(() => Response.json({ events: [], hasMore: false }));
+  await screen.findByText(/Nenhuma ação encontrada/);
+  fireEvent.change(screen.getByLabelText("De"), {
+    target: { value: "06/12/2026" },
+  });
+  fireEvent.change(screen.getByLabelText("Até"), {
+    target: { value: "01/12/2026" },
+  });
+  expect(screen.getByRole("alert").textContent).toContain(
+    "posterior à inicial",
+  );
+  expect(request.mock.calls.some(([url]) => url.includes("through="))).toBe(
+    false,
+  );
+  expect(screen.queryByRole("status")).toBeNull();
 });

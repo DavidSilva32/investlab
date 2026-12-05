@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ListChecks } from "lucide-react";
+import { ListChecks, SlidersHorizontal } from "lucide-react";
 import {
   adminAuditActionLabels,
   adminAuditActions,
@@ -12,9 +12,10 @@ import {
   type AdminAuditResult,
   type AdminSupportReason,
 } from "@/backend/security/admin-audit";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { DatePickerField } from "@/components/ui/date-picker-field";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -23,6 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest } from "@/lib/api-client";
 
 type Event = {
@@ -51,7 +53,12 @@ function person(event: Event) {
 export function AuditTrail() {
   const [filters, setFilters] = useState<Filters>(empty);
   const [actorOptions, setActorOptions] = useState<Event[]>([]);
+  const [datePickerReset, setDatePickerReset] = useState(0);
+  const invalidRange = Boolean(
+    filters.from && filters.through && filters.from > filters.through,
+  );
   const events = useQuery({
+    enabled: !invalidRange,
     queryKey: ["admin", "audit", filters],
     queryFn: () => {
       const params = new URLSearchParams(
@@ -81,135 +88,193 @@ export function AuditTrail() {
 
   return (
     <Card>
-      <CardContent className="space-y-4 pt-5">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="audit-from">De</Label>
-            <Input
+      <CardContent className="space-y-4 px-3 sm:px-6">
+        <section aria-labelledby="audit-filters">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-1">
+            <h2
+              id="audit-filters"
+              className="flex items-center gap-2 text-sm font-semibold"
+            >
+              <SlidersHorizontal
+                className="size-4 text-muted-foreground"
+                aria-hidden="true"
+              />
+              Filtros
+            </h2>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setFilters(empty);
+                setActorOptions([]);
+                setDatePickerReset((current) => current + 1);
+              }}
+            >
+              Limpar filtros
+            </Button>
+          </div>
+          <div className="grid grid-cols-1 gap-3 min-[390px]:grid-cols-2 lg:grid-cols-4">
+            <DatePickerField
+              key={`from-${datePickerReset}`}
               id="audit-from"
-              type="date"
+              label="De"
               value={filters.from}
-              onChange={(e) => setFilters({ ...filters, from: e.target.value })}
+              onChange={(from) =>
+                setFilters((current) => ({ ...current, from }))
+              }
             />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="audit-through">Até</Label>
-            <Input
+            <DatePickerField
+              key={`through-${datePickerReset}`}
               id="audit-through"
-              type="date"
+              label="Até"
               value={filters.through}
-              onChange={(e) =>
-                setFilters({ ...filters, through: e.target.value })
+              errorMessage={
+                invalidRange
+                  ? "Escolha uma data igual ou posterior à inicial."
+                  : null
+              }
+              onChange={(through) =>
+                setFilters((current) => ({ ...current, through }))
               }
             />
+            <div className="min-w-0 space-y-2">
+              <Label htmlFor="audit-action">Ação</Label>
+              <Select
+                value={filters.action || "ALL"}
+                onValueChange={(value) =>
+                  setFilters({
+                    ...filters,
+                    action: value === "ALL" ? "" : value,
+                  })
+                }
+              >
+                <SelectTrigger id="audit-action" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Todas as ações</SelectItem>
+                  {adminAuditActions.map((action) => (
+                    <SelectItem key={action} value={action}>
+                      {adminAuditActionLabels[action]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="min-w-0 space-y-2">
+              <Label htmlFor="audit-person">Pessoa</Label>
+              <Select
+                value={filters.actor || "ALL"}
+                onValueChange={chooseActor}
+              >
+                <SelectTrigger id="audit-person" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Todas as pessoas</SelectItem>
+                  {[...actors].map(([id, name]) => (
+                    <SelectItem key={id} value={id}>
+                      {name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="audit-action">Ação</Label>
-            <Select
-              value={filters.action || "ALL"}
-              onValueChange={(value) =>
-                setFilters({ ...filters, action: value === "ALL" ? "" : value })
-              }
-            >
-              <SelectTrigger id="audit-action" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">Todas as ações</SelectItem>
-                {adminAuditActions.map((action) => (
-                  <SelectItem key={action} value={action}>
-                    {adminAuditActionLabels[action]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="audit-person">Pessoa</Label>
-            <Select value={filters.actor || "ALL"} onValueChange={chooseActor}>
-              <SelectTrigger id="audit-person" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">Todas as pessoas</SelectItem>
-                {[...actors].map(([id, name]) => (
-                  <SelectItem key={id} value={id}>
-                    {name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={() => {
-            setFilters(empty);
-            setActorOptions([]);
-          }}
+        </section>
+        <section
+          aria-label="Registros de auditoria"
+          aria-busy={!invalidRange && events.isPending}
         >
-          Limpar filtros
-        </Button>
-        {events.isPending ? <p role="status">Carregando a auditoria…</p> : null}
-        {events.error ? <p role="alert">{events.error.message}</p> : null}
-        {events.data ? (
-          displayed.length === 0 ? (
-            <p
-              role="status"
-              className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground"
-            >
-              Nenhuma ação encontrada neste período.
-            </p>
-          ) : (
-            <ul aria-label="Ações administrativas" className="space-y-2">
-              {displayed.map((event) => (
-                <li
-                  key={event.id}
-                  className="grid gap-2 rounded-lg border p-3 text-sm md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_135px]"
+          {!invalidRange && events.isPending ? (
+            <div role="status" className="space-y-2">
+              <span className="sr-only">Carregando a auditoria…</span>
+              {[0, 1, 2].map((row) => (
+                <div
+                  key={row}
+                  aria-hidden="true"
+                  className="grid gap-3 rounded-lg border p-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]"
                 >
-                  <div className="min-w-0">
-                    <p className="flex items-start gap-2 font-medium">
-                      <ListChecks
-                        aria-hidden="true"
-                        className="mt-0.5 size-4 shrink-0 text-primary"
-                      />
-                      {adminAuditActionLabels[event.action]}
-                    </p>
-                    {event.supportReason ? (
-                      <p className="pl-6 text-muted-foreground">
-                        {adminSupportReasonLabels[event.supportReason]}
-                      </p>
-                    ) : null}
+                  <div className="space-y-2">
+                    <Skeleton className="h-4 w-2/3" />
+                    <Skeleton className="h-3 w-1/3" />
                   </div>
-                  <div>
-                    <p className="font-medium">{person(event)}</p>
-                    {event.targetId ? (
-                      <p className="text-xs text-muted-foreground">
-                        Conta: {event.targetId.slice(-8)}
-                      </p>
-                    ) : null}
-                  </div>
-                  <div>
-                    <p>{adminAuditResultLabels[event.result]}</p>
-                    <time
-                      className="text-xs text-muted-foreground"
-                      dateTime={event.occurredAt}
-                    >
-                      {timestamp.format(new Date(event.occurredAt))}
-                    </time>
-                  </div>
-                </li>
+                  <Skeleton className="h-4 w-28" />
+                  <Skeleton className="h-4 w-24" />
+                </div>
               ))}
-            </ul>
-          )
-        ) : null}
-        {events.data?.hasMore ? (
-          <p className="text-xs text-muted-foreground">
-            Mostrando as 50 ações mais recentes. Use os filtros para ver um
-            período menor.
-          </p>
-        ) : null}
+            </div>
+          ) : null}
+          {!invalidRange && events.error ? (
+            <p role="alert">{events.error.message}</p>
+          ) : null}
+          {!invalidRange && events.data ? (
+            displayed.length === 0 ? (
+              <p
+                role="status"
+                className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground"
+              >
+                Nenhuma ação encontrada neste período.
+              </p>
+            ) : (
+              <ul aria-label="Ações administrativas" className="space-y-2">
+                {displayed.map((event) => (
+                  <li
+                    key={event.id}
+                    className="grid min-w-0 gap-2.5 rounded-lg border p-3 text-sm md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]"
+                  >
+                    <div className="min-w-0">
+                      <p className="flex items-start gap-2 font-medium">
+                        <ListChecks
+                          aria-hidden="true"
+                          className="mt-0.5 size-4 shrink-0 text-primary"
+                        />
+                        {adminAuditActionLabels[event.action]}
+                      </p>
+                      {event.supportReason ? (
+                        <p className="pl-6 text-muted-foreground">
+                          {adminSupportReasonLabels[event.supportReason]}
+                        </p>
+                      ) : null}
+                    </div>
+                    <div className="min-w-0 md:border-l md:pl-3">
+                      <p className="break-words text-muted-foreground">
+                        {person(event)}
+                      </p>
+                      {event.targetId ? (
+                        <p className="text-xs text-muted-foreground">
+                          Conta: {event.targetId.slice(-8)}
+                        </p>
+                      ) : null}
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 md:flex-col md:items-end md:gap-1">
+                      <Badge
+                        variant={
+                          event.result === "DENIED" ? "outline" : "secondary"
+                        }
+                      >
+                        {adminAuditResultLabels[event.result]}
+                      </Badge>
+                      <time
+                        className="text-xs text-muted-foreground"
+                        dateTime={event.occurredAt}
+                      >
+                        {timestamp.format(new Date(event.occurredAt))}
+                      </time>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )
+          ) : null}
+          {!invalidRange && events.data?.hasMore ? (
+            <p className="text-xs text-muted-foreground">
+              Mostrando as 50 ações mais recentes. Use os filtros para ver um
+              período menor.
+            </p>
+          ) : null}
+        </section>
       </CardContent>
     </Card>
   );

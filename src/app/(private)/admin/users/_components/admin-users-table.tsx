@@ -41,7 +41,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { formatBrazilianPhone } from "@/lib/brazilian-phone";
 
 export type ManagedUser = {
   id: string;
@@ -66,7 +65,6 @@ type UserTableRowBase = {
   id: string;
   name: string;
   email: string;
-  phone: string | null;
   status: "waiting" | "active" | "disabled";
   lastLoginAt: string | null;
   betaExpiresAt: string | null;
@@ -160,7 +158,6 @@ export function AdminUsersTable({
       id: user.id,
       name: user.name,
       email: user.email,
-      phone: user.phone,
       role: user.role,
       status: (user.accountStatus === "DISABLED"
         ? "disabled"
@@ -178,7 +175,6 @@ export function AdminUsersTable({
         id: `invitation:${invitation.id}`,
         name: "Convite enviado",
         email: invitation.email,
-        phone: null,
         role: null,
         status: "waiting" as const,
         lastLoginAt: null,
@@ -192,34 +188,28 @@ export function AdminUsersTable({
     {
       id: "name",
       label: "Nome",
-      width: "18rem",
+      width: "16rem",
+      stackedCellClassName: "col-span-2",
       value: (row) => row.name,
-      render: (row) => <p className="truncate font-medium">{row.name}</p>,
+      render: (row) => <p className="font-medium wrap-anywhere">{row.name}</p>,
     },
     {
       id: "email",
       label: "E-mail",
       width: "20rem",
+      stackedCellClassName: "col-span-2",
       value: (row) => row.email,
       render: (row) => (
-        <p className="truncate text-sm text-muted-foreground">{row.email}</p>
-      ),
-    },
-    {
-      id: "phone",
-      label: "Telefone",
-      width: "12rem",
-      value: (row) => row.phone ?? "",
-      render: (row) => (
-        <span className="text-sm text-muted-foreground">
-          {row.phone ? formatBrazilianPhone(row.phone) : "Não informado"}
-        </span>
+        <p className="text-sm text-muted-foreground wrap-anywhere">
+          {row.email}
+        </p>
       ),
     },
     {
       id: "role",
       label: "Papel",
-      width: "12rem",
+      width: "11rem",
+      stackedLabel: "Papel",
       value: (row) => row.role ?? "Aguardando",
       searchValue: (row) => row.role ?? "Aguardando",
       filterOptions: accessRoleOptions,
@@ -233,7 +223,7 @@ export function AdminUsersTable({
             }
           >
             <SelectTrigger
-              className="h-8 w-40"
+              className="h-10 w-full max-w-40"
               aria-label={`Papel de ${row.email}`}
             >
               <SelectValue />
@@ -256,7 +246,8 @@ export function AdminUsersTable({
     {
       id: "status",
       label: "Situação",
-      width: "10rem",
+      width: "11rem",
+      stackedLabel: "Situação",
       value: (row) => row.status,
       searchValue: (row) => row.status,
       filterOptions: statusOptions,
@@ -277,6 +268,7 @@ export function AdminUsersTable({
       id: "lastLoginAt",
       label: "Último acesso registrado",
       width: "13rem",
+      stackedLabel: "Último acesso",
       value: (row) => row.lastLoginAt ?? "",
       render: (row) => (
         <span className="text-sm text-muted-foreground">
@@ -301,7 +293,7 @@ export function AdminUsersTable({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="size-8"
+                  className="size-10"
                   aria-label={`Ações para ${row.email}`}
                 >
                   <MoreHorizontal aria-hidden="true" className="size-4" />
@@ -397,7 +389,10 @@ export function AdminUsersTable({
         rows={rows}
         emptyMessage="Nenhum usuário ou convite aguardando ativação."
         initialSort={{ id: "name", direction: "asc" }}
-        toolbarSummary="Contas e convites"
+        toolbarSummary={
+          invitations.length ? "Contas e convites" : "Filtrar contas"
+        }
+        stackOnMobile
       />
       <Dialog
         open={editingUser !== null}

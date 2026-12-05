@@ -50,7 +50,9 @@ it("starts CVM only after opening and validating a ticker", async () => {
   mount(<CvmManualRefresh />);
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(fetcher).not.toHaveBeenCalled();
-  await user.click(screen.getByRole("button", { name: "Atualizar agora" }));
+  await user.click(
+    screen.getByRole("button", { name: "Atualizar balanços de uma empresa" }),
+  );
   await screen.findByText(/Último balanço atualizado/);
   const input = screen.getByRole("textbox", { name: "Código da ação" });
   const button = screen.getByRole<HTMLButtonElement>("button", {
@@ -77,7 +79,9 @@ it("shows a running CVM update without sending another request", async () => {
   );
   const user = userEvent.setup();
   mount(<CvmManualRefresh />);
-  await user.click(screen.getByRole("button", { name: "Atualizar agora" }));
+  await user.click(
+    screen.getByRole("button", { name: "Atualizar balanços de uma empresa" }),
+  );
   await screen.findByText("Atualização da CVM em andamento.");
   await user.type(screen.getByRole("textbox"), "BBSE3");
   const button = screen.getByRole<HTMLButtonElement>("button", {
@@ -103,7 +107,9 @@ it("shows CVM provider retry guidance after refusal and keeps the last success",
   );
   const user = userEvent.setup();
   mount(<CvmManualRefresh />);
-  await user.click(screen.getByRole("button", { name: "Atualizar agora" }));
+  await user.click(
+    screen.getByRole("button", { name: "Atualizar balanços de uma empresa" }),
+  );
   await screen.findByText(/após/);
   await user.type(screen.getByRole("textbox"), "BBSE3");
   await user.click(screen.getByRole("button", { name: "Atualizar balanços" }));
@@ -126,7 +132,9 @@ it.each([
     );
     const user = userEvent.setup();
     mount(<BrapiManualRefresh />);
-    await user.click(screen.getByRole("button", { name: "Atualizar agora" }));
+    await user.click(
+      screen.getByRole("button", { name: "Atualizar cotações" }),
+    );
     await waitFor(() =>
       expect(screen.getByRole("status").textContent).toContain(text),
     );
@@ -145,7 +153,7 @@ it("shows running BRAPI work without starting a duplicate", async () => {
   mount(<BrapiManualRefresh />);
   await screen.findByText("Atualização de cotações em andamento.");
   const button = screen.getByRole<HTMLButtonElement>("button", {
-    name: "Atualizar agora",
+    name: "Atualizar cotações",
   });
   expect(button.disabled).toBe(true);
   expect(fetcher.mock.calls.some(([, init]) => init?.method === "POST")).toBe(
@@ -165,7 +173,7 @@ it("retains the BRAPI restriction notice without declaring an update", async () 
   const user = userEvent.setup();
   mount(<BrapiManualRefresh />);
   await screen.findByText(/após/);
-  await user.click(screen.getByRole("button", { name: "Atualizar agora" }));
+  await user.click(screen.getByRole("button", { name: "Atualizar cotações" }));
   expect((await screen.findByRole("alert")).textContent).toContain("limitou");
   expect(screen.getByRole("status").textContent).toBe("");
 });
@@ -176,7 +184,9 @@ it("shows a failed status lookup without implying CVM data changed", async () =>
   );
   const user = userEvent.setup();
   mount(<CvmManualRefresh />);
-  await user.click(screen.getByRole("button", { name: "Atualizar agora" }));
+  await user.click(
+    screen.getByRole("button", { name: "Atualizar balanços de uma empresa" }),
+  );
   expect((await screen.findByRole("alert")).textContent).toBe(
     "Fonte indisponível.",
   );
@@ -196,7 +206,9 @@ it("does not report completion if a queued CVM job subsequently fails", async ()
   });
   const user = userEvent.setup();
   mount(<CvmManualRefresh />);
-  await user.click(screen.getByRole("button", { name: "Atualizar agora" }));
+  await user.click(
+    screen.getByRole("button", { name: "Atualizar balanços de uma empresa" }),
+  );
   await user.type(screen.getByRole("textbox"), "BBSE3");
   await user.click(screen.getByRole("button", { name: "Atualizar balanços" }));
   await screen.findByText(/A tentativa não trouxe novos balanços/);

@@ -102,7 +102,13 @@ describe("AdminUsersTable", () => {
     );
 
     expect(screen.getByText("ana@example.com")).toBeTruthy();
-    expect(screen.getByText("(11) 98765-4321")).toBeTruthy();
+    expect(screen.queryByText("(11) 98765-4321")).toBeNull();
+    expect(screen.getByRole("table").className).toContain(
+      "block min-w-0 md:table",
+    );
+    expect(
+      screen.getAllByText("Último acesso", { exact: true }).length,
+    ).toBeGreaterThan(0);
     expect(screen.getByText("Ana Souza")).toBeTruthy();
     expect(screen.getByText("bruno@example.com")).toBeTruthy();
     expect(screen.getByText("caio@example.com")).toBeTruthy();
@@ -153,7 +159,7 @@ describe("AdminUsersTable", () => {
     expect(screen.queryByText("ana@example.com")).toBeNull();
   });
 
-  it("filters users by their saved telephone number", async () => {
+  it("does not expose telephone numbers through the account filters", async () => {
     const user = userEvent.setup();
     render(
       <AdminUsersTable
@@ -166,15 +172,8 @@ describe("AdminUsersTable", () => {
 
     await user.click(screen.getByRole("button", { name: "Filtros" }));
     await user.click(screen.getByRole("combobox", { name: "Coluna 1" }));
-    await user.click(screen.getByRole("option", { name: "Telefone" }));
-    await user.type(
-      screen.getByRole("textbox", { name: "Valor para Telefone" }),
-      "987654321",
-    );
-    await user.click(screen.getByRole("button", { name: "Filtrar" }));
-
-    expect(screen.getByText("ana@example.com")).toBeTruthy();
-    expect(screen.queryByText("bruno@example.com")).toBeNull();
+    expect(screen.queryByRole("option", { name: "Telefone" })).toBeNull();
+    expect(screen.getByRole("option", { name: "E-mail" })).toBeTruthy();
   });
 
   it("filters by role and account status values", async () => {

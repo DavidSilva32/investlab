@@ -14,7 +14,18 @@ vi.mock("@/backend/services/admin-support-view.service", () => ({
   hasAdminSupportViewCookie: mock.cookie,
 }));
 vi.mock("@/components/app-shell", () => ({
-  AppShell: ({ children }: { children: React.ReactNode }) => children,
+  AppShell: ({
+    title,
+    children,
+  }: {
+    title: string;
+    children: React.ReactNode;
+  }) => (
+    <>
+      <h1>{title}</h1>
+      {children}
+    </>
+  ),
 }));
 vi.mock("@/app/(private)/admin/auditoria/_components/audit-trail", () => ({
   AuditTrail: () => <p>Auditoria de teste</p>,
@@ -29,6 +40,7 @@ it("blocks the audit page while a support view is active", async () => {
 it("shows the normal administrator the retention limit and list", async () => {
   mock.cookie.mockReturnValue(false);
   render(await AdminAuditPage());
+  expect(screen.getByRole("heading", { name: "Auditoria" })).toBeTruthy();
   expect(screen.getByText(/últimos 90 dias/)).toBeTruthy();
   expect(screen.getByText("Auditoria de teste")).toBeTruthy();
 });

@@ -14,14 +14,9 @@ import {
 } from "@/app/(private)/admin/users/_components/admin-overview";
 import { getApiMessage } from "@/lib/api-message";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Collapsible,
   CollapsibleContent,
@@ -278,26 +273,47 @@ export function AdminUsersClient({
               </Link>
             </div>
           ) : null}
-          <Card>
+          <Card id="usuarios" className="scroll-mt-24">
+            <CardHeader>
+              <div className="flex items-center justify-between gap-3">
+                <CardTitle>Contas</CardTitle>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Atualizar lista de usuários e links"
+                  onClick={() => void loadData()}
+                >
+                  <RefreshCw aria-hidden="true" className="size-4" />
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="p-0">
+              {loading ? (
+                <AccessRowsSkeleton label="Carregando usuários…" />
+              ) : !data ? null : trialFilter && visibleUsers.length === 0 ? (
+                <p role="status" className="p-5 text-sm text-muted-foreground">
+                  Nenhum acesso neste filtro.
+                </p>
+              ) : (
+                <AdminUsersTable
+                  users={visibleUsers}
+                  invitations={[]}
+                  onUpdate={updateUser}
+                  onDelete={deleteUser}
+                />
+              )}
+            </CardContent>
+          </Card>
+
+          <Card id="acessos" className="scroll-mt-24">
             <CardHeader>
               <CardTitle>Acessos</CardTitle>
-              <CardDescription>
-                Convide participantes e gere links de redefinição após confirmar
-                a identidade da pessoa. Esta área não mostra carteiras nem
-                senhas.
-              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
               <section aria-labelledby="invite-heading" className="space-y-3">
-                <div>
-                  <h2 id="invite-heading" className="text-sm font-semibold">
-                    Convidar participante
-                  </h2>
-                  <p className="text-sm text-muted-foreground">
-                    O convite fica vinculado a este e-mail e pode ser usado uma
-                    vez antes do vencimento.
-                  </p>
-                </div>
+                <h2 id="invite-heading" className="text-sm font-semibold">
+                  Convidar participante
+                </h2>
                 <form
                   className="flex flex-col gap-3 sm:flex-row"
                   onSubmit={(event) => {
@@ -348,9 +364,8 @@ export function AdminUsersClient({
                         Redefinir senha
                       </h3>
                       <p className="text-sm text-muted-foreground">
-                        Confirme a identidade da pessoa por um canal confiável
-                        antes de gerar o link. O link encerra as sessões
-                        anteriores.
+                        Confirme a identidade por um canal confiável. Redefinir
+                        a senha encerra as sessões anteriores.
                       </p>
                     </div>
                     <form
@@ -373,7 +388,7 @@ export function AdminUsersClient({
                         required
                         value={resetEmail}
                         onChange={(event) => setResetEmail(event.target.value)}
-                        placeholder="E-mail da conta após confirmar a identidade"
+                        placeholder="E-mail da conta"
                       />
                       <Button
                         type="submit"
@@ -386,6 +401,7 @@ export function AdminUsersClient({
                     </form>
                   </section>
                   <AccessLinkList
+                    id="redefinicoes"
                     title="Links de redefinição de senha"
                     items={data?.passwordResets ?? []}
                     onRevoke={(id) =>
@@ -405,8 +421,7 @@ export function AdminUsersClient({
                     {issuedLabel}: link disponível somente agora
                   </p>
                   <p className="text-sm text-muted-foreground">
-                    Copie e envie diretamente à pessoa. O link não será exibido
-                    novamente depois que você sair desta tela.
+                    Copie e envie só à pessoa antes de sair.
                   </p>
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <Input
@@ -430,51 +445,10 @@ export function AdminUsersClient({
             </CardContent>
           </Card>
 
-          <Card id="usuarios" className="scroll-mt-24">
-            <CardHeader>
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <CardTitle>Usuários</CardTitle>
-                  <CardDescription>
-                    Pesquise contas e convites, confira os acessos e atualize o
-                    nome, o papel ou a situação. Dados financeiros não aparecem
-                    nesta área. O último acesso fica sem data quando ainda não
-                    foi registrado pelo sistema.
-                  </CardDescription>
-                </div>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  aria-label="Atualizar lista de usuários e links"
-                  onClick={() => void loadData()}
-                >
-                  <RefreshCw aria-hidden="true" className="size-4" />
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent className="p-0">
-              {loading ? (
-                <p className="p-5 text-sm text-muted-foreground" role="status">
-                  Carregando usuários…
-                </p>
-              ) : !data ? null : trialFilter && visibleUsers.length === 0 ? (
-                <p role="status" className="p-5 text-sm text-muted-foreground">
-                  Nenhum acesso neste filtro.
-                </p>
-              ) : (
-                <AdminUsersTable
-                  users={visibleUsers}
-                  invitations={[]}
-                  onUpdate={updateUser}
-                  onDelete={deleteUser}
-                />
-              )}
-            </CardContent>
-          </Card>
-
           {(data || loading) && (
             <>
               <AccessLinkList
+                id="convites"
                 title={pendingInvitations ? "Convites pendentes" : "Convites"}
                 items={visibleInvitations}
                 showEmpty={pendingInvitations}
@@ -489,13 +463,37 @@ export function AdminUsersClient({
   );
 }
 
+function AccessRowsSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" aria-busy="true" className="space-y-4 px-5 py-3">
+      <span className="sr-only">{label}</span>
+      {[0, 1, 2].map((row) => (
+        <div
+          key={row}
+          className="flex items-center gap-4 border-b pb-3 last:border-b-0"
+          aria-hidden="true"
+        >
+          <Skeleton className="size-8 shrink-0 rounded-full" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <Skeleton className="h-4 w-2/3 max-w-48" />
+            <Skeleton className="h-3 w-full max-w-64" />
+          </div>
+          <Skeleton className="h-5 w-14 shrink-0 rounded-full" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function AccessLinkList({
+  id,
   title,
   items,
   onRevoke,
   loading,
   showEmpty = false,
 }: {
+  id: string;
   title: string;
   items: AccessLink[];
   onRevoke: (id: string) => void;
@@ -505,16 +503,13 @@ function AccessLinkList({
   if (!loading && items.length === 0 && !showEmpty) return null;
 
   return (
-    <Card id="convites" className="scroll-mt-24">
+    <Card id={id} className="scroll-mt-24">
       <CardHeader>
         <CardTitle>{title}</CardTitle>
-        <CardDescription>
-          Tokens não são armazenados nem exibidos nesta lista.
-        </CardDescription>
       </CardHeader>
       <CardContent>
         {loading ? (
-          <p role="status">Carregando…</p>
+          <AccessRowsSkeleton label={`Carregando: ${title}`} />
         ) : items.length === 0 ? (
           <p role="status">Nenhum convite pendente.</p>
         ) : (
@@ -524,8 +519,10 @@ function AccessLinkList({
                 className="flex flex-wrap items-center justify-between gap-3 py-3"
                 key={item.id}
               >
-                <span>
-                  <span className="block font-medium">{item.email}</span>
+                <span className="min-w-0 flex-1 basis-40">
+                  <span className="block font-medium wrap-anywhere">
+                    {item.email}
+                  </span>
                   <span className="text-sm text-muted-foreground">
                     {statusLabels[item.status] ?? item.status} · expira em{" "}
                     {new Date(item.expiresAt).toLocaleString("pt-BR")}

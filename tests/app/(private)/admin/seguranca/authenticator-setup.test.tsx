@@ -39,9 +39,7 @@ describe("AuthenticatorSetup", () => {
       target: { value: "Synthetic-fixture" },
     });
     fireEvent.submit(
-      screen
-        .getByRole("button", { name: "Começar configuração" })
-        .closest("form")!,
+      screen.getByRole("button", { name: "Continuar" }).closest("form")!,
     );
     const code = await screen.findByLabelText("Código do aplicativo");
     await vi.waitFor(() => expect(document.activeElement).toBe(code));
@@ -87,9 +85,7 @@ describe("AuthenticatorSetup", () => {
     );
     render(<AuthenticatorSetup enabled={false} />);
     fireEvent.submit(
-      screen
-        .getByRole("button", { name: "Começar configuração" })
-        .closest("form")!,
+      screen.getByRole("button", { name: "Continuar" }).closest("form")!,
     );
     await screen.findByLabelText("Chave de configuração");
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
@@ -114,7 +110,7 @@ describe("authenticator setup recovery from errors", () => {
     vi.stubGlobal("fetch", fetch);
     render(<AuthenticatorSetup enabled={false} />);
     const form = screen
-      .getByRole("button", { name: "Começar configuração" })
+      .getByRole("button", { name: "Continuar" })
       .closest("form")!;
     screen.getByLabelText("Sua senha").remove();
     fireEvent.submit(form);
@@ -142,9 +138,7 @@ describe("authenticator setup recovery from errors", () => {
     );
     render(<AuthenticatorSetup enabled={false} />);
     fireEvent.submit(
-      screen
-        .getByRole("button", { name: "Começar configuração" })
-        .closest("form")!,
+      screen.getByRole("button", { name: "Continuar" }).closest("form")!,
     );
     const key = await screen.findByLabelText<HTMLInputElement>(
       "Chave de configuração",

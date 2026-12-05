@@ -4,6 +4,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import AdministrativeSecurityPage from "@/app/(private)/admin/seguranca/page";
 
 const mocks = vi.hoisted(() => ({ user: vi.fn(), support: vi.fn() }));
+vi.mock("@/components/app-shell", () => ({
+  AppShell: ({
+    title,
+    children,
+  }: {
+    title: string;
+    children: import("react").ReactNode;
+  }) => (
+    <main data-testid="admin-shell">
+      <h1>{title}</h1>
+      {children}
+    </main>
+  ),
+}));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/navigation", () => ({
   redirect: (path: string) => {
@@ -49,6 +63,10 @@ describe("administrative security page", () => {
         twoFactorEnabled: enabled,
       });
       render(await AdministrativeSecurityPage());
+      expect(screen.getByTestId("admin-shell")).toBeTruthy();
+      expect(
+        screen.getByRole("heading", { name: "Verificação em duas etapas" }),
+      ).toBeTruthy();
       expect(
         screen.getByRole("heading", { name: "Segurança do acesso" }),
       ).toBeTruthy();
