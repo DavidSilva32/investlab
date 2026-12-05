@@ -37,6 +37,8 @@ type PortfolioTableColumnBase<Row> = {
   id: string;
   label: string;
   header?: ReactNode;
+  renderHeader?: (visibleRows: readonly Row[]) => ReactNode;
+  mobileHeaderLabel?: string;
   className?: string;
   mobileRole?: "primary" | "secondary" | "value" | "selection";
   mobileRender?: (row: Row, expanded: boolean) => ReactNode;
@@ -76,7 +78,7 @@ type PortfolioTableProps<Row extends { id: string }> = {
   rows: Row[];
   emptyMessage: string;
   initialSort: Sort;
-  toolbar?: ReactNode;
+  toolbar?: ReactNode | ((visibleRows: readonly Row[]) => ReactNode);
   toolbarSummary?: string;
 };
 
@@ -92,7 +94,7 @@ export function PortfolioTable<Row extends { id: string }>({
   rows,
   emptyMessage,
   initialSort,
-  toolbar,
+  toolbar: configuredToolbar,
   toolbarSummary,
 }: PortfolioTableProps<Row>) {
   const pageSizeSelectId = `portfolio-table-page-size-${useId()}`;
@@ -175,6 +177,17 @@ export function PortfolioTable<Row extends { id: string }>({
     );
   };
 
+  const pageCount = Math.ceil(sortedRows.length / pageSize);
+  const currentPage = Math.min(page, Math.max(0, pageCount - 1));
+  const pageRows = sortedRows.slice(
+    currentPage * pageSize,
+    (currentPage + 1) * pageSize,
+  );
+  const toolbar =
+    typeof configuredToolbar === "function"
+      ? configuredToolbar(pageRows)
+      : configuredToolbar;
+
   if (!rows.length) {
     return (
       <div className="min-w-0">
@@ -195,7 +208,6 @@ export function PortfolioTable<Row extends { id: string }>({
     );
   }
 
-  const pageCount = Math.ceil(sortedRows.length / pageSize);
   const hasActiveFilters = appliedFilters.length > 0;
   const filterControls = (
     <PortfolioTableFilterBuilder
@@ -226,11 +238,6 @@ export function PortfolioTable<Row extends { id: string }>({
       </div>
     );
   }
-  const currentPage = Math.min(page, pageCount - 1);
-  const pageRows = sortedRows.slice(
-    currentPage * pageSize,
-    (currentPage + 1) * pageSize,
-  );
   const firstRow = currentPage * pageSize + 1;
   const lastRow = Math.min((currentPage + 1) * pageSize, sortedRows.length);
 
@@ -318,6 +325,7 @@ export function PortfolioTable<Row extends { id: string }>({
                   : ArrowDown
                 : ArrowUpDown;
               if (column.sortable === false) {
+                const header = column.renderHeader?.(pageRows) ?? column.header;
                 return (
                   <TableHead
                     key={column.id}
@@ -325,16 +333,16 @@ export function PortfolioTable<Row extends { id: string }>({
                     className={cn(
                       column.className,
                       "px-3",
-                      column.header
+                      header
                         ? "flex h-auto items-center py-2.5 md:table-cell md:h-11 md:py-0"
                         : "hidden md:table-cell",
                     )}
                   >
-                    {column.header ? (
+                    {header ? (
                       <div className="flex items-center gap-2 md:block">
-                        {column.header}
+                        {header}
                         <span className="text-xs text-muted-foreground md:hidden">
-                          Selecionar todos
+                          {column.mobileHeaderLabel ?? "Selecionar todos"}
                         </span>
                       </div>
                     ) : (
