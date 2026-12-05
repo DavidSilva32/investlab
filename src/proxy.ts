@@ -10,6 +10,8 @@ const publicPaths = new Set([
   "/",
   "/apresentacao",
   "/demonstracao",
+  "/robots.txt",
+  "/sitemap.xml",
   "/videos/visita-investlab.mp4",
   "/videos/visita-investlab.pt-BR.vtt",
   "/videos/visita-investlab.webp",

@@ -3,6 +3,9 @@ import { ArrowLeft, ArrowRight, ChartNoAxesCombined } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FinancialDemoTour } from "./_components/financial-demo-tour";
 import { PortfolioDemo } from "./_components/portfolio-demo";
+import { publicPageMetadata } from "@/lib/public-seo";
+
+export const metadata = publicPageMetadata("/demonstracao");
 
 export default function DemoPage() {
   return (

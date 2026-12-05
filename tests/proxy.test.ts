@@ -28,6 +28,8 @@ describe("optimistic authentication proxy", () => {
       "/",
       "/apresentacao",
       "/demonstracao",
+      "/robots.txt",
+      "/sitemap.xml",
       "/cadastro",
       "/entrar",
       "/login",
