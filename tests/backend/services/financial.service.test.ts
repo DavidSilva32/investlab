@@ -1076,6 +1076,8 @@ describe("FinancialService", () => {
       }),
     ).resolves.toEqual({
       month: "2026-12",
+      realizedIncomeCents: null,
+      realizedExpenseCents: null,
       baselineIncomeCents: "800000",
       baselineExpenseCents: "600000",
       baseBalanceCents: "200000",
@@ -1228,11 +1230,149 @@ describe("FinancialService", () => {
         month: "2026-11",
       }),
     ).resolves.toMatchObject({
+      realizedIncomeCents: "50000",
+      realizedExpenseCents: "12550",
       baselineIncomeCents: "550000",
       baselineExpenseCents: "312550",
       baseBalanceCents: "237450",
       simulatedBalanceCents: null,
       status: "unavailable",
+    });
+  });
+
+  it.each([
+    ["120.25", "20.00", "12025", "2000"],
+    ["0.00", null, "0", null],
+    [null, "0.00", null, "0"],
+  ])(
+    "separates realized-only values (%s, %s) from the current month forecast",
+    async (income, expenses, incomeCents, expenseCents) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-11-18T12:00:00.000Z"));
+      repositories.listEntries.mockResolvedValue([
+        entry({
+          kind: "INCOME",
+          expectedAmount: null,
+          expectedDate: null,
+          actualAmount: income,
+          actualDate: income === null ? null : "2026-11-02",
+        }),
+        entry({
+          kind: "EXPENSE",
+          expectedAmount: null,
+          expectedDate: null,
+          actualAmount: expenses,
+          actualDate: expenses === null ? null : "2026-11-03",
+        }),
+      ]);
+      const result = await service.simulateMonthlyCapacity({
+        month: "2026-11",
+      });
+      expect(result).toMatchObject({
+        realizedIncomeCents: incomeCents,
+        realizedExpenseCents: expenseCents,
+        baselineIncomeCents: null,
+        baselineExpenseCents: null,
+        baseBalanceCents: null,
+        simulatedBalanceCents: null,
+        canSimulateStrategy: false,
+      });
+      const hypothesis = await service.simulateMonthlyCapacity({
+        month: "2026-11",
+        incomeCents: "12025",
+        expenseCents: "11001",
+      });
+      expect(hypothesis).toMatchObject({
+        baseBalanceCents: null,
+        simulatedBalanceCents: "1024",
+        status: "positive",
+        canSimulateStrategy: false,
+      });
+      expect(repositories.createEntry).not.toHaveBeenCalled();
+      expect(repositories.updateEntry).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps net realized expenses at zero when a registered expense is fully refunded", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-18T12:00:00.000Z"));
+    const expense = entry({
+      id: "11111111-1111-4111-8111-111111111111",
+      kind: "EXPENSE",
+      expectedAmount: null,
+      expectedDate: null,
+      actualAmount: "200.00",
+      actualDate: "2026-11-03",
+    });
+    const refund = entry({
+      id: "22222222-2222-4222-8222-222222222222",
+      kind: "INCOME",
+      expectedAmount: null,
+      expectedDate: null,
+      actualAmount: "200.00",
+      actualDate: "2026-11-05",
+    });
+    repositories.listEntries.mockResolvedValue([expense, refund]);
+    repositories.listRelations.mockResolvedValue([
+      {
+        kind: "REVERSAL",
+        entryId: refund.id,
+        relatedEntryId: expense.id,
+        entryAmount: "200.00",
+        relatedDate: "2026-11-03",
+      },
+    ]);
+    await expect(
+      service.simulateMonthlyCapacity({ month: "2026-11" }),
+    ).resolves.toMatchObject({
+      realizedIncomeCents: null,
+      realizedExpenseCents: "0",
+      baseBalanceCents: null,
+      canSimulateStrategy: false,
+    });
+  });
+
+  it("keeps partial forecasts separate and never exposes future-month realized values", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-18T12:00:00.000Z"));
+    repositories.listEntries.mockResolvedValue([
+      entry({
+        kind: "INCOME",
+        expectedAmount: "0.00",
+        expectedDate: "2026-11-01",
+        actualAmount: null,
+        actualDate: null,
+      }),
+      entry({
+        kind: "EXPENSE",
+        expectedAmount: null,
+        expectedDate: null,
+        actualAmount: "200.00",
+        actualDate: "2026-11-03",
+      }),
+      entry({
+        kind: "INCOME",
+        expectedAmount: null,
+        expectedDate: null,
+        actualAmount: "300.00",
+        actualDate: "2026-12-02",
+      }),
+    ]);
+    await expect(
+      service.simulateMonthlyCapacity({ month: "2026-11" }),
+    ).resolves.toMatchObject({
+      baselineIncomeCents: "0",
+      baselineExpenseCents: null,
+      baseBalanceCents: null,
+      realizedIncomeCents: null,
+      realizedExpenseCents: "20000",
+    });
+    await expect(
+      service.simulateMonthlyCapacity({ month: "2026-12" }),
+    ).resolves.toMatchObject({
+      realizedIncomeCents: null,
+      realizedExpenseCents: null,
+      baseBalanceCents: null,
     });
   });
 

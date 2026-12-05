@@ -33,6 +33,8 @@ const baseline = (
   expenses: string | null = "600000",
 ) => ({
   month,
+  realizedIncomeCents: null,
+  realizedExpenseCents: null,
   baselineIncomeCents: income,
   baselineExpenseCents: expenses,
   baseBalanceCents:
@@ -637,6 +639,79 @@ describe("FinancialCapacitySimulator", () => {
     );
   });
 
+  it.each([
+    ["10000", "2000", "100,00", "20,00"],
+    ["0", null, "0,00", "Sem registro"],
+    [null, "0", "Sem registro", "0,00"],
+  ])(
+    "shows confirmed values without converting them into a forecast (%s, %s)",
+    async (income, expenses, shownIncome, shownExpenses) => {
+      const user = userEvent.setup();
+      api.request.mockResolvedValueOnce({
+        ...baseline(currentMonth, null, null),
+        realizedIncomeCents: income,
+        realizedExpenseCents: expenses,
+      });
+      render(<FinancialCapacitySimulator month={currentMonth} />);
+      await user.click(
+        screen.getByRole("button", { name: "Simular mudança no mês" }),
+      );
+      expect(await screen.findByText("Realizado até agora")).toBeTruthy();
+      expect(
+        screen.getByText("Entradas").parentElement?.querySelector("dd")
+          ?.textContent,
+      ).toContain(shownIncome);
+      expect(
+        screen.getByText("Saídas").parentElement?.querySelector("dd")
+          ?.textContent,
+      ).toContain(shownExpenses);
+      expect(screen.getByText(/Não há previsão completa do mês/)).toBeTruthy();
+      expect(
+        (screen.getByLabelText("Renda do mês") as HTMLInputElement).value,
+      ).toBe("");
+      expect(
+        (screen.getByLabelText("Despesas do mês") as HTMLInputElement).value,
+      ).toBe("");
+      expect(
+        screen
+          .getByRole("button", { name: "Simular" })
+          .hasAttribute("disabled"),
+      ).toBe(true);
+      expect(
+        screen.queryByText("Saldo previsto antes da simulação"),
+      ).toBeNull();
+      expect(screen.queryByRole("link", { name: /Estratégia/ })).toBeNull();
+    },
+  );
+
+  it("identifies a manual scenario instead of promoting a positive balance without a complete forecast", async () => {
+    const user = userEvent.setup();
+    const partial = {
+      ...baseline(currentMonth, "10000", null),
+      realizedExpenseCents: "5000",
+    };
+    api.request.mockResolvedValueOnce(partial).mockResolvedValueOnce({
+      ...simulation(currentMonth, "10000", "5000"),
+      ...partial,
+      simulatedBalanceCents: "5000",
+      status: "positive",
+      canSimulateStrategy: true,
+    });
+    render(<FinancialCapacitySimulator month={currentMonth} />);
+    await user.click(
+      screen.getByRole("button", { name: "Simular mudança no mês" }),
+    );
+    expect(await screen.findByText("Realizado até agora")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Despesas do mês"), {
+      target: { value: "5000" },
+    });
+    await user.click(screen.getByRole("button", { name: "Simular" }));
+    const outcome = await screen.findByText("Saldo do cenário informado");
+    expect(outcome.parentElement?.textContent).toContain("50,00");
+    expect(screen.getByText("Previsão incompleta")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Estratégia/ })).toBeNull();
+  });
+
   it("shows an unavailable simulation when no baseline or result can be calculated", async () => {
     const user = userEvent.setup();
     const noData = {
@@ -656,6 +731,7 @@ describe("FinancialCapacitySimulator", () => {
       screen.getByRole("button", { name: "Simular mudança no mês" }),
     );
     const income = await screen.findByLabelText("Renda do mês");
+    expect(screen.queryByText("Realizado até agora")).toBeNull();
     await user.type(income, "10000");
     await user.type(screen.getByLabelText("Despesas do mês"), "5000");
     await user.click(screen.getByRole("button", { name: "Simular" }));

@@ -24,6 +24,8 @@ import { formatCurrencyCents } from "@/lib/portfolio-money";
 
 type CapacityResult = {
   month: string;
+  realizedIncomeCents: string | null;
+  realizedExpenseCents: string | null;
   baselineIncomeCents: string | null;
   baselineExpenseCents: string | null;
   baseBalanceCents: string | null;
@@ -104,6 +106,7 @@ export function FinancialCapacitySimulator({ month }: Props) {
   const newRentSelectionRef = useRef<CurrencyInputSelection | null>(null);
   const [selectionVersion, setSelectionVersion] = useState(0);
   const [simulation, setSimulation] = useState<CapacityResult | null>(null);
+  const [baseline, setBaseline] = useState<CapacityResult | null>(null);
   const [baselineLoading, setBaselineLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const incomeInputRef = useRef<HTMLInputElement>(null);
@@ -113,6 +116,13 @@ export function FinancialCapacitySimulator({ month }: Props) {
   const requestGenerationRef = useRef(0);
   const canSimulate = month >= monthNow();
   const currentSimulation = simulation?.month === month ? simulation : null;
+  const currentBaseline = baseline?.month === month ? baseline : null;
+  const incompleteForecast = currentBaseline?.baseBalanceCents === null;
+  const realizedIncome = currentBaseline?.realizedIncomeCents ?? null;
+  const realizedExpenses = currentBaseline?.realizedExpenseCents ?? null;
+  const showRealized =
+    incompleteForecast &&
+    (realizedIncome !== null || realizedExpenses !== null);
   const incomeInvalid = exceedsMaximum(incomeCents);
   const expensesInvalid = exceedsMaximum(expenseCents);
   const rent = rentAdjustment(expenseCents, currentRentCents, newRentCents);
@@ -189,6 +199,7 @@ export function FinancialCapacitySimulator({ month }: Props) {
         "Não foi possível carregar os valores do mês.",
       );
       if (requestGeneration !== requestGenerationRef.current) return;
+      setBaseline(result);
       setIncomeCents(result.baselineIncomeCents);
       setExpenseCents(result.baselineExpenseCents);
     } catch (error) {
@@ -212,6 +223,9 @@ export function FinancialCapacitySimulator({ month }: Props) {
       setBaselineLoading(false);
       setLoading(false);
       setSimulation(null);
+      setBaseline(null);
+      setIncomeCents(null);
+      setExpenseCents(null);
       setRentMode(false);
       setIncomeLossMode(false);
       setIncomeChangeMode(false);
@@ -314,6 +328,35 @@ export function FinancialCapacitySimulator({ month }: Props) {
               </p>
             ) : (
               <>
+                {showRealized && (
+                  <div className="space-y-2">
+                    <p className="font-medium">Realizado até agora</p>
+                    <dl className="grid grid-cols-2 gap-3 text-sm">
+                      <div>
+                        <dt className="text-muted-foreground">Entradas</dt>
+                        <dd className="font-semibold tabular-nums">
+                          {realizedIncome === null
+                            ? "Sem registro"
+                            : formatCurrencyCents(realizedIncome)}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-muted-foreground">Saídas</dt>
+                        <dd className="font-semibold tabular-nums">
+                          {realizedExpenses === null
+                            ? "Sem registro"
+                            : formatCurrencyCents(realizedExpenses)}
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+                )}
+                {incompleteForecast && (
+                  <p className="text-sm text-muted-foreground">
+                    Não há previsão completa do mês. Para testar um cenário,
+                    informe renda e despesas estimadas.
+                  </p>
+                )}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-2">
                     <Label htmlFor="capacity-month-income">Renda do mês</Label>
@@ -666,7 +709,9 @@ export function FinancialCapacitySimulator({ month }: Props) {
                       </div>
                       <div>
                         <p className="text-xs text-muted-foreground">
-                          Saldo com esses valores
+                          {currentSimulation.baseBalanceCents === null
+                            ? "Saldo do cenário informado"
+                            : "Saldo com esses valores"}
                         </p>
                         <p
                           className={`font-semibold tabular-nums ${currentSimulation.status === "negative" ? "text-status-danger" : ""}`}
@@ -685,9 +730,11 @@ export function FinancialCapacitySimulator({ month }: Props) {
                         <p className="font-medium">
                           {currentSimulation.completeness === "no_data"
                             ? "Sem valores registrados"
-                            : month === monthNow()
-                              ? "Previsões + realizados sem previsão"
-                              : "Somente valores previstos"}
+                            : currentSimulation.baseBalanceCents === null
+                              ? "Previsão incompleta"
+                              : month === monthNow()
+                                ? "Previsões + realizados sem previsão"
+                                : "Somente valores previstos"}
                         </p>
                       </div>
                     </div>
@@ -704,6 +751,7 @@ export function FinancialCapacitySimulator({ month }: Props) {
                     )}
                     {!incomeLossMode &&
                       !incomeChangeMode &&
+                      currentSimulation.baseBalanceCents !== null &&
                       currentSimulation.canSimulateStrategy &&
                       currentSimulation.simulatedBalanceCents && (
                         <Button asChild variant="link" className="h-auto p-0">
