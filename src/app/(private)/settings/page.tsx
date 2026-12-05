@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { getAuthenticatedUser } from "@/infrastructure/auth/authorization";
 import { ScreenerDataSettings } from "@/app/(private)/settings/_components/screener-data-settings";
+import { DataSourceBatch } from "@/app/(private)/settings/_components/data-source-batch";
 import { MarketDataSettings } from "@/app/(private)/settings/_components/market-data-settings";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +27,7 @@ export default async function SettingsPage() {
           </div>
         </div>
         <div className="space-y-5">
+          <DataSourceBatch />
           <ScreenerDataSettings />
           <MarketDataSettings />
         </div>
