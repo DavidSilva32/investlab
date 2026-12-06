@@ -9,13 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  PortfolioTable,
+  type PortfolioTableColumn,
+} from "@/components/portfolio-table";
 
 type ProventoItem = {
   id: string;
@@ -59,6 +55,93 @@ function formattedDate(value: string) {
   return date.format(new Date(`${value.slice(0, 10)}T00:00:00Z`));
 }
 
+function proventoColumns(
+  upcoming: boolean,
+): PortfolioTableColumn<ProventoItem>[] {
+  return [
+    {
+      id: "product",
+      label: "Ativo",
+      width: "17%",
+      mobileRole: "primary",
+      className: "font-medium",
+      value: (item) => item.product,
+      render: (item) => item.product,
+    },
+    {
+      id: "event",
+      label: "Evento",
+      width: "11%",
+      value: (item) => item.eventType,
+      render: (item) => item.eventType,
+    },
+    {
+      id: "date",
+      label: upcoming ? "Previsão" : "Pagamento",
+      width: "10%",
+      mobileRole: "secondary",
+      filterType: "date",
+      value: (item) => item.paymentDate.slice(0, 10),
+      render: (item) => formattedDate(item.paymentDate),
+    },
+    {
+      id: "institution",
+      label: "Instituição",
+      width: "15%",
+      value: (item) => item.institution,
+      render: (item) => item.institution ?? "—",
+    },
+    {
+      id: "quantity",
+      label: "Quantidade",
+      width: "10%",
+      className: "text-right tabular-nums",
+      value: (item) => Number(item.quantity),
+      render: (item) => number.format(Number(item.quantity)),
+    },
+    {
+      id: "unitPrice",
+      label: "Preço unitário",
+      width: "12%",
+      filterType: "currency",
+      className: "text-right tabular-nums",
+      value: (item) => Number(item.unitPrice),
+      render: (item) => money.format(Number(item.unitPrice)),
+    },
+    {
+      id: "netValue",
+      label: "Valor líquido",
+      width: "11%",
+      mobileRole: "value",
+      filterType: "currency",
+      className: "text-right font-medium tabular-nums",
+      value: (item) => Number(item.netValue),
+      render: (item) => money.format(Number(item.netValue)),
+    },
+    {
+      id: "source",
+      label: "Origem",
+      width: "14%",
+      className: "text-xs text-muted-foreground",
+      value: (item) => item.fileName,
+      render: (item) => (
+        <>
+          <span
+            className="block wrap-anywhere md:truncate"
+            title={item.fileName}
+          >
+            {item.fileName}
+          </span>
+          <span>{dateTime.format(new Date(item.importedAt))}</span>
+        </>
+      ),
+    },
+  ];
+}
+
+const receivedColumns = proventoColumns(false);
+const upcomingColumns = proventoColumns(true);
+
 function ProventoTable({
   title,
   items,
@@ -69,66 +152,22 @@ function ProventoTable({
   upcoming: boolean;
 }) {
   return (
-    <Card>
+    <Card className="min-w-0" role="region" aria-label={title}>
       <CardHeader className="pb-3">
         <CardTitle className="text-lg">{title}</CardTitle>
       </CardHeader>
-      <CardContent>
-        {items.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            {upcoming
+      <CardContent className="px-0">
+        <PortfolioTable
+          columns={upcoming ? upcomingColumns : receivedColumns}
+          rows={items}
+          emptyMessage={
+            upcoming
               ? "A B3 não informou proventos previstos nos arquivos importados."
-              : "Nenhum provento recebido foi importado ainda."}
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <Table className="min-w-[54rem]">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Ativo</TableHead>
-                  <TableHead>Evento</TableHead>
-                  <TableHead>{upcoming ? "Previsão" : "Pagamento"}</TableHead>
-                  <TableHead>Instituição</TableHead>
-                  <TableHead className="text-right">Quantidade</TableHead>
-                  <TableHead className="text-right">Preço unitário</TableHead>
-                  <TableHead className="text-right">Valor líquido</TableHead>
-                  <TableHead>Origem</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {items.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell className="min-w-48 font-medium">
-                      {item.product}
-                    </TableCell>
-                    <TableCell>{item.eventType}</TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {formattedDate(item.paymentDate)}
-                    </TableCell>
-                    <TableCell className="min-w-52">
-                      {item.institution ?? "—"}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {number.format(Number(item.quantity))}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {money.format(Number(item.unitPrice))}
-                    </TableCell>
-                    <TableCell className="text-right font-medium tabular-nums">
-                      {money.format(Number(item.netValue))}
-                    </TableCell>
-                    <TableCell className="max-w-56 text-xs text-muted-foreground">
-                      <span className="block truncate" title={item.fileName}>
-                        {item.fileName}
-                      </span>
-                      <span>{dateTime.format(new Date(item.importedAt))}</span>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
+              : "Nenhum provento recebido foi importado ainda."
+          }
+          initialSort={{ id: "date", direction: "desc" }}
+          preservePageOnRowsChange
+        />
       </CardContent>
     </Card>
   );
