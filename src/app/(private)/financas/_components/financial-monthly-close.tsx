@@ -82,15 +82,45 @@ export function FinancialMonthlyClose({
 
   return (
     <Card>
-      <CardContent className="p-4 sm:p-5">
-        <Collapsible>
+      <CardContent className="space-y-3 p-4 sm:p-5">
+        <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 className="font-semibold">Fechamento do mês</h2>
+          <p className="text-xs text-muted-foreground">
+            {displayMonth(month)} ·{" "}
+            {monthInProgress ? "Resumo parcial" : "Resumo dos registros"}
+          </p>
+        </header>
+        <section aria-label="Realizado" className="space-y-1">
+          <h3 className="text-sm font-medium">Realizado</h3>
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="min-w-0">
+              <dt className="text-xs text-muted-foreground">Entradas</dt>
+              <dd className="break-words font-medium tabular-nums">
+                {displayAmount(summary.realizedIncome)}
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-xs text-muted-foreground">Saídas</dt>
+              <dd className="break-words font-medium tabular-nums">
+                {displayAmount(summary.realizedExpenses)}
+              </dd>
+            </div>
+            <div className="col-span-2 min-w-0 border-t pt-2 sm:col-span-1 sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0">
+              <dt className="text-xs text-muted-foreground">Saldo</dt>
+              <dd className="break-words text-xl font-semibold tabular-nums">
+                {displayAmount(summary.recordedBalance)}
+              </dd>
+            </div>
+          </dl>
+        </section>
+        <Collapsible className="border-t pt-1">
           <CollapsibleTrigger asChild>
             <Button
               type="button"
               variant="ghost"
-              className="group min-h-11 w-full justify-between px-2 text-left text-base font-semibold"
+              className="group min-h-11 w-full justify-between px-2 text-left text-sm font-medium"
             >
-              Fechamento do mês
+              Ver detalhes do fechamento
               <ChevronDown
                 aria-hidden="true"
                 className="transition-transform group-data-[state=open]:rotate-180"
@@ -98,10 +128,6 @@ export function FinancialMonthlyClose({
             </Button>
           </CollapsibleTrigger>
           <CollapsibleContent className="mt-4 space-y-4 text-sm">
-            <p className="text-muted-foreground">
-              {displayMonth(month)} ·{" "}
-              {monthInProgress ? "Resumo parcial" : "Resumo dos registros"}
-            </p>
             <section
               aria-label="Conferência do mês"
               className="space-y-1 rounded-lg border p-3"
@@ -153,51 +179,26 @@ export function FinancialMonthlyClose({
                 </p>
               )}
             </section>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <section className="min-w-0 rounded-lg border bg-muted/20 p-3">
-                <h3 className="font-medium">Realizado</h3>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Diferença registrada
-                </p>
-                <p className="break-words text-2xl font-semibold tabular-nums">
-                  {displayAmount(summary.recordedBalance)}
-                </p>
-                <dl className="mt-2 space-y-1">
-                  <div className="flex flex-wrap justify-between gap-x-2">
-                    <dt className="text-muted-foreground">Entradas</dt>
+            <section className="min-w-0 rounded-lg border bg-muted/20 p-3">
+              <h3 className="font-medium">Previsão registrada</h3>
+              <dl className="mt-2 space-y-1.5">
+                {[
+                  ["Entradas", summary.expectedIncome],
+                  ["Saídas", summary.expectedExpenses],
+                  ["Diferença", summary.expectedBalance],
+                ].map(([label, value]) => (
+                  <div
+                    key={label}
+                    className="flex flex-wrap items-baseline justify-between gap-x-2"
+                  >
+                    <dt className="text-muted-foreground">{label}</dt>
                     <dd className="font-medium tabular-nums">
-                      {displayAmount(summary.realizedIncome)}
+                      {displayAmount(value)}
                     </dd>
                   </div>
-                  <div className="flex flex-wrap justify-between gap-x-2">
-                    <dt className="text-muted-foreground">Saídas</dt>
-                    <dd className="font-medium tabular-nums">
-                      {displayAmount(summary.realizedExpenses)}
-                    </dd>
-                  </div>
-                </dl>
-              </section>
-              <section className="min-w-0 rounded-lg border bg-muted/20 p-3">
-                <h3 className="font-medium">Previsão registrada</h3>
-                <dl className="mt-2 space-y-1.5">
-                  {[
-                    ["Entradas", summary.expectedIncome],
-                    ["Saídas", summary.expectedExpenses],
-                    ["Diferença", summary.expectedBalance],
-                  ].map(([label, value]) => (
-                    <div
-                      key={label}
-                      className="flex flex-wrap items-baseline justify-between gap-x-2"
-                    >
-                      <dt className="text-muted-foreground">{label}</dt>
-                      <dd className="font-medium tabular-nums">
-                        {displayAmount(value)}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </section>
-            </div>
+                ))}
+              </dl>
+            </section>
             <section className="border-t pt-3">
               <h3 className="font-medium">O que mudou nas despesas</h3>
               {previous && (

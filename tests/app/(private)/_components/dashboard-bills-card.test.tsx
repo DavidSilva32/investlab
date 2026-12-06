@@ -14,13 +14,13 @@ afterEach(() => {
   request.mockReset();
 });
 
-function show() {
+function show(variant?: "summary" | "details") {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   render(
     <QueryClientProvider client={client}>
-      <DashboardBillsCard />
+      <DashboardBillsCard variant={variant} />
     </QueryClientProvider>,
   );
 }
@@ -55,6 +55,11 @@ it("labels projection, includes direct links, keeps the list short and lets the 
   ).toBe("/financas?mes=2026-12&lancamento=bill%200");
   const recurring = screen.getByRole("link", { name: /^Conta semanal/ });
   expect(recurring.textContent).toContain("Recorrência prevista");
+  expect(recurring.textContent).toMatch(/39,90/);
+  const target = screen.getByRole("region", { name: "Contas a pagar" });
+  expect(target.id).toBe("contas-a-pagar");
+  expect(target.getAttribute("tabindex")).toBe("-1");
+
   expect(recurring.getAttribute("href")).toBe(
     "/financas?mes=2027-01&gerenciar=recorrencias&recorrencia=weekly",
   );
@@ -139,4 +144,50 @@ it("uses the right column for the extra bills when only one group has items", as
     .closest('div[data-state="closed"]');
   expect(content?.className).toContain("xl:data-[state=closed]:block");
   expect(content?.textContent).toContain("Conta futura 4");
+});
+
+it("summarizes bill counts without exposing rows and links to the keyboard-focusable details", async () => {
+  const user = userEvent.setup();
+  const bill: FinancialBill = {
+    id: "sample",
+    source: "entry",
+    description: "Conta de exemplo",
+    amount: "39.90",
+    dueDate: "2027-01-02",
+  };
+  request.mockResolvedValue({
+    overdueSince: "2026-01-01",
+    through: "2027-01-07",
+    overdue: [bill, { ...bill, id: "second" }],
+    upcoming: [bill],
+  });
+  show("summary");
+  const link = await screen.findByRole("link", { name: "Ver contas a pagar" });
+  expect(link.getAttribute("href")).toBe("/financas#contas-a-pagar");
+  expect(screen.getByText("Vencidas").nextElementSibling?.textContent).toBe(
+    "2",
+  );
+  expect(
+    screen.getByText("Hoje e próximos 7 dias").nextElementSibling?.textContent,
+  ).toBe("1");
+  expect(screen.queryByText("Conta de exemplo")).toBeNull();
+  expect(screen.queryByText(/39,90/)).toBeNull();
+  expect(screen.queryByText(/Vencidas desde/)).toBeNull();
+  await user.tab();
+  expect(document.activeElement).toBe(link);
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("does not add a details link to an empty home summary", async () => {
+  request.mockResolvedValue({
+    overdueSince: "2026-01-01",
+    through: "2027-01-07",
+    overdue: [],
+    upcoming: [],
+  });
+  show("summary");
+  expect(
+    await screen.findByText("Nenhuma conta pendente nesse período."),
+  ).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "Ver contas a pagar" })).toBeNull();
 });

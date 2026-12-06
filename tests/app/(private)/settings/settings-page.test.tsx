@@ -41,9 +41,9 @@ describe("SettingsPage", () => {
     expect(
       screen.getByRole("heading", { name: "Fontes de dados" }),
     ).toBeTruthy();
-    expect(container.querySelector("main > div")?.className).toContain(
-      "max-w-6xl",
-    );
+    const content = container.querySelector("main > div");
+    expect(content?.classList.contains("@container")).toBe(true);
+    expect(content?.classList.contains("max-w-6xl")).toBe(false);
     expect(
       screen.getByRole("heading", { name: "Balanços e cotações" }),
     ).toBeTruthy();
@@ -54,8 +54,13 @@ describe("SettingsPage", () => {
     ).toBeTruthy();
     const panels = container.querySelectorAll("main section");
     expect(panels).toHaveLength(2);
-    expect(screen.getByText("Atualização geral")).toBeTruthy();
-    expect(panels[0]?.parentElement?.className).toContain("space-y-5");
+    const grid = panels[0]?.parentElement;
+    expect(grid?.classList.contains("grid")).toBe(true);
+    expect(grid?.classList.contains("@min-[64rem]:grid-cols-2")).toBe(true);
+    expect(panels[1]?.parentElement).toBe(grid);
+    expect(grid?.previousElementSibling).toBe(
+      screen.getByText("Atualização geral"),
+    );
     expect(screen.getByText("Dados da CVM")).toBeTruthy();
     expect(screen.getByText("Dados de mercado")).toBeTruthy();
   });
