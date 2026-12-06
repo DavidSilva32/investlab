@@ -236,7 +236,9 @@ export function PortfolioProventos() {
                 Recebidos no arquivo mais recente
               </p>
               <p className="text-xl font-semibold tabular-nums">
-                {money.format(latestImports.received?.total ?? 0)}
+                {latestImports.received
+                  ? money.format(latestImports.received.total)
+                  : "Sem arquivo"}
               </p>
               <p className="text-xs text-muted-foreground">
                 {latestImports.received
@@ -270,7 +272,9 @@ export function PortfolioProventos() {
                 A receber no arquivo mais recente
               </p>
               <p className="text-xl font-semibold tabular-nums">
-                {money.format(latestImports.upcoming?.total ?? 0)}
+                {latestImports.upcoming
+                  ? money.format(latestImports.upcoming.total)
+                  : "Sem arquivo"}
               </p>
               <p className="text-xs text-muted-foreground">
                 {latestImports.upcoming

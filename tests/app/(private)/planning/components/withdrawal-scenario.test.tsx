@@ -52,6 +52,45 @@ describe("withdrawal scenario calculator", () => {
     ).toBeTruthy();
   });
 
+  it("preserves all premises across the outer collapse and clears stale results when the expense changes", () => {
+    start();
+    const outer = screen.getByRole("button", {
+      name: "Simular independência financeira",
+    });
+    fireEvent.change(screen.getByLabelText("Quanto você precisa por mês?"), {
+      target: { value: "3.000" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "4%" }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Calcular por quanto tempo meu saldo dura",
+      }),
+    );
+    fireEvent.change(screen.getByLabelText("Outra renda mensal líquida"), {
+      target: { value: "1000" },
+    });
+    fireEvent.change(screen.getByLabelText("Saldo separado para gastar"), {
+      target: { value: "9000" },
+    });
+    submit();
+    fireEvent.click(outer);
+    fireEvent.click(outer);
+    for (const [label, value] of [
+      ["Quanto você precisa por mês?", "3.000"],
+      ["Retirada por ano (%)", "4"],
+      ["Outra renda mensal líquida", "1000"],
+      ["Saldo separado para gastar", "9000"],
+    ])
+      expect(screen.getByLabelText(label)).toHaveProperty("value", value);
+    expect(screen.getByText(/4 meses completos/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Quanto você precisa por mês?"), {
+      target: { value: "2.000" },
+    });
+    expect(screen.queryByText("Patrimônio necessário no cenário")).toBeNull();
+    submit();
+    expect(screen.getByText(/R\$\s*600\.000,00/)).toBeTruthy();
+  });
+
   it("shows missing cost and rate without presenting a zero result", () => {
     start();
     submit();

@@ -44,7 +44,7 @@ import {
   financialEntryCsv,
   downloadFinancialEntryCsv,
 } from "@/lib/financial-entry-csv";
-import { apiRequest } from "@/lib/api-client";
+import { ApiError, apiRequest } from "@/lib/api-client";
 import type { StatementImportReview } from "@/lib/financial-statement-import-receipt";
 import { queryKeys } from "@/lib/query-keys";
 import { formatCurrency } from "@/lib/utils";
@@ -57,7 +57,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useAdminSupportView } from "@/components/app-shell";
+import {
+  useAdminSupportView,
+  useShellAuthenticatedUserId,
+} from "@/components/app-shell";
 
 type Kind = "INCOME" | "EXPENSE";
 type Category = { id: string; kind: Kind; name: string; active: boolean };
@@ -118,6 +121,7 @@ type CategoryContribution = {
   originalAmount: string;
 };
 type Overview = {
+  month: string;
   categoryContributions?: Record<
     FinancialCategorySelection["kind"],
     CategoryContribution[]
@@ -226,6 +230,8 @@ export function FinancialOverview() {
   const searchParams = useSearchParams();
   const supportView = useAdminSupportView();
   const canEdit = supportView === false;
+  const authenticatedUserId = useShellAuthenticatedUserId();
+  const ownScope = canEdit ? authenticatedUserId : undefined;
   const monthParam = searchParams.get("mes");
   const targetEntry = searchParams.get("lancamento");
   const [month, setMonth] = useState(() => financeMonth(monthParam));
@@ -310,14 +316,28 @@ export function FinancialOverview() {
     () => setEditingRecurrenceId(null),
     [],
   );
+  const overviewKey = ownScope
+    ? [...queryKeys.finances.overview(month), { owner: ownScope }]
+    : queryKeys.finances.overview(month);
   const overview = useQuery({
-    queryKey: queryKeys.finances.overview(month),
-    queryFn: () =>
-      apiRequest<Overview>(
-        `/api/finance-overview?month=${month}`,
-        undefined,
-        "Não foi possível carregar o fluxo financeiro.",
-      ),
+    queryKey: overviewKey,
+    queryFn: async () => {
+      try {
+        return await apiRequest<Overview>(
+          `/api/finance-overview?month=${month}`,
+          ownScope
+            ? { headers: { "x-finance-expected-owner": ownScope } }
+            : undefined,
+          "Não foi possível carregar o fluxo financeiro.",
+        );
+      } catch (error) {
+        if (ownScope && error instanceof ApiError && error.status === 403) {
+          // Do not revive a rejected account's last data on a later network failure.
+          client.setQueryData(overviewKey, null);
+        }
+        throw error;
+      }
+    },
   });
   const entryDialogOpen =
     canEdit &&
@@ -332,7 +352,17 @@ export function FinancialOverview() {
         "Não foi possível carregar as recorrências.",
       ),
   });
-  const data = overview.data;
+  const transientFailure =
+    overview.error instanceof ApiError &&
+    (overview.error.status === 0 || overview.error.status >= 500);
+  const showingStaleOverview =
+    overview.isError &&
+    Boolean(ownScope) &&
+    !overview.isPlaceholderData &&
+    overview.data?.month === month &&
+    transientFailure;
+  const data =
+    overview.isError && !showingStaleOverview ? undefined : overview.data;
   const allEntries = data?.entries ?? [];
   const categoryRows = categoryFocus
     ? (data?.categoryContributions?.[categoryFocus.kind].filter(
@@ -507,7 +537,7 @@ export function FinancialOverview() {
             />
           ))}
         </div>
-      ) : overview.isError ? (
+      ) : !data ? (
         <Card>
           <CardContent className="flex flex-col items-start gap-3 p-6">
             <p role="alert" className="text-sm text-destructive">
@@ -522,6 +552,24 @@ export function FinancialOverview() {
         </Card>
       ) : (
         <>
+          {showingStaleOverview && (
+            <Card>
+              <CardContent className="flex flex-col items-start gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <p role="status" className="text-sm">
+                  Não foi possível atualizar este mês. Os dados exibidos podem
+                  estar desatualizados.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={overview.isFetching}
+                  onClick={() => void overview.refetch()}
+                >
+                  Tentar novamente
+                </Button>
+              </CardContent>
+            </Card>
+          )}
           <div className="grid gap-3 sm:grid-cols-3">
             {[
               {
@@ -832,9 +880,9 @@ export function FinancialOverview() {
             key={`close:${month}`}
             month={month}
             monthInProgress={month >= monthNow()}
-            summary={overview.data.summary}
+            summary={data.summary}
             expenses={data?.categoryBreakdown?.expenses ?? []}
-            previous={overview.data.previousExpenseBreakdown}
+            previous={data.previousExpenseBreakdown}
             lastRegisteredOn={latestRecordedEntryDate(month, allEntries)}
             declaredStatementPeriods={data?.declaredStatementPeriods}
             monthlyActions={
@@ -870,9 +918,9 @@ export function FinancialOverview() {
         key={editingEntry?.id ?? (entryDraft ? "copy-entry" : "new-entry")}
         open={entryDialogOpen}
         onOpenChange={handleEntryOpenChange}
-        categories={overview.data?.categories ?? []}
+        categories={data?.categories ?? []}
         categoryStatus={
-          overview.data
+          data
             ? undefined
             : overview.isError && !overview.isFetching
               ? { state: "error", retry: () => void overview.refetch() }
@@ -900,7 +948,7 @@ export function FinancialOverview() {
           recurrences.error instanceof Error ? recurrences.error.message : null
         }
         retry={() => void recurrences.refetch()}
-        categories={overview.data?.categories ?? []}
+        categories={data?.categories ?? []}
         onSaved={() => {
           void invalidateFinances(client);
         }}
@@ -911,7 +959,7 @@ export function FinancialOverview() {
       <FinancialStatementImportDialog
         open={statementImportOpen}
         onOpenChange={setStatementImportOpen}
-        categories={overview.data?.categories ?? []}
+        categories={data?.categories ?? []}
         onImported={() => void invalidateFinances(client)}
         keepReviewMonth={reviewImportMonth}
         renderMonthSummary={(importedMonth) => (

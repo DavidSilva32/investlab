@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
@@ -96,7 +97,7 @@ it("shows only audit metadata and applies date, action and actor filters", async
           supportReason: null,
         },
       ],
-      hasMore: true,
+      nextCursor: "fixture-cursor",
     }),
   );
   await screen.findByText("Pedido de ajuda");
@@ -115,7 +116,9 @@ it("shows only audit metadata and applies date, action and actor filters", async
   expect(screen.getAllByText("Administrador removido")).toHaveLength(2);
   expect(screen.getByText("Concluída")).toBeTruthy();
   expect(screen.getByText("Não realizada")).toBeTruthy();
-  expect(screen.getByText(/Mostrando as 50/)).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Ver ações anteriores" }),
+  ).toBeTruthy();
 
   fireEvent.change(screen.getByLabelText("De"), {
     target: { value: "01/12/2026" },
@@ -194,4 +197,52 @@ it("does not search with an inverted range", async () => {
     false,
   );
   expect(screen.queryByRole("status")).toBeNull();
+});
+
+it("keeps the first page and resets the cursor when filters change", async () => {
+  const user = userEvent.setup();
+  const rows = Array.from({ length: 50 }, (_, index) => ({
+    ...action,
+    id: String(index + 2),
+    actorName: `Admin fictício ${index + 2}`,
+  }));
+  const request = mount((url) => {
+    if (url.includes("cursor=")) {
+      return Response.json({
+        events: [{ ...action, id: "1", actorName: "Anterior" }],
+        nextCursor: null,
+      });
+    }
+    return Response.json({ events: rows, nextCursor: "fixture-cursor" });
+  });
+  await within(
+    await screen.findByRole("list", { name: "Ações administrativas" }),
+  ).findByText("Admin fictício 51");
+  await user.click(
+    screen.getByRole("button", { name: "Ver ações anteriores" }),
+  );
+  expect(
+    await within(
+      screen.getByRole("list", { name: "Ações administrativas" }),
+    ).findByText("Anterior"),
+  ).toBeTruthy();
+  expect(screen.getAllByRole("listitem")).toHaveLength(51);
+  expect(
+    screen.queryByRole("button", { name: "Ver ações anteriores" }),
+  ).toBeNull();
+  await user.selectOptions(
+    screen.getAllByRole("combobox")[0]!,
+    "SUPPORT_STARTED",
+  );
+  await waitFor(() =>
+    expect(request.mock.calls.at(-1)?.[0]).toBe(
+      "/api/admin/audit?action=SUPPORT_STARTED",
+    ),
+  );
+  expect(screen.queryByText("Anterior")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Limpar filtros" }));
+  await waitFor(() =>
+    expect(request.mock.calls.at(-1)?.[0]).toBe("/api/admin/audit?"),
+  );
+  expect(screen.queryByText("Anterior")).toBeNull();
 });

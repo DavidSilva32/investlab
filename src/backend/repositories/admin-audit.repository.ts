@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, lt } from "drizzle-orm";
+import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 import {
   adminAuditPageSize,
   adminAuditRetentionStart,
@@ -21,6 +21,7 @@ export type AdminAuditFilters = {
   from?: Date;
   until?: Date;
   actorId?: string;
+  olderThanId?: string;
   action?: AdminAuditAction;
 };
 
@@ -75,6 +76,13 @@ export class AdminAuditRepository {
       .where(
         and(
           gte(adminAuditEvents.occurredAt, start),
+          filter.olderThanId
+            ? sql`(${adminAuditEvents.occurredAt}, ${adminAuditEvents.id}) < (
+                SELECT anchor."occurredAt", anchor.id
+                FROM ${adminAuditEvents} AS anchor
+                WHERE anchor.id = ${filter.olderThanId}::uuid
+              )`
+            : undefined,
           filter.until
             ? lt(adminAuditEvents.occurredAt, filter.until)
             : undefined,
@@ -88,9 +96,14 @@ export class AdminAuditRepository {
       )
       .orderBy(desc(adminAuditEvents.occurredAt), desc(adminAuditEvents.id))
       .limit(adminAuditPageSize + 1);
+    const events = rows.slice(0, adminAuditPageSize);
+    const hasMore = rows.length > adminAuditPageSize;
     return {
-      events: rows.slice(0, adminAuditPageSize),
-      hasMore: rows.length > adminAuditPageSize,
+      events,
+      hasMore,
+      nextCursor: hasMore
+        ? Buffer.from(events[adminAuditPageSize - 1]!.id).toString("base64url")
+        : null,
     };
   }
 

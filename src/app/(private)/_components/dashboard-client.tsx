@@ -1,6 +1,7 @@
 "use client";
 
 import type { DashboardObjective } from "@/app/(private)/_components/dashboard-destinations-overview";
+import { DashboardB3ImportSheet } from "@/app/(private)/_components/dashboard-b3-import-sheet";
 import { DashboardBillsCard } from "@/app/(private)/_components/dashboard-bills-card";
 import { DashboardGoalChooser } from "@/app/(private)/_components/dashboard-goal-chooser";
 import { DashboardSummary } from "@/app/(private)/_components/dashboard-summary";
@@ -15,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { LoaderCircle } from "lucide-react";
 import type { PortfolioPosition } from "@/app/(private)/portfolio/_components/portfolio-overview";
 import type { PortfolioInsights } from "@/lib/portfolio-insights";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   usePortfolioObjectives,
@@ -41,10 +42,6 @@ export function DashboardClient({
   });
   const [importOpen, setImportOpen] = useState(false);
   const [deepLinkDismissed, setDeepLinkDismissed] = useState(false);
-  useEffect(() => {
-    if (openImportOnLoad && supportView === false)
-      router.replace("/dashboard", { scroll: false });
-  }, [openImportOnLoad, router, supportView]);
   const effectiveImportOpen =
     supportView === false &&
     (importOpen || (openImportOnLoad && !deepLinkDismissed));
@@ -122,6 +119,30 @@ export function DashboardClient({
           indisponíveis até a confirmação.
         </p>
       )}
+      {supportView === false && (
+        <>
+          {!overview && (
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11"
+              onClick={() => setImportOpen(true)}
+            >
+              Importar arquivo da B3
+            </Button>
+          )}
+          <DashboardB3ImportSheet
+            open={effectiveImportOpen}
+            onOpenChange={(open) => {
+              setImportOpen(open);
+              if (!open && effectiveImportOpen && openImportOnLoad) {
+                setDeepLinkDismissed(true);
+                router.replace("/dashboard", { scroll: false });
+              }
+            }}
+          />
+        </>
+      )}
       {overview && (
         <DashboardSummary
           {...overview}
@@ -156,11 +177,7 @@ export function DashboardClient({
             })
           }
           onOpenImport={() => setImportOpen(true)}
-          importOpen={effectiveImportOpen}
-          onImportOpenChange={(open) => {
-            if (!open && openImportOnLoad) setDeepLinkDismissed(true);
-            setImportOpen(open);
-          }}
+          onImportOpenChange={setImportOpen}
           supportReadOnly={supportView === true}
           supportChecking={supportView === null}
           supportCheckError={supportCheckError}

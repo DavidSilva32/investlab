@@ -30,8 +30,8 @@ function AmountInput({
   id: string;
   label: string;
   optional?: boolean;
-  value?: string;
-  onChange?: (value: string) => void;
+  value: string;
+  onChange: (value: string) => void;
 }) {
   return (
     <div className="space-y-2">
@@ -53,11 +53,7 @@ function AmountInput({
           maxLength={19}
           required={!optional}
           value={value}
-          onChange={
-            onChange
-              ? (event) => onChange(event.currentTarget.value)
-              : undefined
-          }
+          onChange={(event) => onChange(event.currentTarget.value)}
           className="pl-10"
         />
       </div>
@@ -66,6 +62,7 @@ function AmountInput({
 }
 
 export function WithdrawalScenarioCalculator() {
+  const [monthlyCost, setMonthlyCost] = useState("");
   const [annualRate, setAnnualRate] = useState("");
   const [result, setResult] = useState<WithdrawalScenario>();
   const [includeCoverage, setIncludeCoverage] = useState(false);
@@ -74,14 +71,12 @@ export function WithdrawalScenarioCalculator() {
 
   function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const text = (key: string) => String(data.get(key) ?? "");
     setResult(
       simulateWithdrawalScenario({
-        monthlyCost: text("withdrawal-cost"),
+        monthlyCost,
         annualRate,
-        monthlyIncome: text("withdrawal-income"),
-        temporaryBalance: text("withdrawal-balance"),
+        monthlyIncome: includeCoverage ? monthlyIncome : "",
+        temporaryBalance: includeCoverage ? temporaryBalance : "",
       }),
     );
   }
@@ -113,6 +108,8 @@ export function WithdrawalScenarioCalculator() {
             <AmountInput
               id="withdrawal-cost"
               label="Quanto você precisa por mês?"
+              value={monthlyCost}
+              onChange={setMonthlyCost}
             />
             <div className="space-y-2">
               <label className="text-sm font-medium" htmlFor="withdrawal-rate">

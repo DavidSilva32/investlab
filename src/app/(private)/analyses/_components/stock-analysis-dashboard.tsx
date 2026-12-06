@@ -157,9 +157,11 @@ function hasPeriodCoverage(history: StockAnalysis["history"], days: number) {
 export function StockAnalysisDashboard({
   initialTicker = "",
   recentTickerScope,
+  active = true,
 }: {
   initialTicker?: string;
   recentTickerScope?: string;
+  active?: boolean;
 }) {
   const recentTickerStore = useMemo(
     () => createRecentTickerStore(recentTickerScope),
@@ -187,10 +189,14 @@ export function StockAnalysisDashboard({
     dataUpdatedAt: 0,
     intervalMs: 2_000,
   });
+  const activeRef = useRef(active);
+  useEffect(() => {
+    activeRef.current = active;
+  }, [active]);
   const [days, setDays] = useState<number | null>(null);
   const analysisQuery = useQuery({
     queryKey: queryKeys.analyses.stock(selectedTicker.toUpperCase()),
-    enabled: Boolean(selectedTicker),
+    enabled: active && Boolean(selectedTicker),
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     refetchOnMount: false,
@@ -204,6 +210,7 @@ export function StockAnalysisDashboard({
       return data;
     },
     refetchInterval: (query) => {
+      if (!active) return false;
       const current = query.state.data;
       if (
         current?.marketRateLimited ||
@@ -247,6 +254,7 @@ export function StockAnalysisDashboard({
   const cvmQuery = useQuery({
     queryKey: cvmQueryKey(analysisTicker, limitedCnpj),
     enabled: Boolean(
+      active &&
       analysisTicker &&
       limitedCnpj &&
       analysisQuery.data?.fundamentalsRefresh &&
@@ -262,7 +270,9 @@ export function StockAnalysisDashboard({
         "Não foi possível consultar os balanços da CVM.",
       ),
     refetchInterval: ({ state }) =>
-      state.data?.fundamentalsRefresh?.status === "running" && !state.error
+      active &&
+      state.data?.fundamentalsRefresh?.status === "running" &&
+      !state.error
         ? 3_000
         : false,
   });
@@ -295,6 +305,7 @@ export function StockAnalysisDashboard({
     const currentAnalysis = analysisQuery.data;
     const ticker = selectedTicker.toUpperCase();
     if (
+      !active ||
       !currentAnalysis ||
       currentAnalysis.ticker.toUpperCase() !== ticker ||
       currentAnalysis.historyStatus !== "empty" ||
@@ -302,7 +313,7 @@ export function StockAnalysisDashboard({
     )
       return;
     void refetchHistory();
-  }, [analysisQuery.data, refetchHistory, selectedTicker]);
+  }, [active, analysisQuery.data, refetchHistory, selectedTicker]);
   const marketAnalysis = selectedTicker ? (analysisQuery.data ?? null) : null;
   const cvmSnapshot = cvmQuery.data;
   const analysis = useMemo(
@@ -429,15 +440,14 @@ export function StockAnalysisDashboard({
           { method: "POST" },
           "Não foi possível iniciar a atualização dos fundamentos.",
         );
-        if (limitedCnpj) {
+        if (limitedCnpj && activeRef.current) {
           await queryClient.cancelQueries({
             queryKey: cvmQueryKey(normalizedTicker, limitedCnpj),
             exact: true,
           });
-          await refetchCvm();
-        } else {
-          await refetchAnalysis();
         }
+        if (!activeRef.current) return;
+        await (limitedCnpj ? refetchCvm() : refetchAnalysis());
       } catch {
         setRefreshRequestErrorTicker(normalizedTicker);
       }
@@ -449,6 +459,7 @@ export function StockAnalysisDashboard({
     const current = analysisQuery.data;
     const ticker = selectedTicker.toUpperCase();
     if (
+      !active ||
       !current ||
       (current.marketRateLimited && !current.cnpj) ||
       current.ticker.toUpperCase() !== ticker ||
@@ -459,7 +470,7 @@ export function StockAnalysisDashboard({
       return;
     fundamentalsRefreshRequests.current.add(ticker);
     void requestFundamentalsRefresh(ticker);
-  }, [analysisQuery.data, requestFundamentalsRefresh, selectedTicker]);
+  }, [active, analysisQuery.data, requestFundamentalsRefresh, selectedTicker]);
 
   useEffect(() => {
     const queryError = analysisQuery.error;
@@ -517,6 +528,7 @@ export function StockAnalysisDashboard({
           }
         : undefined);
     if (
+      !active ||
       !ticker ||
       analysisHistory?.marketRateLimited ||
       (currentHistory?.ticker ?? analysisHistory?.ticker)?.toUpperCase() !==
@@ -551,6 +563,7 @@ export function StockAnalysisDashboard({
       automaticHistoryRetryTimer.current = null;
     };
   }, [
+    active,
     historyRetryQuery.data,
     historyRetryQuery.error,
     analysisQuery.data,
@@ -695,9 +708,9 @@ export function StockAnalysisDashboard({
     }
   }, [analysisQuery.data, hasContent, recentTickerStore]);
 
-  const search = (
+  const search = active ? (
     <AnalysisStockSearch ticker={selectedTicker} onSelect={selectTicker} />
-  );
+  ) : null;
   if (loading)
     return (
       <div className="space-y-4">

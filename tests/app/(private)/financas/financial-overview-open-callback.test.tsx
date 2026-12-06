@@ -20,7 +20,10 @@ vi.mock("@/lib/api-client", () => ({
   },
   apiRequest: (url: string, ...args: unknown[]) => api.request(url, ...args),
 }));
-vi.mock("@/components/app-shell", () => ({ useAdminSupportView: () => false }));
+vi.mock("@/components/app-shell", () => ({
+  useAdminSupportView: () => false,
+  useShellAuthenticatedUserId: () => undefined,
+}));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams("mes=2026-10"),
   useRouter: () => ({ replace: vi.fn() }),

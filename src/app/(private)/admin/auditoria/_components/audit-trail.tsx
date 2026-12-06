@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
 import { ListChecks, SlidersHorizontal } from "lucide-react";
 import {
   adminAuditActionLabels,
@@ -37,7 +37,11 @@ type Event = {
   result: AdminAuditResult;
   supportReason: AdminSupportReason | null;
 };
-type State = { events: Event[]; hasMore: boolean; retentionDays: number };
+type State = {
+  events: Event[];
+  nextCursor: string | null;
+  retentionDays: number;
+};
 type Filters = { from: string; through: string; action: string; actor: string };
 const empty: Filters = { from: "", through: "", action: "", actor: "" };
 const timestamp = new Intl.DateTimeFormat("pt-BR", {
@@ -54,23 +58,38 @@ export function AuditTrail() {
   const [filters, setFilters] = useState<Filters>(empty);
   const [actorOptions, setActorOptions] = useState<Event[]>([]);
   const [datePickerReset, setDatePickerReset] = useState(0);
+  const [filterRevision, setFilterRevision] = useState(0);
+  function changeFilters(next: Filters) {
+    setFilters(next);
+    setFilterRevision((current) => current + 1);
+  }
   const invalidRange = Boolean(
     filters.from && filters.through && filters.from > filters.through,
   );
-  const events = useQuery({
+  const queryKey = ["admin", "audit", filters, filterRevision] as const;
+  const events = useInfiniteQuery<
+    State,
+    Error,
+    InfiniteData<State>,
+    typeof queryKey,
+    string | null
+  >({
     enabled: !invalidRange,
-    queryKey: ["admin", "audit", filters],
-    queryFn: () => {
+    queryKey,
+    initialPageParam: null,
+    getNextPageParam: (page) => page.nextCursor,
+    queryFn: ({ pageParam }) => {
       const params = new URLSearchParams(
         Object.entries(filters).filter(([, value]) => Boolean(value)),
       );
+      if (pageParam) params.set("cursor", pageParam);
       return apiRequest<State>(`/api/admin/audit?${params}`, {
         cache: "no-store",
       });
     },
   });
 
-  const displayed = events.data?.events ?? [];
+  const displayed = events.data?.pages.flatMap((page) => page.events) ?? [];
   const actors = new Map(
     [...actorOptions, ...displayed].map((event) => [
       event.actorId,
@@ -83,7 +102,7 @@ export function AuditTrail() {
         [...actorOptions, ...displayed].map((event) => [event.actorId, event]),
       ).values(),
     ]);
-    setFilters({ ...filters, actor: value === "ALL" ? "" : value });
+    changeFilters({ ...filters, actor: value === "ALL" ? "" : value });
   }
 
   return (
@@ -106,7 +125,7 @@ export function AuditTrail() {
               variant="ghost"
               size="sm"
               onClick={() => {
-                setFilters(empty);
+                changeFilters(empty);
                 setActorOptions([]);
                 setDatePickerReset((current) => current + 1);
               }}
@@ -120,9 +139,7 @@ export function AuditTrail() {
               id="audit-from"
               label="De"
               value={filters.from}
-              onChange={(from) =>
-                setFilters((current) => ({ ...current, from }))
-              }
+              onChange={(from) => changeFilters({ ...filters, from })}
             />
             <DatePickerField
               key={`through-${datePickerReset}`}
@@ -134,16 +151,14 @@ export function AuditTrail() {
                   ? "Escolha uma data igual ou posterior à inicial."
                   : null
               }
-              onChange={(through) =>
-                setFilters((current) => ({ ...current, through }))
-              }
+              onChange={(through) => changeFilters({ ...filters, through })}
             />
             <div className="min-w-0 space-y-2">
               <Label htmlFor="audit-action">Ação</Label>
               <Select
                 value={filters.action || "ALL"}
                 onValueChange={(value) =>
-                  setFilters({
+                  changeFilters({
                     ...filters,
                     action: value === "ALL" ? "" : value,
                   })
@@ -185,7 +200,9 @@ export function AuditTrail() {
         </section>
         <section
           aria-label="Registros de auditoria"
-          aria-busy={!invalidRange && events.isPending}
+          aria-busy={
+            !invalidRange && (events.isPending || events.isFetchingNextPage)
+          }
         >
           {!invalidRange && events.isPending ? (
             <div role="status" className="space-y-2">
@@ -268,11 +285,17 @@ export function AuditTrail() {
               </ul>
             )
           ) : null}
-          {!invalidRange && events.data?.hasMore ? (
-            <p className="text-xs text-muted-foreground">
-              Mostrando as 50 ações mais recentes. Use os filtros para ver um
-              período menor.
-            </p>
+          {!invalidRange && events.hasNextPage ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={events.isFetching}
+              onClick={() =>
+                void events.fetchNextPage({ cancelRefetch: false })
+              }
+            >
+              Ver ações anteriores
+            </Button>
           ) : null}
         </section>
       </CardContent>

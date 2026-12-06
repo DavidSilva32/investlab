@@ -8,6 +8,7 @@ import {
 import { AssetClassLearningCard } from "./asset-class-learning-card";
 import { ReserveLearning } from "./reserve-learning";
 import { MonthlyBalanceLesson } from "./monthly-balance-lesson";
+import { LearningContinueCourse } from "./learning-continue-course";
 import { AssetClassLearningDetail } from "./asset-class-learning-detail";
 
 const learningPaths = [
@@ -152,6 +153,7 @@ export function LearningLibrary({
         </p>
       </header>
 
+      <LearningContinueCourse />
       <nav
         aria-label="Cursos por classe de ativos"
         className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2 md:grid md:grid-cols-2 md:overflow-visible 2xl:grid-cols-4"

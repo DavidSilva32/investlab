@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { runWithDataOwner } from "@/infrastructure/auth/data-owner-context";
 import { ApplicationError } from "@/backend/errors/application-error";
 
 const state = vi.hoisted(() => ({
@@ -129,6 +130,28 @@ describe("financial API routes", () => {
         expect(controller).toHaveBeenCalledWith({}, "request-test");
       }
     }
+  });
+
+  it("rejects a cached owner scope if support or authentication switched the effective data owner", async () => {
+    const req = new Request(
+      "http://localhost/api/finance-overview?month=2026-10",
+      {
+        headers: { "x-finance-expected-owner": "own-account" },
+      },
+    );
+    const mismatch = await runWithDataOwner("support-target", () =>
+      getOverview(req),
+    );
+    expect(mismatch.status).toBe(403);
+    expect(state.getOverview).not.toHaveBeenCalled();
+    state.getOverview.mockResolvedValueOnce(
+      Response.json({ month: "2026-10" }),
+    );
+    const matching = await runWithDataOwner("own-account", () =>
+      getOverview(req),
+    );
+    expect(matching.status).toBe(200);
+    expect(state.getOverview).toHaveBeenCalledWith("2026-10", "request-test");
   });
 
   it("keeps expected and unexpected errors client-safe across each operation", async () => {

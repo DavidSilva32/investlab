@@ -18,6 +18,10 @@ const mocks = vi.hoisted(() => ({
     | { months: { expectedRecordCount: number; actualRecordCount: number }[] },
 }));
 
+vi.mock("@/components/portfolio-import", () => ({
+  PortfolioImport: () => <p>Importação lateral aberta</p>,
+}));
+
 vi.mock("@/components/app-page-skeleton", () => ({
   AppContentSkeleton: () => <p>Carregando dashboard...</p>,
 }));
@@ -53,7 +57,6 @@ vi.mock("@/app/(private)/_components/dashboard-summary", () => ({
     objectives,
     destinationsUnavailable,
     destinationsLoading,
-    importOpen,
     reserveObservation,
     financeCompleteness,
     objectivesNavigation,
@@ -77,7 +80,6 @@ vi.mock("@/app/(private)/_components/dashboard-summary", () => ({
     financeCompleteness?: "no_data";
     destinationsUnavailable?: boolean;
     destinationsLoading?: boolean;
-    importOpen?: boolean;
     reserveObservation?: {
       observedAmountCents: string;
       observedOn: string;
@@ -137,16 +139,9 @@ vi.mock("@/app/(private)/_components/dashboard-summary", () => ({
       {objectivesNavigation?.objectiveId && (
         <p>Objetivo aberto no painel: {objectivesNavigation.objectiveId}</p>
       )}
-      {importOpen && <p>Importação lateral aberta</p>}
-      {!importOpen ? (
-        <button type="button" onClick={() => onImportOpenChange?.(true)}>
-          Abrir importação
-        </button>
-      ) : (
-        <button type="button" onClick={() => onImportOpenChange?.(false)}>
-          Fechar importação
-        </button>
-      )}
+      <button type="button" onClick={() => onImportOpenChange?.(true)}>
+        Abrir importação
+      </button>
       {destinationsLoading && <p>Carregando destinos</p>}
       {destinationsUnavailable && (
         <>
@@ -620,21 +615,34 @@ describe("DashboardClient", () => {
     );
   });
 
-  it("opens the import sheet from the dashboard deep link and clears the query", async () => {
-    const fetchMock = vi.fn((url: string) => dashboardResponse(url));
-    vi.stubGlobal("fetch", fetchMock);
-    render(
-      <QueryProvider>
-        <DashboardClient openImportOnLoad />
-      </QueryProvider>,
+  it("opens the same B3 sheet without the overview and consumes the deep link only on close", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        url === "/api/portfolio"
+          ? Promise.resolve(
+              Response.json(
+                { message: "Carteira indisponível" },
+                { status: 503 },
+              ),
+            )
+          : dashboardResponse(url),
+      ),
     );
-
+    renderDashboard(true);
     expect(await screen.findByText("Importação lateral aberta")).toBeTruthy();
-    await waitFor(() =>
-      expect(mocks.routerReplace).toHaveBeenCalledWith("/dashboard", {
-        scroll: false,
-      }),
+    expect(mocks.routerReplace).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(mocks.routerReplace).toHaveBeenCalledWith("/dashboard", {
+      scroll: false,
+    });
+    expect(
+      await screen.findByRole("button", { name: "Importar arquivo da B3" }),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Importar arquivo da B3" }),
     );
+    expect(await screen.findByText("Importação lateral aberta")).toBeTruthy();
   });
 
   it("keeps a dismissed deep-linked import closed after rerender", async () => {
@@ -645,7 +653,7 @@ describe("DashboardClient", () => {
     const dashboard = renderDashboard(true);
 
     expect(await screen.findByText("Importação lateral aberta")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Fechar importação" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByText("Importação lateral aberta")).toBeNull();
 
     dashboard.rerender(
@@ -666,7 +674,7 @@ describe("DashboardClient", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Abrir importação" }));
     expect(screen.getByText("Importação lateral aberta")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Fechar importação" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByText("Importação lateral aberta")).toBeNull();
   });
 

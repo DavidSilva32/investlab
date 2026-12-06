@@ -13,12 +13,19 @@ import {
 import { logger } from "@/infrastructure/logging/logger";
 
 const day = z.iso.date();
+const cursor = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{48}$/)
+  .transform((value) => Buffer.from(value, "base64url").toString("utf8"))
+  .pipe(z.uuid());
+
 const filters = z
   .object({
     from: day.optional(),
     through: day.optional(),
     actorId: z.string().trim().min(1).max(128).optional(),
     action: z.enum(adminAuditActions).optional(),
+    olderThanId: cursor.optional(),
   })
   .refine(
     (value) => !value.from || !value.through || value.through >= value.from,
@@ -51,6 +58,7 @@ export const GET = withApiRequestLogging(
         through: p.get("through") ?? undefined,
         actorId: p.get("actor") ?? undefined,
         action: p.get("action") ?? undefined,
+        olderThanId: p.get("cursor") ?? undefined,
       });
       if (!query.success) {
         return json(
@@ -59,7 +67,7 @@ export const GET = withApiRequestLogging(
           400,
         );
       }
-      const { from, through, actorId, action } = query.data;
+      const { from, through, actorId, action, olderThanId } = query.data;
       const audit = await adminAuditRepository.list({
         from: from ? new Date(`${from}T00:00:00-03:00`) : undefined,
         until: through
@@ -67,6 +75,7 @@ export const GET = withApiRequestLogging(
           : undefined,
         actorId,
         action,
+        olderThanId,
       });
       return json(
         { ...audit, retentionDays: adminAuditRetentionDays },

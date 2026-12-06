@@ -34,7 +34,6 @@ export function DashboardSummary({
   onObjectivesNavigationChange,
   onOpenReserve = () => {},
   onOpenImport,
-  importOpen = false,
   onImportOpenChange = () => {},
   supportReadOnly = false,
   supportChecking = false,
@@ -67,7 +66,6 @@ export function DashboardSummary({
   ) => void;
   onOpenReserve?: () => void;
   onOpenImport?: () => void;
-  importOpen?: boolean;
   onImportOpenChange?: (open: boolean) => void;
   supportReadOnly?: boolean;
   supportChecking?: boolean;
@@ -90,7 +88,6 @@ export function DashboardSummary({
       onObjectivesOpenChange={onObjectivesOpenChange}
       objectivesNavigation={objectivesNavigation}
       onObjectivesNavigationChange={onObjectivesNavigationChange}
-      importOpen={importOpen}
       onImportOpenChange={onImportOpenChange}
       firstAccess={firstAccess}
       supportReadOnly={supportReadOnly}

@@ -2966,3 +2966,137 @@ describe("PortfolioChatAssistant", () => {
     ).toBeTruthy();
   }, 15_000);
 });
+
+it("repeats one temporary read without duplicating the question", async () => {
+  const user = userEvent.setup();
+  const reads = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      json: async () => ({ message: "Falha temporária" }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ message: "Consulta recuperada", items: [] }),
+    });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes("/api/portfolio/chat/query")
+        ? reads(init)
+        : jsonResponse({ objectives: [] }),
+    ),
+  );
+  renderAssistant();
+  await user.click(
+    screen.getByRole("button", { name: "Abrir assistente da carteira" }),
+  );
+  await askQuestion(user, "Quais ações estão na carteira?");
+  const retry = await screen.findByRole("button", { name: "Tentar novamente" });
+  act(() => {
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+  });
+  expect(await screen.findByText("Consulta recuperada")).toBeTruthy();
+  expect(reads).toHaveBeenCalledTimes(2);
+  expect(reads.mock.calls[0][0].body).toBe(reads.mock.calls[1][0].body);
+  expect(screen.getAllByText("Quais ações estão na carteira?")).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
+});
+
+it("does not offer a retry for a rate limited read", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL) =>
+      String(input).includes("/api/portfolio/chat/query")
+        ? Promise.resolve({
+            ok: false,
+            status: 429,
+            json: async () => ({ message: "Aguarde o limite de consulta" }),
+          })
+        : jsonResponse({ objectives: [] }),
+    ),
+  );
+  renderAssistant();
+  await user.click(
+    screen.getByRole("button", { name: "Abrir assistente da carteira" }),
+  );
+  await askQuestion(user, "Quais ações estão na carteira?");
+  expect(await screen.findByText("Aguarde o limite de consulta")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
+});
+
+it.each([true, false])(
+  "aborts a pending read on close and discards late replies (success: %s)",
+  async (success) => {
+    const user = userEvent.setup();
+    let finish!: () => void;
+    const reads = vi.fn(
+      (_init?: RequestInit) =>
+        new Promise<Awaited<ReturnType<typeof jsonResponse>>>(
+          (resolve, reject) => {
+            finish = () => {
+              if (success)
+                void jsonResponse({
+                  message: "Resposta da conversa anterior",
+                }).then(resolve);
+              else reject(new Error("consulta interrompida"));
+            };
+          },
+        ),
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+        String(input).includes("/api/portfolio/chat/query")
+          ? reads(init)
+          : jsonResponse({ objectives: [] }),
+      ),
+    );
+    renderAssistant();
+    await user.click(
+      screen.getByRole("button", { name: "Abrir assistente da carteira" }),
+    );
+    await askQuestion(user, "Quais ações estão na carteira?");
+    await waitFor(() => expect(reads).toHaveBeenCalledTimes(1));
+    const sign = reads.mock.calls[0][0]?.signal;
+    await user.click(screen.getByRole("button", { name: "Fechar assistente" }));
+    expect(sign?.aborted).toBe(true);
+    await user.click(
+      screen.getByRole("button", { name: "Abrir assistente da carteira" }),
+    );
+    await act(async () => {
+      finish();
+    });
+    expect(screen.queryByText("Resposta da conversa anterior")).toBeNull();
+  },
+);
+
+it("offers recovery when a read has an invalid success reply", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL) =>
+      String(input).includes("/api/portfolio/chat/query")
+        ? Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => {
+              throw new Error("resposta inválida");
+            },
+          })
+        : jsonResponse({ objectives: [] }),
+    ),
+  );
+  renderAssistant();
+  await user.click(
+    screen.getByRole("button", { name: "Abrir assistente da carteira" }),
+  );
+  await askQuestion(user, "Quais ações estão na carteira?");
+  expect(
+    await screen.findByRole("button", { name: "Tentar novamente" }),
+  ).toBeTruthy();
+});

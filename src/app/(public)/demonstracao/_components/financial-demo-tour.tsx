@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowRight,
@@ -26,6 +26,19 @@ export function FinancialDemoTour() {
   const [step, setStep] = useState("month");
   const [showAnswer, setShowAnswer] = useState(false);
   const [purchaseAdded, setPurchaseAdded] = useState(false);
+  const advanceFocus = useRef<"reserve" | "assistant" | null>(null);
+  const focusNextAction = useCallback((node: HTMLButtonElement | null) => {
+    if (node && node.dataset.demoStep === advanceFocus.current) {
+      advanceFocus.current = null;
+      node.focus();
+    }
+  }, []);
+
+  function advanceTo(next: "reserve" | "assistant") {
+    advanceFocus.current = next;
+    setStep(next);
+  }
+
   const expenses = demoExpenses + (purchaseAdded ? demoPurchase : 0);
   const leftover = demoIncome - expenses;
 
@@ -107,7 +120,7 @@ export function FinancialDemoTour() {
                   type="button"
                   variant="outline"
                   className="min-h-11"
-                  onClick={() => setStep("reserve")}
+                  onClick={() => advanceTo("reserve")}
                 >
                   Ver a reserva <ArrowRight aria-hidden="true" />
                 </Button>
@@ -136,7 +149,9 @@ export function FinancialDemoTour() {
               <Button
                 type="button"
                 className="mt-4 min-h-11"
-                onClick={() => setStep("assistant")}
+                ref={focusNextAction}
+                data-demo-step="reserve"
+                onClick={() => advanceTo("assistant")}
               >
                 Experimentar o assistente <ArrowRight aria-hidden="true" />
               </Button>
@@ -148,6 +163,8 @@ export function FinancialDemoTour() {
               <Button
                 type="button"
                 variant="outline"
+                ref={focusNextAction}
+                data-demo-step="assistant"
                 aria-expanded={showAnswer}
                 aria-controls="financial-tour-answer"
                 onClick={() => setShowAnswer(true)}

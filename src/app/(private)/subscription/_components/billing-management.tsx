@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BadgeCheck,
   CreditCard,
@@ -108,6 +108,9 @@ export function BillingManagement() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const refreshInFlight = useRef(false);
 
   const fetchBilling = useCallback(
     () => apiRequest<BillingState>("/api/billing"),
@@ -151,6 +154,21 @@ export function BillingManagement() {
       active = false;
     };
   }, [fetchBilling]);
+
+  async function refreshStatus() {
+    if (refreshInFlight.current) return;
+    refreshInFlight.current = true;
+    setRefreshing(true);
+    setRefreshError(null);
+    try {
+      setBilling(await fetchBilling());
+    } catch {
+      setRefreshError("Não foi possível atualizar o status. Tente novamente.");
+    } finally {
+      refreshInFlight.current = false;
+      setRefreshing(false);
+    }
+  }
 
   async function subscribe() {
     setProcessing(true);
@@ -229,6 +247,10 @@ export function BillingManagement() {
   const isActive = subscription?.status === "ACTIVE";
   const accessUntil =
     isActive && subscription ? formatDate(subscription.accessUntil) : null;
+  const awaitingConfirmation =
+    (!subscription && checkout !== null) ||
+    subscription?.status === "PENDING" ||
+    subscription?.status === "OVERDUE";
   const canCancel =
     (subscription &&
       ["PENDING", "ACTIVE", "OVERDUE"].includes(subscription.status)) ||
@@ -324,6 +346,27 @@ export function BillingManagement() {
             </p>
           )}
 
+          {(awaitingConfirmation || refreshing || refreshError) && (
+            <div className="space-y-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void refreshStatus()}
+                disabled={refreshing || processing}
+                aria-busy={refreshing}
+              >
+                <RefreshCw
+                  aria-hidden="true"
+                  className={
+                    refreshing ? "motion-safe:animate-spin" : undefined
+                  }
+                />
+                Atualizar status
+              </Button>
+              {refreshError && <p role="alert">{refreshError}</p>}
+            </div>
+          )}
+
           {!subscription &&
             !checkout &&
             billing.enabled &&
@@ -353,7 +396,9 @@ export function BillingManagement() {
                 <Button
                   onClick={() => void subscribe()}
                   disabled={
-                    processing || !billing.billingTypes.includes("CREDIT_CARD")
+                    processing ||
+                    refreshing ||
+                    !billing.billingTypes.includes("CREDIT_CARD")
                   }
                   className="w-full sm:w-fit"
                 >
@@ -386,7 +431,7 @@ export function BillingManagement() {
             <div className="border-t pt-4">
               <AlertDialog>
                 <AlertDialogTrigger asChild>
-                  <Button variant="outline" disabled={processing}>
+                  <Button variant="outline" disabled={processing || refreshing}>
                     Cancelar assinatura
                   </Button>
                 </AlertDialogTrigger>
@@ -401,7 +446,10 @@ export function BillingManagement() {
                   </AlertDialogHeader>
                   <AlertDialogFooter>
                     <AlertDialogCancel>Voltar</AlertDialogCancel>
-                    <AlertDialogAction onClick={() => void cancel()}>
+                    <AlertDialogAction
+                      disabled={refreshing || processing}
+                      onClick={() => void cancel()}
+                    >
                       Confirmar cancelamento
                     </AlertDialogAction>
                   </AlertDialogFooter>

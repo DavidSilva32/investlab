@@ -7,11 +7,32 @@ import { QueryClientWrapper } from "../../../utils/query-client-wrapper";
 
 vi.mock(
   "@/app/(private)/analyses/_components/stock-analysis-dashboard",
-  () => ({
-    StockAnalysisDashboard: ({ initialTicker }: { initialTicker?: string }) => (
-      <section>Análise individual {initialTicker || "sem ticker"}</section>
-    ),
-  }),
+  async () => {
+    const { useState } = await import("react");
+    return {
+      StockAnalysisDashboard: ({
+        initialTicker,
+        active,
+      }: {
+        initialTicker?: string;
+        active: boolean;
+      }) => {
+        const [ticker, setTicker] = useState(initialTicker ?? "");
+        return (
+          <section>
+            <label>
+              Ticker individual{" "}
+              <input
+                value={ticker}
+                onChange={(event) => setTicker(event.target.value)}
+              />
+            </label>
+            <span>{active ? "Análise ativa" : "Análise pausada"}</span>
+          </section>
+        );
+      },
+    };
+  },
 );
 vi.mock("@/app/(private)/analyses/_components/company-comparison", () => ({
   CompanyComparison: ({ initialTicker }: { initialTicker?: string }) => (
@@ -54,4 +75,31 @@ describe("AnalysesTabs", () => {
     );
     expect(screen.getByText("Comparação PETR4")).toBeTruthy();
   });
+});
+
+it("retains the individual state while hidden and resets it on owner change", async () => {
+  const user = userEvent.setup();
+  const view = render(
+    <AnalysesTabs recentTickerScope="one" initialTicker="ITUB4" />,
+  );
+  const ticker = screen.getByRole<HTMLInputElement>("textbox", {
+    name: "Ticker individual",
+  });
+  await user.clear(ticker);
+  await user.type(ticker, "PETR4");
+  await user.click(screen.getByRole("tab", { name: "Comparar empresas" }));
+  expect(
+    screen.queryByRole("textbox", { name: "Ticker individual" }),
+  ).toBeNull();
+  expect(screen.getByText("Análise pausada")).toBeTruthy();
+  await user.click(screen.getByRole("tab", { name: "Análise individual" }));
+  expect(
+    screen.getByRole<HTMLInputElement>("textbox", { name: "Ticker individual" })
+      .value,
+  ).toBe("PETR4");
+  view.rerender(<AnalysesTabs recentTickerScope="two" initialTicker="ITUB4" />);
+  expect(
+    screen.getByRole<HTMLInputElement>("textbox", { name: "Ticker individual" })
+      .value,
+  ).toBe("ITUB4");
 });

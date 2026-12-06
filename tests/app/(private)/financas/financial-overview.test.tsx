@@ -15,12 +15,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({ request: vi.fn() }));
 const state = vi.hoisted(() => ({
   supportView: false,
+  owner: undefined as string | undefined,
   searchParams: "",
   replace: vi.fn(),
 }));
 vi.mock("@/lib/api-client", () => ({
   ApiError: class ApiError extends Error {
-    constructor(message: string) {
+    constructor(
+      message: string,
+      readonly status = 0,
+    ) {
       super(message);
       this.name = "ApiError";
     }
@@ -29,6 +33,7 @@ vi.mock("@/lib/api-client", () => ({
 }));
 vi.mock("@/components/app-shell", () => ({
   useAdminSupportView: () => state.supportView,
+  useShellAuthenticatedUserId: () => state.owner,
 }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(state.searchParams),
@@ -47,6 +52,7 @@ vi.mock("@/app/(private)/_components/dashboard-bills-card", () => ({
 }));
 
 import { FinancialOverview } from "@/app/(private)/financas/_components/financial-overview";
+import { ApiError } from "@/lib/api-client";
 import { queryKeys } from "@/lib/query-keys";
 
 const categoryId = "24e0fa40-0563-4e4e-a52e-64fab0e6f79f";
@@ -123,6 +129,7 @@ function renderFinance() {
 }
 
 beforeEach(() => {
+  state.owner = undefined;
   api.request.mockImplementation((url: string) => {
     if (url.startsWith("/api/finance-overview"))
       return Promise.resolve(overview);
@@ -465,6 +472,59 @@ describe("FinancialOverview", () => {
     expect(
       api.request.mock.calls.some(([, init]) => Boolean(init?.method)),
     ).toBe(false);
+  });
+
+  it("keeps exact-month closing and filters while a refetch fails, then recovers", async () => {
+    state.owner = "owner-a";
+    state.searchParams = "mes=2026-10";
+    let response: "ok" | "offline" | "denied" = "ok";
+    api.request.mockImplementation((url: string) => {
+      if (!url.startsWith("/api/finance-overview"))
+        return Promise.resolve(noPortfolioHistory);
+      if (url.endsWith("2026-09"))
+        return Promise.reject(new ApiError("Setembro indisponível", 503));
+      if (response === "offline")
+        return Promise.reject(new ApiError("Sem conexão", 503));
+      if (response === "denied")
+        return Promise.reject(new ApiError("Acesso mudou", 403));
+      return Promise.resolve({ ...overview, month: "2026-10" });
+    });
+    const { client } = renderFinance();
+    const close = () =>
+      screen.queryByText("Fechamento do mês", { exact: true });
+    await waitFor(() => expect(close()).toBeTruthy());
+    const key = [
+      ...queryKeys.finances.overview("2026-10"),
+      { owner: "owner-a" },
+    ];
+    response = "offline";
+    await act(() => client.invalidateQueries({ queryKey: key }));
+    expect(await screen.findByText(/podem estar desatualizados/)).toBeTruthy();
+    expect(close()).toBeTruthy();
+    expect(api.request).toHaveBeenCalledWith(
+      "/api/finance-overview?month=2026-10",
+      { headers: { "x-finance-expected-owner": "owner-a" } },
+      expect.any(String),
+    );
+    response = "ok";
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() =>
+      expect(screen.queryByText(/podem estar desatualizados/)).toBeNull(),
+    );
+    expect(close()).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /mês anterior/i }));
+    expect(await screen.findByText("Setembro indisponível")).toBeTruthy();
+    expect(close()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /próximo mês/i }));
+    await waitFor(() => expect(close()).toBeTruthy());
+    response = "denied";
+    await act(() => client.invalidateQueries({ queryKey: key }));
+    expect(await screen.findByText("Acesso mudou")).toBeTruthy();
+    expect(close()).toBeNull();
+    response = "offline";
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(await screen.findByText("Sem conexão")).toBeTruthy();
+    expect(close()).toBeNull();
   });
 
   it("opens the month and focuses the exact account linked from the dashboard", async () => {

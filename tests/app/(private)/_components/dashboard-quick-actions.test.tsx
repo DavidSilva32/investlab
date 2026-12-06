@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { DashboardB3ImportSheet } from "@/app/(private)/_components/dashboard-b3-import-sheet";
 import { DashboardQuickActions } from "@/app/(private)/_components/dashboard-quick-actions";
 
 vi.mock("@/components/portfolio-import", () => ({
@@ -33,13 +34,18 @@ describe("DashboardQuickActions", () => {
       const [objectivesOpen, setObjectivesOpen] = useState(false);
       const [importOpen, setImportOpen] = useState(false);
       return (
-        <DashboardQuickActions
-          positions={[]}
-          importOpen={importOpen}
-          onImportOpenChange={setImportOpen}
-          objectivesOpen={objectivesOpen}
-          onObjectivesOpenChange={setObjectivesOpen}
-        />
+        <>
+          <DashboardB3ImportSheet
+            open={importOpen}
+            onOpenChange={setImportOpen}
+          />
+          <DashboardQuickActions
+            positions={[]}
+            onImportOpenChange={setImportOpen}
+            objectivesOpen={objectivesOpen}
+            onObjectivesOpenChange={setObjectivesOpen}
+          />
+        </>
       );
     }
 
@@ -73,14 +79,19 @@ describe("DashboardQuickActions", () => {
     function Harness() {
       const [importOpen, setImportOpen] = useState(false);
       return (
-        <DashboardQuickActions
-          positions={[]}
-          importOpen={importOpen}
-          onImportOpenChange={setImportOpen}
-          objectivesOpen={false}
-          onObjectivesOpenChange={vi.fn()}
-          firstAccess
-        />
+        <>
+          <DashboardB3ImportSheet
+            open={importOpen}
+            onOpenChange={setImportOpen}
+          />
+          <DashboardQuickActions
+            positions={[]}
+            onImportOpenChange={setImportOpen}
+            objectivesOpen={false}
+            onObjectivesOpenChange={vi.fn()}
+            firstAccess
+          />
+        </>
       );
     }
 
@@ -106,7 +117,6 @@ describe("DashboardQuickActions", () => {
     render(
       <DashboardQuickActions
         positions={[]}
-        importOpen={false}
         onImportOpenChange={onImportOpenChange}
         objectivesOpen={false}
         onObjectivesOpenChange={vi.fn()}
@@ -138,7 +148,6 @@ describe("DashboardQuickActions", () => {
     render(
       <DashboardQuickActions
         positions={[]}
-        importOpen={false}
         onImportOpenChange={vi.fn()}
         objectivesOpen={false}
         onObjectivesOpenChange={vi.fn()}
@@ -163,7 +172,6 @@ describe("DashboardQuickActions", () => {
     render(
       <DashboardQuickActions
         positions={[]}
-        importOpen={false}
         onImportOpenChange={vi.fn()}
         objectivesOpen
         onObjectivesOpenChange={vi.fn()}
@@ -199,7 +207,6 @@ describe("DashboardQuickActions", () => {
             totalValue: "100",
           },
         ]}
-        importOpen={false}
         onImportOpenChange={onImportOpenChange}
         objectivesOpen
         onObjectivesOpenChange={vi.fn()}
@@ -232,7 +239,6 @@ describe("DashboardQuickActions", () => {
     render(
       <DashboardQuickActions
         positions={[]}
-        importOpen={false}
         onImportOpenChange={vi.fn()}
         objectivesOpen={false}
         onObjectivesOpenChange={vi.fn()}

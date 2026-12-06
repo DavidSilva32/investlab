@@ -55,6 +55,7 @@ import {
   AppShell,
   ShellUserProvider,
   useAdminSupportView,
+  useShellAuthenticatedUserId,
 } from "@/components/app-shell";
 import type { ShellUser } from "@/components/app-shell";
 import { BrandLogo } from "@/components/brand-logo";
@@ -87,6 +88,20 @@ afterEach(() => {
 });
 
 describe("AppShell", () => {
+  it("exposes the validated account id without inferring it outside its provider", () => {
+    function AuthenticatedScope() {
+      return <p>{useShellAuthenticatedUserId() ?? "Sem titular confirmado"}</p>;
+    }
+    const scope = render(<AuthenticatedScope />);
+    expect(screen.getByText("Sem titular confirmado")).toBeTruthy();
+    scope.rerender(
+      <ShellUserProvider user={{ ...admin, id: "synthetic-owner" }}>
+        <AuthenticatedScope />
+      </ShellUserProvider>,
+    );
+    expect(screen.getByText("synthetic-owner")).toBeTruthy();
+  });
+
   it("passes account authenticator status only outside support view", async () => {
     vi.stubGlobal(
       "fetch",
