@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { decimalToCents, formatCurrencyCents } from "@/lib/portfolio-money";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,7 @@ export function FinancialMonthlyClose({
   lastRegisteredOn = null,
   hasReviewItems = false,
   declaredStatementPeriods = [],
+  monthlyActions,
 }: {
   month: string;
   monthInProgress: boolean;
@@ -56,6 +58,7 @@ export function FinancialMonthlyClose({
   lastRegisteredOn?: string | null;
   hasReviewItems?: boolean;
   declaredStatementPeriods?: Array<{ start: string; end: string }>;
+  monthlyActions?: ReactNode;
 }) {
   const previousAmounts = new Map(
     previous?.expenses.map((row) => [
@@ -90,6 +93,7 @@ export function FinancialMonthlyClose({
             {monthInProgress ? "Resumo parcial" : "Resumo dos registros"}
           </p>
         </header>
+        {monthlyActions}
         <section aria-label="Realizado" className="space-y-1">
           <h3 className="text-sm font-medium">Realizado</h3>
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">

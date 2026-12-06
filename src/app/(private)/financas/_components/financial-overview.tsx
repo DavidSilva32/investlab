@@ -7,6 +7,8 @@ import {
 } from "@/app/(private)/financas/_components/financial-entry-dialog";
 import { FinancialEntriesTable } from "@/app/(private)/financas/_components/financial-entries-table";
 import { latestRecordedEntryDate } from "@/lib/financial-close-evidence";
+import { FinancialMonthlyUpdate } from "./financial-monthly-update";
+import { FinancialAccountReconciliation } from "./financial-account-reconciliation";
 import { FinancialMonthlyClose } from "@/app/(private)/financas/_components/financial-monthly-close";
 import { DashboardBillsCard } from "@/app/(private)/_components/dashboard-bills-card";
 import { FinancialHistory } from "@/app/(private)/financas/_components/financial-history";
@@ -71,6 +73,7 @@ type Entry = {
   actualAmount: string | null;
   actualDate: string | null;
   accountAlias?: string | null;
+  channel?: string | null;
   reviewStatus?: "NONE" | "REVERSAL_PENDING" | "REVERSAL_DISMISSED";
 };
 type Occurrence = {
@@ -295,6 +298,9 @@ export function FinancialOverview() {
     searchParams.get("gerenciar") === "recorrencias",
   );
   const [statementImportOpen, setStatementImportOpen] = useState(false);
+  const [reviewImportMonth, setReviewImportMonth] = useState<string | null>(
+    null,
+  );
   const [editingEntry, setEditingEntry] = useState<Entry | null>(null);
   const [entryDraft, setEntryDraft] = useState<FinancialEntryDraft>();
   const [editingRecurrenceId, setEditingRecurrenceId] = useState<string | null>(
@@ -416,7 +422,10 @@ export function FinancialOverview() {
           <Button
             variant="outline"
             disabled={!canEdit}
-            onClick={() => setStatementImportOpen(true)}
+            onClick={() => {
+              setReviewImportMonth(null);
+              setStatementImportOpen(true);
+            }}
           >
             <FileSpreadsheet className="mr-2 size-4" />
             Importar extrato
@@ -828,6 +837,23 @@ export function FinancialOverview() {
             previous={overview.data.previousExpenseBreakdown}
             lastRegisteredOn={latestRecordedEntryDate(month, allEntries)}
             declaredStatementPeriods={data?.declaredStatementPeriods}
+            monthlyActions={
+              canEdit && (
+                <>
+                  <FinancialMonthlyUpdate
+                    month={month}
+                    onBankImport={() => {
+                      setReviewImportMonth(month);
+                      setStatementImportOpen(true);
+                    }}
+                  />
+                  <FinancialAccountReconciliation
+                    month={month}
+                    entries={allEntries}
+                  />
+                </>
+              )
+            }
             hasReviewItems={Boolean(
               data?.transferCandidates?.length || data?.reversalReviews?.length,
             )}
@@ -887,6 +913,7 @@ export function FinancialOverview() {
         onOpenChange={setStatementImportOpen}
         categories={overview.data?.categories ?? []}
         onImported={() => void invalidateFinances(client)}
+        keepReviewMonth={reviewImportMonth}
         renderMonthSummary={(importedMonth) => (
           <StatementImportMonthSummary month={importedMonth} />
         )}

@@ -264,8 +264,12 @@ function groupReconciliationCandidates(
 
 export function PortfolioImport({
   readOnly = false,
+  singleFile = false,
+  onConfirmed,
 }: {
   readOnly?: boolean;
+  singleFile?: boolean;
+  onConfirmed?: () => void;
 } = {}) {
   const input = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<Item[]>([]);
@@ -518,6 +522,7 @@ export function PortfolioImport({
         toast.warning("Atualização parcial. Veja os detalhes abaixo.");
       else toast.success("Atualização concluída.");
       window.dispatchEvent(new Event("portfolio:updated"));
+      onConfirmed?.();
       if (importedByType.proventos.length)
         window.dispatchEvent(new Event("proventos:updated"));
       if (
@@ -596,7 +601,7 @@ export function PortfolioImport({
         className="hidden"
         type="file"
         disabled={readOnly}
-        multiple
+        multiple={!singleFile}
         accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         onChange={(event) => {
           if (readOnly) {
@@ -604,7 +609,7 @@ export function PortfolioImport({
             return;
           }
           const files = Array.from(event.target.files ?? []);
-          void previewFiles(files);
+          void previewFiles(singleFile ? files.slice(0, 1) : files);
           event.target.value = "";
         }}
       />
@@ -632,7 +637,9 @@ export function PortfolioImport({
                 Importação da B3
               </p>
               <h2 className="mt-1 text-lg font-semibold">
-                Selecione os arquivos para revisar
+                {singleFile
+                  ? "Selecione o arquivo para revisar"
+                  : "Selecione os arquivos para revisar"}
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 XLSX de até {IMPORT_UPLOAD_LIMIT_LABEL} por arquivo. Revise
@@ -658,7 +665,9 @@ export function PortfolioImport({
               onClick={() => input.current?.click()}
             >
               <Upload aria-hidden="true" className="size-4" />
-              Importar arquivos XLSX
+              {singleFile
+                ? "Selecionar arquivo XLSX"
+                : "Importar arquivos XLSX"}
             </Button>
           )}
         </div>
@@ -747,8 +756,10 @@ export function PortfolioImport({
             />
             <p className="mt-2 text-sm font-medium">A prévia aparecerá aqui</p>
             <p className="mt-1 max-w-sm text-xs text-muted-foreground">
-              Selecione uma ou mais planilhas. Você poderá revisar posições e
-              movimentações antes de confirmar.
+              {singleFile
+                ? "Selecione uma planilha da B3."
+                : "Selecione uma ou mais planilhas."}{" "}
+              Você poderá revisar os registros antes de confirmar.
             </p>
           </div>
         ) : (

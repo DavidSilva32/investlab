@@ -216,6 +216,7 @@ export function FinancialStatementImportDialog({
   onImported,
   onReview,
   renderMonthSummary,
+  keepReviewMonth,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -223,6 +224,7 @@ export function FinancialStatementImportDialog({
   onImported: () => void;
   onReview: (review: StatementImportReview) => void;
   renderMonthSummary?: (month: string) => ReactNode;
+  keepReviewMonth?: string | null;
 }) {
   const requestGeneration = useRef(0);
   const confirmingRequest = useRef(false);
@@ -585,7 +587,13 @@ export function FinancialStatementImportDialog({
               Resumo do que aconteceu com os lançamentos do extrato.
             </DialogDescription>
           </DialogHeader>
-          {reviewMonth && renderMonthSummary && (
+          {keepReviewMonth &&
+            !receipt.entriesByMonth[keepReviewMonth]?.length && (
+              <p className="text-sm text-muted-foreground">
+                Este extrato não trouxe novos lançamentos para o mês em revisão.
+              </p>
+            )}
+          {!keepReviewMonth && reviewMonth && renderMonthSummary && (
             <section
               aria-label="Primeiro olhar do mês"
               className="space-y-3 rounded-lg border bg-muted/20 p-4"
@@ -641,7 +649,7 @@ export function FinancialStatementImportDialog({
             </div>
           </dl>
           <DialogFooter>
-            {reviewMonth ? (
+            {!keepReviewMonth && reviewMonth ? (
               <Button
                 type="button"
                 className="min-h-11"
@@ -661,7 +669,7 @@ export function FinancialStatementImportDialog({
                 className="min-h-11"
                 onClick={() => handleOpenChange(false)}
               >
-                Fechar
+                {keepReviewMonth ? "Voltar ao fechamento" : "Fechar"}
               </Button>
             )}
           </DialogFooter>
