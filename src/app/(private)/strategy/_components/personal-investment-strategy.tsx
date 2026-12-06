@@ -146,12 +146,12 @@ export function PersonalInvestmentStrategy() {
       </div>
     );
   }
-  if (error) {
+  if (!data) {
     return (
       <Alert variant="destructive">
         <AlertTitle>Não foi possível abrir a estratégia</AlertTitle>
         <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-          <span>{error.message}</span>
+          <span>{error!.message}</span>
           <Button
             type="button"
             variant="outline"
@@ -167,6 +167,23 @@ export function PersonalInvestmentStrategy() {
 
   return (
     <div className="w-full space-y-5">
+      {error && (
+        <Alert role="status">
+          <AlertTitle>A carteira não foi atualizada</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              Exibindo a última composição disponível. Sua edição foi mantida.
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void refetch()}
+            >
+              Tentar novamente
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
       {data.portfolioWealth.positionCount === 0 ? (
         <div className="space-y-4">
           <Card>
@@ -191,6 +208,8 @@ export function PersonalInvestmentStrategy() {
         </div>
       ) : (
         <StrategyAllocationWorkspace
+          dataRefreshFailed={Boolean(error)}
+          onRetryDataRefresh={() => void refetch()}
           classes={data.strategyWealth.classes}
           strategySleeveComplete={data.strategyWealth.complete}
           knownValueCents={data.portfolioWealth.knownValueCents}

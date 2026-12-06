@@ -497,3 +497,55 @@ describe("BillingManagement", () => {
     expect(screen.queryByRole("link", { name: /checkout seguro/i })).toBeNull();
   });
 });
+
+it("refreshes intermediate status with a GET, preserving the previous status on failure", async () => {
+  const pending = {
+    enabled: true,
+    amountCents: 2500,
+    billingTypes: ["CREDIT_CARD"],
+    subscription: null,
+    checkout: {
+      status: "PENDING",
+      billingType: "CREDIT_CARD",
+      amountCents: 2500,
+      checkoutUrl: "https://asaas.com/checkoutSession/show?id=fake",
+    },
+  };
+  apiRequest
+    .mockResolvedValueOnce(pending)
+    .mockRejectedValueOnce(new Error("network"))
+    .mockResolvedValueOnce(pending)
+    .mockResolvedValueOnce({
+      ...pending,
+      checkout: null,
+      subscription: {
+        status: "ACTIVE",
+        billingType: "CREDIT_CARD",
+        amountCents: 2500,
+        nextDueDate: null,
+        accessUntil: null,
+      },
+    });
+  render(<BillingManagement />);
+  const button = await screen.findByRole("button", {
+    name: "Atualizar status",
+  });
+  act(() => {
+    button.click();
+    button.click();
+  });
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(
+    screen.getByRole("link", { name: "Continuar no checkout seguro" }),
+  ).toBeTruthy();
+  fireEvent.click(button);
+  await waitFor(() =>
+    expect((button as HTMLButtonElement).disabled).toBe(false),
+  );
+  expect(screen.queryByText("Ativa")).toBeNull();
+  fireEvent.click(button);
+  expect(await screen.findByText("Ativa")).toBeTruthy();
+  expect(apiRequest.mock.calls).toEqual(
+    Array.from({ length: 4 }, () => ["/api/billing"]),
+  );
+});

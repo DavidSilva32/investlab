@@ -6,6 +6,7 @@ import {
   render as rtlRender,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -578,4 +579,63 @@ describe("PersonalInvestmentStrategy", () => {
       ).toBeNull(),
     );
   });
+});
+
+it("keeps the draft and pauses projection if a background summary request fails", async () => {
+  let shouldFail = false;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string) => {
+      if (url === "/api/analyses/portfolio-opportunities")
+        return jsonResponse(opportunitiesResponse());
+      return shouldFail
+        ? jsonResponse({ message: "temporário" }, false)
+        : jsonResponse(baseData);
+    }),
+  );
+  const user = userEvent.setup();
+  render(<PersonalInvestmentStrategy />);
+  await user.click(
+    await screen.findByRole("button", { name: "Editar composição" }),
+  );
+  const field = screen.getByRole<HTMLInputElement>("textbox", {
+    name: "Renda fixa planejada em porcentagem",
+  });
+  fireEvent.change(field, { target: { value: "37" } });
+  shouldFail = true;
+  await act(async () => window.dispatchEvent(new Event("portfolio:updated")));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(
+    await dialog.findByText(
+      "A carteira não foi atualizada. Sua edição foi mantida.",
+    ),
+  ).toBeTruthy();
+  expect(field.value).toBe("37");
+  const simulateButton = screen.getByText("Simular aporte").closest("button")!;
+  expect(simulateButton.disabled).toBe(true);
+  fireEvent.submit(simulateButton.form!);
+  expect(
+    vi
+      .mocked(fetch)
+      .mock.calls.some(([url]) => String(url).endsWith("/contribution")),
+  ).toBe(false);
+  shouldFail = false;
+  await user.click(dialog.getByRole("button", { name: "Tentar novamente" }));
+  await waitFor(() =>
+    expect(
+      dialog.queryByText(
+        "A carteira não foi atualizada. Sua edição foi mantida.",
+      ),
+    ).toBeNull(),
+  );
+  expect(field.value).toBe("37");
+  await user.keyboard("{Escape}");
+  shouldFail = true;
+  await act(async () => window.dispatchEvent(new Event("portfolio:updated")));
+  expect(await screen.findByText("A carteira não foi atualizada")).toBeTruthy();
+  shouldFail = false;
+  await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
+  await waitFor(() =>
+    expect(screen.queryByText("A carteira não foi atualizada")).toBeNull(),
+  );
 });

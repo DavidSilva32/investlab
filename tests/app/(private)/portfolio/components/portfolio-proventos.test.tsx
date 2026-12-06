@@ -80,7 +80,8 @@ describe("PortfolioProventos", () => {
   it("renders an empty state when no proventos have been imported", () => {
     render(<PortfolioProventos />);
 
-    expect(screen.getAllByText("R$ 0,00")).toHaveLength(2);
+    expect(screen.getAllByText("Sem arquivo")).toHaveLength(2);
+    expect(screen.queryByText("R$ 0,00")).toBeNull();
     expect(
       screen.getByText("Importe seus relatórios de proventos"),
     ).toBeTruthy();
@@ -312,4 +313,20 @@ describe("PortfolioProventos", () => {
     window.dispatchEvent(new Event("proventos:updated"));
     expect(state.query.refetch).toHaveBeenCalledOnce();
   });
+});
+
+it("keeps a zero from a confirmed file separate from an absent file", () => {
+  state.query.data = {
+    ...emptyData,
+    latestImports: {
+      received: { total: 0, count: 1, importedAt: "2026-11-17T12:00:00.000Z" },
+      upcoming: null,
+    },
+  };
+  render(<PortfolioProventos />);
+  expect(screen.getByText("R$ 0,00")).toBeTruthy();
+  expect(screen.getByText("Sem arquivo")).toBeTruthy();
+  expect(
+    screen.queryByRole("link", { name: "Simular como próximo aporte" }),
+  ).toBeNull();
 });

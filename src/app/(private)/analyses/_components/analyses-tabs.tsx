@@ -32,10 +32,15 @@ export function AnalysesTabs({
       </TabsList>
       <TabsContent
         value="individual"
+        forceMount
+        hidden={comparisonActive}
+        tabIndex={comparisonActive ? -1 : 0}
         className="mt-0 data-[state=inactive]:hidden"
       >
         <StockAnalysisDashboard
+          key={recentTickerScope}
           initialTicker={initialTicker}
+          active={!comparisonActive}
           recentTickerScope={recentTickerScope}
         />
       </TabsContent>

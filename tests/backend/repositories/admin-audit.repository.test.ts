@@ -51,7 +51,9 @@ it("only stores audited identifiers and approved metadata", async () => {
 });
 
 it("enforces bounded reads, optional filters and the retention cutoff in the query", async () => {
-  const results = Array.from({ length: 51 }, (_, id) => ({ id }));
+  const results = Array.from({ length: 51 }, (_, id) => ({
+    id: `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`,
+  }));
   const limit = vi.fn().mockResolvedValue(results);
   const where = vi
     .fn()
@@ -72,6 +74,9 @@ it("enforces bounded reads, optional filters and the retention cutoff in the que
   );
   expect(response.events).toHaveLength(50);
   expect(response.hasMore).toBe(true);
+  expect(Buffer.from(response.nextCursor!, "base64url").toString()).toBe(
+    results[49]!.id,
+  );
   expect(limit).toHaveBeenCalledExactlyOnceWith(51);
   const predicate = dialect.sqlToQuery(where.mock.calls[0]![0]);
   expect(predicate.sql).toContain("occurredAt");
@@ -85,6 +90,26 @@ it("enforces bounded reads, optional filters and the retention cutoff in the que
   await repo.list({}, now);
   expect(dialect.sqlToQuery(where.mock.calls[2]![0]).params).toEqual([
     "2026-09-06T07:00:00.000Z",
+  ]);
+  limit.mockResolvedValueOnce(results.slice(50));
+  const earlier = await repo.list(
+    { olderThanId: results[49]!.id, actorId: "fixture-admin" },
+    now,
+  );
+  expect(earlier).toEqual({
+    events: [results[50]],
+    hasMore: false,
+    nextCursor: null,
+  });
+  const earlierQuery = dialect.sqlToQuery(where.mock.calls[3]![0]);
+  expect(earlierQuery.sql).toContain(
+    '"admin_audit_events"."occurredAt", "admin_audit_events"."id") < (',
+  );
+  expect(earlierQuery.sql).toContain('SELECT anchor."occurredAt", anchor.id');
+  expect(earlierQuery.params).toEqual([
+    "2026-09-06T07:00:00.000Z",
+    results[49]!.id,
+    "fixture-admin",
   ]);
 });
 

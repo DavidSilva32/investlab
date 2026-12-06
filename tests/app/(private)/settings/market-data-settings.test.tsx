@@ -1,5 +1,11 @@
 ﻿/** @vitest-environment jsdom */
-import { cleanup, render as rtlRender, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  render as rtlRender,
+  screen,
+} from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MarketDataSettings } from "@/app/(private)/settings/_components/market-data-settings";
@@ -201,8 +207,55 @@ describe("MarketDataSettings", () => {
 
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(
-      screen.getByText("Não foi possível consultar os dados de mercado."),
+      screen.getByText(/Não foi possível consultar os dados de mercado\./),
     ).toBeTruthy();
     expect(screen.queryByText("private detail")).toBeNull();
   });
+});
+
+it("does not confuse a read failure with an empty run and retries with a GET", async () => {
+  const fetchMock = vi.fn().mockRejectedValue(new Error("sample"));
+  vi.stubGlobal("fetch", fetchMock);
+  render(<MarketDataSettings />);
+  const retry = await screen.findByRole("button", { name: "Tentar novamente" });
+  expect(
+    screen.queryByText(/Ainda não executada|nenhuma cotação registrada/),
+  ).toBeNull();
+  fetchMock.mockResolvedValue(response(status));
+  await userEvent.click(retry);
+  expect(
+    await screen.findByText("Status da última execução: Concluída"),
+  ).toBeTruthy();
+  expect(
+    fetchMock.mock.calls.every(
+      ([, options]) =>
+        (options as RequestInit | undefined)?.method === undefined,
+    ),
+  ).toBe(true);
+  expect(
+    fetchMock.mock.calls.filter(([url]) => url === "/api/settings/market-data"),
+  ).toHaveLength(2);
+});
+
+it("preserves the last successful quotation data if refreshing fails", async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const fetchMock = vi.fn().mockResolvedValue(response(status));
+  vi.stubGlobal("fetch", fetchMock);
+  rtlRender(
+    <QueryClientProvider client={client}>
+      <MarketDataSettings />
+    </QueryClientProvider>,
+  );
+  await screen.findByText("Status da última execução: Concluída");
+  fetchMock.mockRejectedValue(new Error("fixture"));
+  await act(async () => {
+    await client.invalidateQueries();
+  });
+  expect(
+    await screen.findByText(/Mostrando a última consulta bem-sucedida/),
+  ).toBeTruthy();
+  expect(screen.getByText("Status da última execução: Concluída")).toBeTruthy();
+  client.clear();
 });

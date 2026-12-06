@@ -115,6 +115,8 @@ type Props = {
   unvaluedPositionCount: number;
   savedAllocationPercentages: StrategyAllocationPercentages | null;
   allocationActive?: boolean;
+  dataRefreshFailed?: boolean;
+  onRetryDataRefresh?: () => void;
   onSaved: (percentages: StrategyAllocationPercentages) => void;
   onActivated?: () => void;
 };
@@ -160,6 +162,8 @@ export function StrategyAllocationWorkspace({
   unvaluedPositionCount,
   savedAllocationPercentages,
   allocationActive = false,
+  dataRefreshFailed = false,
+  onRetryDataRefresh,
   onSaved,
   onActivated,
 }: Props) {
@@ -197,8 +201,9 @@ export function StrategyAllocationWorkspace({
   const [saving, setSaving] = useState(false);
   const [activating, setActivating] = useState(false);
   const [simulating, setSimulating] = useState(false);
-  const [simulation, setSimulation] =
+  const [storedSimulation, setSimulation] =
     useState<StrategyContributionPreview | null>(null);
+  const simulation = dataRefreshFailed ? null : storedSimulation;
   const [amountError, setAmountError] = useState<string | null>(null);
   const [simulationError, setSimulationError] = useState<string | null>(null);
   const simulationVersion = useRef(0);
@@ -390,6 +395,7 @@ export function StrategyAllocationWorkspace({
   }
 
   async function simulate() {
+    if (dataRefreshFailed) return;
     invalidateSimulation();
     const version = simulationVersion.current;
     const amount = parseStrategyContributionAmount(contributionAmount);
@@ -556,6 +562,24 @@ export function StrategyAllocationWorkspace({
               Ajuste os percentuais. O total deve ser 100%.
             </SheetDescription>
           </SheetHeader>
+          {dataRefreshFailed && (
+            <div
+              className="mb-4 flex flex-wrap items-center gap-2 text-sm"
+              role="status"
+            >
+              <span>
+                A carteira não foi atualizada. Sua edição foi mantida.
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onRetryDataRefresh}
+              >
+                Tentar novamente
+              </Button>
+            </div>
+          )}
           <div className="space-y-5">
             <div className="space-y-3">
               {strategyAssetClasses.map(({ id, label }) => {
@@ -750,7 +774,10 @@ export function StrategyAllocationWorkspace({
               type="submit"
               variant="secondary"
               disabled={
-                !targetPercentages || !strategySleeveComplete || simulating
+                dataRefreshFailed ||
+                !targetPercentages ||
+                !strategySleeveComplete ||
+                simulating
               }
             >
               {simulating ? "Calculando…" : "Simular aporte"}

@@ -1,4 +1,5 @@
 import { ApplicationError } from "@/backend/errors/application-error";
+import { getDataOwnerId } from "@/infrastructure/auth/data-owner-context";
 import { financialController } from "@/backend/controllers/financial.controller";
 import {
   getApiRequestId,
@@ -14,6 +15,13 @@ export const GET = withApiRequestLogging(
   async function GET(request: Request) {
     const requestId = getApiRequestId(request);
     try {
+      const expectedOwner = request.headers.get("x-finance-expected-owner");
+      if (expectedOwner && expectedOwner !== getDataOwnerId()) {
+        throw new ApplicationError(
+          "O acesso aos dados financeiros mudou.",
+          403,
+        );
+      }
       const month = new URL(request.url).searchParams.get("month");
       return await financialController.getOverview(month, requestId);
     } catch (error) {

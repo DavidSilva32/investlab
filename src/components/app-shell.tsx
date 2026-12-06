@@ -49,6 +49,7 @@ import {
 } from "@/components/ui/tooltip";
 
 export type ShellUser = {
+  id?: string;
   name: string;
   email: string;
   phone?: string | null;
@@ -67,6 +68,10 @@ const ShellUserContext = createContext<{
 } | null>(null);
 
 const AdminSupportViewContext = createContext<boolean | null | "error">(null);
+
+export function useShellAuthenticatedUserId() {
+  return useContext(ShellUserContext)?.user.id;
+}
 
 export function useAdminSupportView() {
   return useContext(AdminSupportViewContext);

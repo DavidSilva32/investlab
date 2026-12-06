@@ -47,6 +47,7 @@ describe("PrivateLayout", () => {
     const result = await PrivateLayout({ children });
     expect(result.type).toBe(ShellUserProvider);
     expect(result.props.user).toEqual({
+      id: "user-1",
       name: "Test User",
       email: "user@example.com",
       role: "USER",
@@ -72,6 +73,7 @@ describe("PrivateLayout", () => {
 
     expect(result.type).toBe(ShellUserProvider);
     expect(result.props.user).toEqual({
+      id: "admin-1",
       name: "",
       email: "admin@example.com",
       role: "ADMIN",

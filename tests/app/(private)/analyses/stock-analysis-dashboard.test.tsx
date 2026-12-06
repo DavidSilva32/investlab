@@ -2359,3 +2359,74 @@ it.each([
     expect(screen.queryByText("Ativo consultado")).toBeNull();
   },
 );
+
+it("does not request the stock API when the individual analysis is inactive", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  render(<StockAnalysisDashboard initialTicker="PETR4" active={false} />);
+  await act(async () => {});
+  expect(
+    fetchMock.mock.calls.some(([path]) =>
+      String(path).startsWith("/api/analyses/stocks/PETR4"),
+    ),
+  ).toBe(false);
+});
+
+it("pauses a scheduled history retry when the analysis is hidden", async () => {
+  vi.useFakeTimers();
+  const fetcher = vi.fn().mockResolvedValue(
+    jsonResponse({
+      ...analysis,
+      history: [],
+      historyStatus: "unavailable",
+      historyFailure: { reason: "timeout" },
+    }),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  const view = render(<StockAnalysisDashboard initialTicker="PETR4" active />);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  view.rerender(
+    <QueryClientWrapper>
+      <StockAnalysisDashboard initialTicker="PETR4" active={false} />
+    </QueryClientWrapper>,
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2_000);
+  });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("combobox", { name: "Pesquisar ação" })).toBeNull();
+});
+
+it("does not refetch fundamentals after a pending refresh returns while the tab is hidden", async () => {
+  let finish!: (response: Awaited<ReturnType<typeof jsonResponse>>) => void;
+  const fetcher = vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === "POST")
+      return new Promise<Awaited<ReturnType<typeof jsonResponse>>>(
+        (resolve) => {
+          finish = resolve;
+        },
+      );
+    return jsonResponse({
+      ...analysis,
+      fundamentalsRefresh: { status: "idle" },
+    });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const view = render(<StockAnalysisDashboard initialTicker="PETR4" active />);
+  await waitFor(() =>
+    expect(fetcher.mock.calls.some(([, init]) => init?.method === "POST")).toBe(
+      true,
+    ),
+  );
+  const calls = fetcher.mock.calls.length;
+  view.rerender(
+    <QueryClientWrapper>
+      <StockAnalysisDashboard initialTicker="PETR4" active={false} />
+    </QueryClientWrapper>,
+  );
+  await act(async () => finish(await jsonResponse({})));
+  expect(fetcher).toHaveBeenCalledTimes(calls);
+});

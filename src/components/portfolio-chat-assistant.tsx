@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -145,6 +145,8 @@ function isRemotePortfolioChatMatch(
     match.intent === "reconciliation-status"
   );
 }
+
+type ReadQueryMatch = PortfolioChatQueryMatch | PortfolioChatLeftoverMatch;
 
 type ChatMessage = {
   id: number;
@@ -451,6 +453,18 @@ function AssistantConversation({
   const [assetList, setAssetList] = useState<PortfolioChatListedPosition[]>([]);
   const [assetChoiceLimit, setAssetChoiceLimit] = useState(8);
   const [isPortfolioQueryPending, setIsPortfolioQueryPending] = useState(false);
+  const runningRead = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      runningRead.current?.abort();
+      runningRead.current = null;
+    },
+    [],
+  );
+  const [failedRead, setFailedRead] = useState<{
+    messageId: number;
+    match: ReadQueryMatch;
+  } | null>(null);
   const [draft, setDraft] = useState("");
   const draftRef = useRef("");
   const microphoneRef = useRef<PortfolioChatMicrophoneHandle>(null);
@@ -468,6 +482,7 @@ function AssistantConversation({
       reserveYield?: ReserveYieldDisplay,
     ) => {
       if (role === "user") {
+        setFailedRead(null);
         financeContext.current = null;
         leftoverContext.current = null;
         pendingCdiMatch.current = null;
@@ -485,6 +500,7 @@ function AssistantConversation({
           ...(reserveYield ? { reserveYield } : {}),
         },
       ]);
+      return id;
     },
     [],
   );
@@ -494,7 +510,11 @@ function AssistantConversation({
     : emptyObjectives;
 
   const queryPortfolio = useCallback(
-    async (match: PortfolioChatQueryMatch | PortfolioChatLeftoverMatch) => {
+    async (match: ReadQueryMatch) => {
+      if (runningRead.current !== null) return;
+      const request = new AbortController();
+      runningRead.current = request;
+      setFailedRead(null);
       setIsPortfolioQueryPending(true);
       pendingCdiMatch.current = null;
       setIntent(null);
@@ -513,12 +533,19 @@ function AssistantConversation({
               ? "Consigo consultar um ativo por vez. Qual ticker da B3 você quer verificar primeiro?"
               : "Só consigo consultar o estado atual da conciliação de negociações da B3, não de um período passado. Quer ver as pendências atuais?";
         addMessage("assistant", message);
+        runningRead.current = null;
         setIsPortfolioQueryPending(false);
         return;
+      }
+      const fallback = "Não foi possível consultar a carteira agora.";
+      function fail(message: string, temporary: boolean) {
+        const messageId = addMessage("assistant", message);
+        if (temporary) setFailedRead({ messageId, match });
       }
       try {
         const response = await fetch("/api/portfolio/chat/query", {
           method: "POST",
+          signal: request.signal,
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             intent: match.intent,
@@ -541,14 +568,21 @@ function AssistantConversation({
             side: match.reconciliationSide,
           }),
         });
-        const data = (await response.json()) as PortfolioChatQueryResponse;
+        const data = (await response
+          .json()
+          .catch(() => null)) as PortfolioChatQueryResponse | null;
+        if (runningRead.current !== request) return;
         if (!response.ok) {
-          addMessage(
-            "assistant",
-            typeof data.message === "string" && data.message.trim()
+          fail(
+            typeof data?.message === "string" && data.message.trim()
               ? data.message
-              : "Não foi possível consultar a carteira agora.",
+              : fallback,
+            response.status === 408 || response.status >= 500,
           );
+          return;
+        }
+        if (!data) {
+          fail(fallback, true);
           return;
         }
         addMessage(
@@ -585,9 +619,12 @@ function AssistantConversation({
           setAssetChoiceLimit(8);
         }
       } catch {
-        addMessage("assistant", "Não foi possível consultar a carteira agora.");
+        if (runningRead.current === request) fail(fallback, true);
       } finally {
-        setIsPortfolioQueryPending(false);
+        if (runningRead.current === request) {
+          runningRead.current = null;
+          setIsPortfolioQueryPending(false);
+        }
       }
     },
     [addMessage],
@@ -957,6 +994,10 @@ function AssistantConversation({
   }
 
   function restart() {
+    runningRead.current?.abort();
+    runningRead.current = null;
+    setIsPortfolioQueryPending(false);
+    setFailedRead(null);
     setMessages([]);
     setIntent(null);
     setSelectedObjective(null);
@@ -1132,6 +1173,20 @@ function AssistantConversation({
                             <ReserveYieldResult result={message.reserveYield} />
                           ) : (
                             message.content
+                          )}
+                          {failedRead?.messageId === message.id && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="mt-2 flex"
+                              disabled={isPortfolioQueryPending}
+                              onClick={() =>
+                                void queryPortfolio(failedRead.match)
+                              }
+                            >
+                              Tentar novamente
+                            </Button>
                           )}
                           {message.portfolioTotal !== undefined && (
                             <PortfolioChatWealthChart

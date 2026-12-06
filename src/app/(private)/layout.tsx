@@ -22,7 +22,9 @@ export default async function PrivateLayout({
 
   return (
     <ShellUserProvider
+      key={user.id}
       user={{
+        id: user.id,
         name: user.name ?? "",
         email: user.email,
         phone: user.phone ?? null,

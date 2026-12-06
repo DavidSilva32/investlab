@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -101,10 +102,22 @@ export function MarketDataSettings() {
         {statusQuery.error && (
           <div
             role="alert"
-            className="flex gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+            className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
           >
             <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
-            <span>{statusQuery.error.message}</span>
+            <span>
+              Status das cotações indisponível. {statusQuery.error.message}
+              {status ? " Mostrando a última consulta bem-sucedida." : ""}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={statusQuery.isFetching}
+              onClick={() => void statusQuery.refetch()}
+            >
+              Tentar novamente
+            </Button>
           </div>
         )}
         {loading ? (
@@ -122,7 +135,7 @@ export function MarketDataSettings() {
               <Skeleton className="h-12 w-full" />
             </div>
           </div>
-        ) : (
+        ) : statusQuery.isError && !status ? null : (
           <>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="grid min-w-0 gap-2 sm:flex-1 sm:grid-cols-3 sm:items-center">
