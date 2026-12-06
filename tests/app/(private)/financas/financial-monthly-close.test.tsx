@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it } from "vitest";
 import { FinancialMonthlyClose } from "@/app/(private)/financas/_components/financial-monthly-close";
@@ -47,7 +47,7 @@ it("shows the three largest comparable changes and separates recorded and planne
     />,
   );
   await userEvent.click(
-    screen.getByRole("button", { name: "Fechamento do mês" }),
+    screen.getByRole("button", { name: "Ver detalhes do fechamento" }),
   );
   expect(screen.getByText(/Resumo parcial/)).toBeTruthy();
   expect(screen.getByText("Realizado")).toBeTruthy();
@@ -75,14 +75,14 @@ it.each([
     />,
   );
   await userEvent.click(
-    screen.getByRole("button", { name: "Fechamento do mês" }),
+    screen.getByRole("button", { name: "Ver detalhes do fechamento" }),
   );
   expect(screen.getByText(/Resumo dos registros/)).toBeTruthy();
   expect(screen.getAllByText("Sem registro")).toHaveLength(2);
   expect(screen.getByText(/Nenhuma diferença identificada/)).toBeTruthy();
 });
 
-it("opens the month summary with the keyboard without a second disclosure", async () => {
+it("shows the realized summary first and expands only the details by keyboard", async () => {
   const user = userEvent.setup();
   render(
     <FinancialMonthlyClose
@@ -92,15 +92,36 @@ it("opens the month summary with the keyboard without a second disclosure", asyn
       expenses={[]}
     />,
   );
-  const trigger = screen.getByRole("button", { name: "Fechamento do mês" });
+  const trigger = screen.getByRole("button", {
+    name: "Ver detalhes do fechamento",
+  });
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  expect(
+    screen.getByRole("heading", { name: "Fechamento do mês" }),
+  ).toBeTruthy();
+  expect(screen.getByText(/dezembro de 2026.*Resumo parcial/)).toBeTruthy();
+  const visibleAmounts = within(
+    screen.getByRole("region", { name: "Realizado" }),
+  );
+  for (const amount of [/175,00/, /800,00/, /625,00/]) {
+    expect(visibleAmounts.getByText(amount)).toBeTruthy();
+  }
+  expect(screen.queryByText("Previsão registrada")).toBeNull();
+  expect(
+    screen.queryByRole("region", { name: "Conferência do mês" }),
+  ).toBeNull();
   await user.tab();
   expect(document.activeElement).toBe(trigger);
   await user.keyboard("{Enter}");
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
-  for (const amount of [/175,00/, /800,00/, /625,00/]) {
-    expect(screen.getByText(amount)).toBeTruthy();
-  }
+  expect(screen.getByText("Previsão registrada")).toBeTruthy();
+  expect(
+    screen.getByRole("region", { name: "Conferência do mês" }),
+  ).toBeTruthy();
+  await user.keyboard(" ");
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  expect(visibleAmounts.getByText(/175,00/)).toBeTruthy();
+  expect(screen.queryByText("Previsão registrada")).toBeNull();
   expect(screen.queryByText(/como foi calculado/i)).toBeNull();
 });
 
@@ -116,7 +137,7 @@ it("shows the latest recorded date without claiming statement coverage, plus the
     />,
   );
   await userEvent.click(
-    screen.getByRole("button", { name: "Fechamento do mês" }),
+    screen.getByRole("button", { name: "Ver detalhes do fechamento" }),
   );
   expect(screen.getByText("04/12/2026").getAttribute("datetime")).toBe(
     "2026-12-04",
@@ -144,11 +165,31 @@ it("shows file-declared periods without treating them as reconciled", async () =
     />,
   );
   await userEvent.click(
-    screen.getByRole("button", { name: "Fechamento do mês" }),
+    screen.getByRole("button", { name: "Ver detalhes do fechamento" }),
   );
   expect(screen.getByText("15/12/2026")).toBeTruthy();
   expect(screen.getByText("01/12/2026")).toBeTruthy();
   expect(screen.getByText("31/12/2026")).toBeTruthy();
   expect(screen.getByText(/não indica que todos os lançamentos/)).toBeTruthy();
   expect(screen.queryByText(/extrato não está confirmado/)).toBeNull();
+});
+
+it("keeps a registered zero distinct from an absent amount before opening details", () => {
+  render(
+    <FinancialMonthlyClose
+      month="2026-12"
+      monthInProgress
+      summary={{
+        ...closed,
+        realizedIncome: "0.00",
+        realizedExpenses: null,
+        recordedBalance: null,
+      }}
+      expenses={[]}
+    />,
+  );
+  const summary = within(screen.getByRole("region", { name: "Realizado" }));
+  expect(summary.getByText(/0,00/)).toBeTruthy();
+  expect(summary.getAllByText("Sem registro")).toHaveLength(2);
+  expect(screen.queryByText(/300,00/)).toBeNull();
 });
