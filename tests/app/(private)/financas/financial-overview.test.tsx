@@ -1767,7 +1767,7 @@ describe("FinancialOverview", () => {
         ([url]) => url === "/api/financial-statement-import/confirm",
       ),
     ).toHaveLength(1);
-    expect(await screen.findByText("Importação concluída")).toBeInTheDocument();
+    expect(await screen.findByText("Importação concluída")).toBeTruthy();
     expect(
       screen.queryByRole("dialog", { name: "Importar extrato" }),
     ).toBeNull();
