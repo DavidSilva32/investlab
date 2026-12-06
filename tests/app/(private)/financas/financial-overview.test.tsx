@@ -1760,7 +1760,14 @@ describe("FinancialOverview", () => {
     expect(api.request).toHaveBeenCalledWith(
       "/api/financial-statement-import/confirm",
       expect.objectContaining({ method: "POST" }),
+      "Não foi possível confirmar o resultado da importação.",
     );
+    expect(
+      api.request.mock.calls.filter(
+        ([url]) => url === "/api/financial-statement-import/confirm",
+      ),
+    ).toHaveLength(1);
+    expect(await screen.findByText("Importação concluída")).toBeTruthy();
     expect(
       screen.queryByRole("dialog", { name: "Importar extrato" }),
     ).toBeNull();
