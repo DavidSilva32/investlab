@@ -8,11 +8,13 @@ import {
   CreditCard,
   Eye,
   EyeOff,
+  LifeBuoy,
   ShieldCheck,
   Sparkles,
   UserRound,
 } from "lucide-react";
 import { toast } from "sonner";
+import { appHelpHref, appHelpLabel } from "@/lib/app-help";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import {
   formatBrazilianPhone,
@@ -267,6 +269,12 @@ export function UserProfileDialog({
           <DropdownMenuItem onSelect={() => handleOpenChange(true)}>
             <UserRound aria-hidden="true" className="size-4" />
             Meu perfil
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link href={appHelpHref} prefetch={false}>
+              <LifeBuoy aria-hidden="true" className="size-4" />
+              {appHelpLabel}
+            </Link>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
             <Link href="/privacidade-conta">

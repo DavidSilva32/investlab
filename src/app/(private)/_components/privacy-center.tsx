@@ -36,7 +36,11 @@ function formatAcceptedAt(value: string) {
   }).format(date);
 }
 
-export function PrivacyCenter() {
+export function PrivacyCenter({
+  supportUrl = null,
+}: {
+  supportUrl?: string | null;
+}) {
   const acceptancesQuery = useQuery({
     queryKey: ["privacy", "terms-acceptances"],
     queryFn: () =>
@@ -177,14 +181,31 @@ export function PrivacyCenter() {
           <CardContent className="space-y-4 text-sm leading-6 text-muted-foreground">
             <p>
               Para pedir acesso ou correção de dados, ou encaminhar um pedido de
-              exportação ou exclusão, fale com o administrador que enviou seu
-              convite. Esta página não envia nem acompanha esses pedidos.
+              exportação ou exclusão, você pode falar com o InvestLab pelo canal
+              de ajuda, quando disponível. Esta página não envia nem acompanha
+              esses pedidos.
             </p>
-            <div>
-              <p className="font-medium text-foreground">
-                Não envie senha, token nem extrato financeiro ao pedir ajuda.
+            <p className="font-medium text-foreground">
+              Não envie senha, token, extrato ou outros dados financeiros ao
+              pedir ajuda.
+            </p>
+            {supportUrl ? (
+              <Button
+                asChild
+                variant="outline"
+                className="h-auto min-h-11 whitespace-normal"
+              >
+                <a href={supportUrl} target="_blank" rel="noopener noreferrer">
+                  Pedir ajuda pelo WhatsApp
+                  <ExternalLink aria-hidden="true" className="size-4" />
+                </a>
+              </Button>
+            ) : (
+              <p>
+                O canal de ajuda do InvestLab não está disponível nesta área. Se
+                você recebeu um convite, pode pedir orientação a quem o enviou.
               </p>
-            </div>
+            )}
             <Link
               href="https://www.gov.br/anpd/pt-br/assuntos/titular-de-dados/direito-dos-titulares"
               target="_blank"

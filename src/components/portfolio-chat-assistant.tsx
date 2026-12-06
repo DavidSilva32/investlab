@@ -13,6 +13,8 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { appHelpHref, appHelpLabel } from "@/lib/app-help";
+import { isPortfolioChatHelpIntent } from "@/lib/portfolio-chat-help-intent";
 import { usePortfolioObjectives } from "@/lib/queries/portfolio";
 import {
   recognizePortfolioChatMessage,
@@ -155,6 +157,7 @@ type ChatMessage = {
   destinationBreakdown?: PortfolioDestinationValue[];
   portfolioTotal?: number;
   reserveYield?: ReserveYieldDisplay;
+  helpLink?: true;
 };
 const emptyObjectives: ObjectiveSummary[] = [];
 
@@ -480,6 +483,7 @@ function AssistantConversation({
       destinationBreakdown?: PortfolioDestinationValue[],
       portfolioTotal?: number,
       reserveYield?: ReserveYieldDisplay,
+      helpLink?: true,
     ) => {
       if (role === "user") {
         setFailedRead(null);
@@ -498,6 +502,7 @@ function AssistantConversation({
           ...(destinationBreakdown?.length ? { destinationBreakdown } : {}),
           ...(portfolioTotal !== undefined ? { portfolioTotal } : {}),
           ...(reserveYield ? { reserveYield } : {}),
+          ...(helpLink ? { helpLink } : {}),
         },
       ]);
       return id;
@@ -839,6 +844,21 @@ function AssistantConversation({
     const message = rawMessage.trim();
     if (!message || pendingMessage || isPortfolioQueryPending) return false;
 
+    if (isPortfolioChatHelpIntent(message)) {
+      addMessage("user", message);
+      setDraft("");
+      setPromptSuggestions([]);
+      addMessage(
+        "assistant",
+        "Em Ajuda e feedback você encontra o canal para falar com a equipe do InvestLab. Não envie senhas, tokens, extratos ou outros dados financeiros.",
+        undefined,
+        undefined,
+        undefined,
+        true,
+      );
+      return true;
+    }
+
     const clarified = resolvePortfolioChatSuggestionReply(
       message,
       promptSuggestions,
@@ -1173,6 +1193,16 @@ function AssistantConversation({
                             <ReserveYieldResult result={message.reserveYield} />
                           ) : (
                             message.content
+                          )}
+                          {message.helpLink && (
+                            <Link
+                              href={appHelpHref}
+                              prefetch={false}
+                              onClick={onClose}
+                              className="mt-2 block w-fit font-medium text-primary underline underline-offset-4"
+                            >
+                              {appHelpLabel}
+                            </Link>
                           )}
                           {failedRead?.messageId === message.id && (
                             <Button

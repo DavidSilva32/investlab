@@ -178,6 +178,29 @@ afterEach(() => {
 });
 
 describe("PortfolioChatAssistant", () => {
+  it("responds locally to explicit help and leaves an internal link instead of contacting WhatsApp", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(() => jsonResponse({ objectives: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    renderAssistant();
+    await user.click(
+      screen.getByRole("button", { name: "Abrir assistente da carteira" }),
+    );
+    await askQuestion(user, "Quero relatar um bug no app");
+    const link = await screen.findByRole("link", { name: "Ajuda e feedback" });
+    expect(link.getAttribute("href")).toBe("/ajuda");
+    expect(screen.getByText(/Não envie senhas, tokens/)).toBeTruthy();
+    expect(open).not.toHaveBeenCalled();
+    expect(
+      fetchMock.mock.calls.every(
+        ([url]) => url === "/api/portfolio/objectives",
+      ),
+    ).toBe(true);
+  });
+
   it.each([
     ["Rendimento da reserva", "reserve-yield"],
     ["Comparar gastos", "finance-compare"],
