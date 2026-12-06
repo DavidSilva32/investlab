@@ -596,6 +596,48 @@
       "when": 1796499555680,
       "tag": "0084_monthly_category_budget",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1796583985426,
+      "tag": "0085_account_achievements",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1796588497316,
+      "tag": "0086_financial_month_review_confirmation",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1796592748769,
+      "tag": "0087_financial_month_review_multiple_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1796593847229,
+      "tag": "0088_financial_month_source_declaration",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1796595387312,
+      "tag": "0089_financial_paid_essential_review",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1796595660552,
+      "tag": "0090_verified_portfolio_and_reserve_achievements",
+      "breakpoints": true
     }
   ]
 }

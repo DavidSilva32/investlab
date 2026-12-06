@@ -633,3 +633,61 @@ it("passes persisted reconciliation events through canonical monthly calculation
   expect(reconciliationRepository.listEvents).toHaveBeenCalledWith("request");
   reconciliationRepository.listEvents.mockResolvedValue([]);
 });
+
+it("reuses the supplied transaction reader and awaits each monthly lookup on the shared connection", async () => {
+  const entered: string[] = [];
+  let finishB3!: (value: unknown[]) => void;
+  repository.listPositionSnapshots.mockImplementationOnce(async () => {
+    entered.push("b3");
+    return new Promise((resolve) => {
+      finishB3 = resolve;
+    });
+  });
+  manualPositionRepository.listSnapshots.mockImplementationOnce(async () => {
+    entered.push("manual history");
+    return [];
+  });
+  manualPositionRepository.list.mockImplementationOnce(async () => {
+    entered.push("manual current");
+    return [];
+  });
+  reconciliationRepository.listEvents.mockImplementationOnce(async () => {
+    entered.push("reconciliation");
+    return [];
+  });
+  const reader = { select: vi.fn() };
+  const capture = vi.fn();
+  const result = new PortfolioService().getMonthlyReview(
+    "2026-02",
+    "transaction",
+    true,
+    { owner: "owner-1", capture },
+    reader,
+  );
+  expect(entered).toEqual(["b3"]);
+  finishB3([]);
+  await expect(result).resolves.toMatchObject({ status: "missing_snapshot" });
+  expect(entered).toEqual([
+    "b3",
+    "manual history",
+    "manual current",
+    "reconciliation",
+  ]);
+  expect(repository.listPositionSnapshots).toHaveBeenLastCalledWith(
+    "transaction",
+    reader,
+  );
+  expect(manualPositionRepository.listSnapshots).toHaveBeenLastCalledWith(
+    "transaction",
+    reader,
+  );
+  expect(manualPositionRepository.list).toHaveBeenLastCalledWith(
+    "transaction",
+    reader,
+  );
+  expect(reconciliationRepository.listEvents).toHaveBeenLastCalledWith(
+    "transaction",
+    reader,
+  );
+  expect(capture).not.toHaveBeenCalled();
+});

@@ -1,4 +1,12 @@
 import {
+  buildAttestableWealthObservation,
+  type AttestableWealthObservation,
+} from "./wealth-observation-proof";
+import {
+  buildPortfolioSourceEvidence,
+  type PortfolioSourceEvidence,
+} from "@/backend/services/portfolio-source-evidence";
+import {
   activeReconciliationLinks,
   type ReconciliationEvent,
 } from "@/backend/services/position-reconciliation";
@@ -12,6 +20,7 @@ export type MonthlyPortfolioSnapshot = {
   source: string;
   positions: Array<{
     identity: string | null;
+    label?: string;
     reconciliationAssetKey?: string;
     totalValue: string | null;
     valuationSource: string | null;
@@ -87,6 +96,9 @@ export type MonthlyPortfolioReview = {
   current: MonthlyPortfolioSnapshotSummary | null;
   previous: MonthlyPortfolioSnapshotSummary | null;
   observedChangeCents: string | null;
+  evidence?: PortfolioSourceEvidence;
+  qualification?:
+    { status: "ready" | "confirmed"; revision: string } | { status: "blocked" };
   gapMonths: number;
   flowSeparation: {
     status: "unavailable";
@@ -523,6 +535,11 @@ export function calculateMonthlyPortfolioReview(
   manualObservations: ManualPortfolioObservation[] = [],
   currentManualPositions: CurrentManualPortfolioPosition[] = [],
   reconciliationEvents: ReconciliationEvent[] = [],
+  includeEvidence = false,
+  proof?: {
+    owner: string;
+    capture: (proof: AttestableWealthObservation | null) => void;
+  },
 ): MonthlyPortfolioReview {
   const datedSnapshots = snapshots.filter((snapshot) =>
     validReferenceDate(snapshot.referenceDate),
@@ -613,6 +630,41 @@ export function calculateMonthlyPortfolioReview(
     reconciliationEvents,
   );
   const current = publicSummary(currentClose);
+  const evidence = includeEvidence
+    ? {
+        evidence: buildPortfolioSourceEvidence(
+          currentSnapshot ?? null,
+          currentManual,
+          untrackedManualPositions,
+          activeReconciliationLinks(
+            reconciliationEvents,
+            currentSnapshot?.referenceDate ?? `${period}-31`,
+          ),
+        ),
+      }
+    : {};
+  if (proof) {
+    proof.capture(
+      buildAttestableWealthObservation({
+        owner: proof.owner,
+        period,
+        referenceDate: current.referenceDate,
+        snapshot: currentSnapshot ?? null,
+        b3Known: datedSnapshots.some(
+          (row) => monthOf(row.referenceDate!) <= period,
+        ),
+        manual: currentManual,
+        liveManual: currentManualPositions,
+        links: activeReconciliationLinks(
+          reconciliationEvents,
+          currentSnapshot?.referenceDate ?? `${period}-31`,
+        ),
+        total: current.knownValueCents,
+        positionCount: current.positionCount,
+        untrackedManualCount: untrackedManualPositionCount,
+      }),
+    );
+  }
   const previousPeriod = availablePeriods.find(
     (available) => available < period,
   );
@@ -621,6 +673,7 @@ export function calculateMonthlyPortfolioReview(
     return {
       availablePeriods,
       history,
+      ...evidence,
       selectedPeriod: period,
       untrackedManualPositionCount,
       status: "no_previous_close",
@@ -658,6 +711,7 @@ export function calculateMonthlyPortfolioReview(
     return {
       availablePeriods,
       history,
+      ...evidence,
       selectedPeriod: period,
       untrackedManualPositionCount,
       status: "insufficient_values",
@@ -712,6 +766,7 @@ export function calculateMonthlyPortfolioReview(
   return {
     availablePeriods,
     history,
+    ...evidence,
     selectedPeriod: period,
     untrackedManualPositionCount,
     status:

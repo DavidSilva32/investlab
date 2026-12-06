@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({ request: vi.fn() }));
 const state = vi.hoisted(() => ({
   supportView: false,
+  achievementPrototype: false,
   owner: undefined as string | undefined,
   searchParams: "",
   replace: vi.fn(),
@@ -34,6 +35,12 @@ vi.mock("@/lib/api-client", () => ({
 vi.mock("@/components/app-shell", () => ({
   useAdminSupportView: () => state.supportView,
   useShellAuthenticatedUserId: () => state.owner,
+}));
+vi.mock("@/components/achievements/achievement-host", async (load) => ({
+  ...(await load<
+    typeof import("@/components/achievements/achievement-host")
+  >()),
+  useAchievementExperience: () => (state.achievementPrototype ? {} : null),
 }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(state.searchParams),
@@ -130,6 +137,7 @@ function renderFinance() {
 
 beforeEach(() => {
   state.owner = undefined;
+  state.achievementPrototype = false;
   api.request.mockImplementation((url: string) => {
     if (url.startsWith("/api/finance-overview"))
       return Promise.resolve(overview);
@@ -2372,5 +2380,234 @@ describe("FinancialOverview", () => {
         ).length,
       ).toBeGreaterThan(1),
     );
+  });
+});
+
+describe("local paid essential expense review through Finanças", () => {
+  const contribution = (id: string, description: string) => ({
+    entryId: id,
+    description,
+    categoryId,
+    date: "2026-10-14",
+    amount: "80.00",
+    originalAmount: "100.00",
+  });
+  const paid = contribution("rent", "Moradia paga");
+  const forecast = contribution("forecast", "Previsão sem pagamento");
+  const statement = contribution("card-bill", "Pagamento agregado de fatura");
+  function scenario({
+    pending = false,
+    duplicate = false,
+    month = "2026-10",
+  } = {}) {
+    state.owner = "owner-test";
+    state.achievementPrototype = true;
+    state.searchParams = `mes=${month}`;
+    vi.setSystemTime(new Date("2026-12-06T14:00:00Z"));
+    const ledger = (item: typeof paid) => ({
+      id: item.entryId,
+      kind: "EXPENSE",
+      description: item.description,
+      categoryId,
+      categoryName: "Moradia",
+      expectedDate: null,
+      expectedAmount: null,
+      actualDate: item.date,
+      actualAmount: item.originalAmount,
+    });
+    api.request.mockImplementation((url: string, init?: RequestInit) =>
+      Promise.resolve(
+        url.startsWith("/api/finance-overview")
+          ? {
+              ...overview,
+              month,
+              entries: [
+                ledger(paid),
+                {
+                  ...ledger(forecast),
+                  actualDate: null,
+                  actualAmount: null,
+                  expectedDate: forecast.date,
+                  expectedAmount: forecast.originalAmount,
+                },
+                { ...ledger(statement), cardSettlementStatus: "AGGREGATE" },
+              ],
+              categoryContributions: {
+                income: [],
+                expenses: [
+                  paid,
+                  forecast,
+                  statement,
+                  ...(duplicate ? [paid] : []),
+                ],
+              },
+              reversalReviews: pending
+                ? [{ entryId: "pending", expenses: [] }]
+                : [],
+            }
+          : url.startsWith("/api/finance-review/source-scope")
+            ? {
+                month,
+                revision: "a".repeat(64),
+                declaration:
+                  init?.method === "POST"
+                    ? { state: "saved", outsideSources: "reported" }
+                    : { state: "absent" },
+                sources: [
+                  {
+                    kind: "ACCOUNT",
+                    label: "Conta fictícia A",
+                    status: "review-recorded",
+                  },
+                  {
+                    kind: "ACCOUNT",
+                    label: "Conta fictícia B",
+                    status: "statement-missing",
+                  },
+                  {
+                    kind: "CARD",
+                    label: "Cartão fictício",
+                    status: "card-proof-unavailable",
+                  },
+                ],
+              }
+            : url.startsWith("/api/portfolio/monthly-review")
+              ? noPortfolioHistory
+              : {},
+      ),
+    );
+    return renderFinance();
+  }
+
+  it("classifies a net actual payment, never a budget or bill aggregate, and does not claim scope or write", async () => {
+    scenario();
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Revisar despesas essenciais pagas",
+      }),
+    );
+    const review = within(
+      screen.getByRole("region", { name: "Despesas essenciais pagas" }),
+    );
+    const row = review.getByRole("combobox", { name: /Moradia paga/ });
+    expect(review.getAllByRole("combobox")).toHaveLength(1);
+    expect(review.getByText(/Cobertura não comprovada/)).toBeTruthy();
+    await user.selectOptions(row, "essential");
+    expect(
+      review.getByText(
+        /1 de 1 revisadas · Subtotal de essenciais sinalizadas: R\$\s80,00/,
+      ),
+    ).toBeTruthy();
+    await user.selectOptions(row, "not-essential");
+    expect(
+      review.getByText(
+        /1 de 1 revisadas · Subtotal de essenciais sinalizadas: R\$\s0,00/,
+      ),
+    ).toBeTruthy();
+    await user.selectOptions(row, "");
+    expect(review.getByText("0 de 1 revisadas")).toBeTruthy();
+    expect(
+      api.request.mock.calls.some(([, init]) => Boolean(init?.method)),
+    ).toBe(false);
+  });
+
+  it("keeps all known sources and records the declaration only on explicit save", async () => {
+    scenario();
+    const user = userEvent.setup();
+    const button = await screen.findByRole("button", {
+      name: "Ver contas e cartões do mês",
+    });
+    expect(
+      api.request.mock.calls.some(([url]) => url.includes("source-scope")),
+    ).toBe(false);
+    await user.click(button);
+    const scope = within(
+      screen.getByRole("region", { name: "Fontes do fechamento" }),
+    );
+    expect(
+      await scope.findByText(
+        "1 de 3 fontes conhecidas com conferência registrada.",
+      ),
+    ).toBeTruthy();
+    expect(scope.getByText("Falta extrato completo deste mês")).toBeTruthy();
+    expect(
+      scope.getByText("Sem conferência de cartão disponível"),
+    ).toBeTruthy();
+    await user.selectOptions(
+      scope.getByRole("combobox", { name: "Outras fontes neste mês" }),
+      "reported",
+    );
+    expect(scope.getByText(/Escopo incompleto/)).toBeTruthy();
+    expect(scope.getAllByRole("listitem")).toHaveLength(3);
+    expect(
+      api.request.mock.calls.some(([, init]) => Boolean(init?.method)),
+    ).toBe(false);
+    await user.click(
+      scope.getByRole("button", { name: "Salvar declaração do mês" }),
+    );
+    await scope.findByText("Declaração registrada, cobertura não comprovada.");
+    expect(scope.getAllByRole("listitem")).toHaveLength(3);
+    expect(api.request).toHaveBeenCalledWith(
+      "/api/finance-review/source-scope",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          month: "2026-10",
+          revision: "a".repeat(64),
+          outsideSources: "reported",
+        }),
+        headers: { "x-finance-expected-owner": "owner-test" },
+      }),
+    );
+  });
+
+  it("withholds the subtotal while reconciliation is pending", async () => {
+    scenario({ pending: true });
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Revisar despesas essenciais pagas",
+      }),
+    );
+    const review = within(
+      screen.getByRole("region", { name: "Despesas essenciais pagas" }),
+    );
+    await user.selectOptions(
+      review.getByRole("combobox", { name: /Moradia paga/ }),
+      "essential",
+    );
+    expect(review.getByText(/Resolva as pendências/)).toBeTruthy();
+    expect(review.queryByText(/Subtotal/)).toBeNull();
+  });
+
+  it("fails closed on duplicate expense observations", async () => {
+    scenario({ duplicate: true });
+    await userEvent.setup().click(
+      await screen.findByRole("button", {
+        name: "Revisar despesas essenciais pagas",
+      }),
+    );
+    const review = within(
+      screen.getByRole("region", { name: "Despesas essenciais pagas" }),
+    );
+    expect(review.getByText(/lançamentos duplicados/)).toBeTruthy();
+    expect(review.queryByRole("combobox")).toBeNull();
+  });
+
+  it("keeps the prototype out of the open month", async () => {
+    scenario({ month: "2026-12" });
+    await waitFor(() =>
+      expect(api.request).toHaveBeenCalledWith(
+        expect.stringMatching(/finance-overview/),
+        expect.anything(),
+        expect.anything(),
+      ),
+    );
+    expect(
+      screen.queryByRole("button", {
+        name: "Revisar despesas essenciais pagas",
+      }),
+    ).toBeNull();
   });
 });

@@ -1,0 +1,478 @@
+/* Only the explicit controls take pointer events. All art is painted over the
+   live page without a scrim or a box, and it never changes the page layout. */
+.stage {
+  --farol-ground: clamp(126px, 36dvh, 300px);
+  --farol-gutter: max(16px, env(safe-area-inset-right));
+  --farol-foot: max(14px, env(safe-area-inset-bottom));
+  --journey-x: calc(0px - 50vw + var(--farol-gutter) + 69px);
+  --journey-y: calc(var(--farol-foot) - var(--farol-ground) - 1px);
+  position: fixed;
+  z-index: 41;
+  inset: 0;
+  pointer-events: none;
+  overflow: clip;
+  isolation: isolate;
+}
+
+.illustration {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.landmark {
+  position: absolute;
+  width: clamp(214px, 59vw, 340px);
+  inset-inline-start: 50%;
+  inset-block-end: var(--farol-ground);
+  transform: translateX(-50%);
+  overflow: visible;
+  animation: landmark 1.4s ease-out both;
+}
+
+.hero {
+  position: absolute;
+  width: clamp(72px, 17vw, 94px);
+  inset-inline-end: var(--farol-gutter);
+  inset-block-end: var(--farol-foot);
+  overflow: visible;
+  transform: translate(var(--journey-x), var(--journey-y));
+  animation: traveler 1.72s cubic-bezier(0.19, 0.42, 0.36, 1) both;
+}
+
+.travelLine {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: max(38px, env(safe-area-inset-bottom));
+  width: 100px;
+  height: 21px;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse,
+    #71a3da7a,
+    #537fbb24 37%,
+    transparent 72%
+  );
+  translate: -28px 0;
+  animation: trail 1.66s ease-out both;
+  opacity: 0;
+}
+
+.controls {
+  position: absolute;
+  inset-block-start: max(71px, calc(env(safe-area-inset-top) + 51px));
+  inset-inline-end: var(--farol-gutter);
+  display: flex;
+  gap: 6px;
+}
+
+.skip,
+.close,
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid #889fe2;
+  border-radius: 999px;
+  background: #17366f;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 2px 6px #091c4240;
+}
+
+.skip:hover,
+.close:hover,
+.action:hover {
+  background: #244d94;
+}
+
+.skip:focus-visible,
+.close:focus-visible,
+.action:focus-visible {
+  outline: 2px solid #f5c15d;
+  outline-offset: 2px;
+}
+
+.skip,
+.action {
+  gap: 6px;
+  padding-inline: 10px;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.skip[data-finished="true"]:not(:focus) {
+  display: none;
+}
+
+.skip svg,
+.close svg,
+.action svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.copy {
+  position: absolute;
+  inset-block-end: calc(var(--farol-ground) - 67px);
+  inset-inline-start: 50%;
+  width: min(92vw, 380px);
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  text-align: center;
+}
+
+.copy[aria-hidden="true"],
+.action[aria-hidden="true"] {
+  visibility: hidden;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 5px 9px;
+  border: 1px solid #b97920;
+  border-radius: 999px;
+  color: #472a0c;
+  background: #ffe5a9;
+  font-size: 0.78rem;
+  font-weight: 780;
+}
+
+.copy h2 {
+  margin: 0;
+  padding: 0 5px;
+  border-radius: 4px;
+  color: #102d6c;
+  background: #f4f8ff;
+  font-size: clamp(0.87rem, 3.75vw, 1.125rem);
+  line-height: 1.28;
+  font-weight: 780;
+  box-decoration-break: clone;
+}
+
+.action {
+  position: absolute;
+  inset-block-end: var(--farol-foot);
+  inset-inline-start: max(16px, env(safe-area-inset-left));
+  width: max-content;
+  max-width: calc(100vw - 100px);
+}
+
+.onlyReader {
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  margin: -1px;
+  clip-path: inset(50%);
+  position: absolute;
+  white-space: nowrap;
+}
+
+.gaitBody {
+  transform-origin: 73px 158px;
+  animation: gait-bob 0.33s ease-in-out 4;
+}
+
+.gaitShadow {
+  transform-origin: 73px 172px;
+  animation: shadow-depth 0.33s ease-in-out 4;
+}
+
+.footA {
+  transform-origin: 66px 151px;
+  animation: stride 0.4s ease-in-out 4;
+}
+
+.footB {
+  transform-origin: 79px 151px;
+  animation: stride 0.4s ease-in-out 0.19s 3 reverse;
+}
+
+.lantern {
+  opacity: 0;
+  transform: translate(-64px, -76px);
+  animation: deliver-lantern 2.17s cubic-bezier(0.27, 0.12, 0.3, 1) both;
+}
+
+.beam {
+  transform-origin: 132px 57px;
+  animation: sweep 3.25s cubic-bezier(0.2, 0.58, 0.39, 1) both;
+}
+
+.particles {
+  animation: settle-particles 3.34s ease-out both;
+}
+
+.bulb,
+.litDetails {
+  animation: light-up 2.56s ease-in both;
+}
+
+.drizzle {
+  opacity: 0;
+  animation: passing-drizzle 1.8s linear both;
+}
+
+.shelterGlow {
+  opacity: 0;
+  animation: shelter-warmth 3.35s ease-in-out both;
+}
+
+.illustration[data-phase="final"] * {
+  animation: none;
+}
+
+@keyframes landmark {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+  31% {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@keyframes traveler {
+  0% {
+    transform: translate(96px, 26px);
+  }
+  11% {
+    transform: translate(12px, 4px);
+  }
+  39% {
+    transform: translate(
+      calc(var(--journey-x) * 0.27),
+      calc(var(--journey-y) * 0.52)
+    );
+  }
+  68% {
+    transform: translate(
+      calc(var(--journey-x) * 0.65),
+      calc(var(--journey-y) * 0.8)
+    );
+  }
+  100% {
+    transform: translate(var(--journey-x), var(--journey-y));
+  }
+}
+
+@keyframes trail {
+  0%,
+  9% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.8;
+  }
+  96%,
+  100% {
+    opacity: 0;
+    transform: translate(
+        calc(var(--journey-x) * 0.6),
+        calc(var(--journey-y) * 0.63)
+      )
+      scale(0.75);
+  }
+}
+
+@keyframes gait-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-2.2deg);
+  }
+  50% {
+    transform: translateY(-4.5px) rotate(3.4deg);
+  }
+}
+
+@keyframes shadow-depth {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(0.83, 0.75);
+    opacity: 0.6;
+  }
+}
+
+@keyframes stride {
+  0%,
+  100% {
+    transform: translateY(0) rotate(12deg);
+  }
+  48% {
+    transform: translateY(-5px) rotate(-13deg);
+  }
+}
+
+@keyframes deliver-lantern {
+  0%,
+  71% {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+  78% {
+    opacity: 0.92;
+    transform: translate(-14px, -18px);
+  }
+  91% {
+    opacity: 0.78;
+    transform: translate(-64px, -76px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-64px, -76px);
+  }
+}
+
+@keyframes sweep {
+  0%,
+  59% {
+    opacity: 0;
+    transform: rotate(-8deg) scaleX(0.08);
+  }
+  74% {
+    opacity: 0.8;
+    transform: rotate(2deg) scaleX(0.78);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(0) scaleX(1);
+  }
+}
+
+@keyframes settle-particles {
+  0%,
+  59% {
+    opacity: 0;
+    transform: translate(-6px, 3px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0);
+  }
+}
+
+@keyframes light-up {
+  0%,
+  73% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 380px) {
+  .controls {
+    inset-block-start: max(60px, calc(env(safe-area-inset-top) + 44px));
+  }
+}
+
+@media (max-height: 430px) and (min-width: 500px) {
+  .stage {
+    --farol-ground: 114px;
+  }
+
+  .landmark {
+    width: 210px;
+  }
+
+  .copy {
+    inset-block-end: 51px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .illustration * {
+    animation: none;
+  }
+}
+
+@keyframes passing-drizzle {
+  0%,
+  9% {
+    opacity: 0;
+    transform: translate(4px, -13px);
+  }
+
+  23% {
+    opacity: 0.48;
+  }
+
+  69% {
+    opacity: 0.42;
+  }
+
+  88%,
+  100% {
+    opacity: 0;
+    transform: translate(-4px, 14px);
+  }
+}
+
+@keyframes shelter-warmth {
+  0%,
+  55% {
+    opacity: 0;
+  }
+  75% {
+    opacity: 0.43;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.milestoneArt {
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-end: var(--farol-ground);
+  width: clamp(216px, 68vw, 370px);
+  transform: translateX(-50%);
+}
+
+.standardHero {
+  --journey-x: calc(50vw - 120px);
+  inset-inline-end: auto;
+  inset-inline-start: max(12px, env(safe-area-inset-left));
+  animation-name: other-journey;
+}
+
+@keyframes other-journey {
+  0% {
+    transform: translate(-105%, -4px);
+  }
+  34% {
+    transform: translate(
+      calc(var(--journey-x) * 0.38),
+      calc(var(--journey-y) * 0.3)
+    );
+  }
+  75% {
+    transform: translate(
+      calc(var(--journey-x) * 0.84),
+      calc(var(--journey-y) * 0.81)
+    );
+  }
+  100% {
+    transform: translate(var(--journey-x), var(--journey-y));
+  }
+}

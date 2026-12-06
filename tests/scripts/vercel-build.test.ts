@@ -96,14 +96,16 @@ describe("Vercel production build migration step", () => {
     expect(result.commands).toEqual(["db:migrate"]);
   });
 
-  it("uses DATABASE_URL as a production signal only when VERCEL_ENV is absent", () => {
-    const productionFallback = runBuildProcess({
+  it("requires an explicit production environment even when DATABASE_URL exists", () => {
+    const ambiguous = runBuildProcess({
       databaseUrl: "postgres://configured",
     });
     const previewFallback = runBuildProcess({});
 
-    expect(productionFallback.status).toBe(0);
-    expect(productionFallback.commands).toEqual(["db:migrate", "build"]);
+    expect(ambiguous.status).toBe(1);
+    expect(ambiguous.commands).toEqual([]);
+    expect(ambiguous.output).toContain("Explicit VERCEL_ENV=production");
+    expect(ambiguous.output).not.toContain("postgres://");
     expect(previewFallback.status).toBe(0);
     expect(previewFallback.commands).toEqual(["build"]);
   });
@@ -140,11 +142,17 @@ describe("Vercel production build migration step", () => {
     expect(result.output).not.toContain("postgres://");
   });
 
-  it("is configured as the Vercel build command", () => {
+  it("uses the guarded build and skips Git auto-deploy only for the release branch", () => {
     const configuration = JSON.parse(
       readFileSync(path.resolve("vercel.json"), "utf8"),
-    ) as { buildCommand?: string };
+    ) as {
+      buildCommand?: string;
+      git?: { deploymentEnabled?: Record<string, boolean> };
+    };
 
     expect(configuration.buildCommand).toBe("node scripts/vercel-build.mjs");
+    expect(configuration.git?.deploymentEnabled).toEqual({
+      "feat/investlab-conquistas-release": false,
+    });
   });
 });

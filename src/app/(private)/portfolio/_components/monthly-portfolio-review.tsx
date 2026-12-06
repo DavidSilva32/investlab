@@ -1,7 +1,7 @@
 "use client";
 
 import { useReducedMotion } from "@/lib/use-reduced-motion";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -94,6 +94,7 @@ export function MonthlyPortfolioReview({
   error,
   onPeriodChange,
   onRetry,
+  renderEvidence,
 }: {
   review: MonthlyPortfolioReviewData | undefined;
   selectedPeriod: string | null;
@@ -101,6 +102,7 @@ export function MonthlyPortfolioReview({
   error?: string;
   onPeriodChange: (period: string) => void;
   onRetry: () => void;
+  renderEvidence?: (notes: string[]) => ReactNode;
 }) {
   const [chartType, setChartType] = useState<"area" | "bar">("area");
   const chartId = useId().replace(/:/g, "");
@@ -288,23 +290,27 @@ export function MonthlyPortfolioReview({
             year={selectedYear ?? review.selectedPeriod?.slice(0, 4)}
           />
         )}
-        {!loading && !error && showPartialWarning && review && (
-          <Collapsible className="border-t pt-2 text-sm text-muted-foreground">
-            <CollapsibleTrigger className="group flex min-h-10 cursor-pointer items-center gap-2 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              Por que a comparação é parcial?
-              <ChevronDown
-                aria-hidden="true"
-                className="size-4 transition-transform group-data-[state=open]:rotate-180"
-              />
-            </CollapsibleTrigger>
-            <CollapsibleContent className="space-y-2 pb-2">
-              {partialDetails(review).map((detail) => (
-                <p key={detail}>{detail}</p>
-              ))}
-              <p>{review.flowSeparation.explanation}</p>
-            </CollapsibleContent>
-          </Collapsible>
-        )}
+        {!loading &&
+          !error &&
+          !renderEvidence &&
+          showPartialWarning &&
+          review && (
+            <Collapsible className="border-t pt-2 text-sm text-muted-foreground">
+              <CollapsibleTrigger className="group flex min-h-10 cursor-pointer items-center gap-2 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                Por que a comparação é parcial?
+                <ChevronDown
+                  aria-hidden="true"
+                  className="size-4 transition-transform group-data-[state=open]:rotate-180"
+                />
+              </CollapsibleTrigger>
+              <CollapsibleContent className="space-y-2 pb-2">
+                {partialDetails(review).map((detail) => (
+                  <p key={detail}>{detail}</p>
+                ))}
+                <p>{review.flowSeparation.explanation}</p>
+              </CollapsibleContent>
+            </Collapsible>
+          )}
         {!loading && !error && review?.status === "insufficient_values" && (
           <p
             className="flex items-center gap-2 text-xs text-muted-foreground"
@@ -314,6 +320,13 @@ export function MonthlyPortfolioReview({
             Valores insuficientes para comparar.
           </p>
         )}
+        {!loading &&
+          !error &&
+          renderEvidence?.(
+            showPartialWarning && review
+              ? [...partialDetails(review), review.flowSeparation.explanation]
+              : [],
+          )}
       </CardContent>
     </Card>
   );

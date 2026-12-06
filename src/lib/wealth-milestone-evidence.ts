@@ -1,0 +1,139 @@
+import type { PortfolioMoneySource } from "@/lib/portfolio-money";
+import {
+  monthAfter,
+  validFinanceReviewMonth,
+} from "@/lib/finance-month-review";
+
+const levels = [
+  { code: "wealth-10000", cents: 1_000_000n },
+  { code: "wealth-50000", cents: 5_000_000n },
+  { code: "wealth-100000", cents: 10_000_000n },
+] as const;
+export type WealthCode = (typeof levels)[number]["code"];
+
+export type WealthObservation = {
+  owner: string;
+  observationId: string;
+  scopeVersion: string;
+  coverage: "verified-complete" | "partial" | "unknown";
+  referenceDate: string;
+  displayedValueCents: bigint | null;
+  expectedPositions: number;
+  positions: readonly {
+    id: string;
+    valueCents: bigint | null;
+    valuation: PortfolioMoneySource;
+    valuationDate: string | null;
+    conversionDate?: string | null;
+  }[];
+};
+
+type PreviousEvidence =
+  // A trusted caller must know no earlier verified observation exists.
+  | { kind: "first-verification" }
+  | { kind: "prior"; observation: WealthObservation }
+  | { kind: "unknown" };
+
+type WealthMilestoneDecision =
+  | {
+      status: "blocked";
+      reason: "current-evidence" | "previous-evidence" | "incomparable";
+    }
+  | {
+      status: "eligible";
+      codes: WealthCode[];
+      celebration: WealthCode | null;
+      recognition: "first-verified" | "crossing";
+    };
+
+function referenceMonth(date: string) {
+  const month = date.slice(0, 7);
+  if (!validFinanceReviewMonth(month) || !/^\d{4}-\d{2}-\d{2}$/.test(date))
+    return null;
+  const stamp = new Date(date + "T00:00:00Z");
+  return Number.isFinite(stamp.getTime()) &&
+    stamp.toISOString().slice(0, 10) === date
+    ? month
+    : null;
+}
+
+function verifiedTotal(owner: string, observation: WealthObservation) {
+  const month = referenceMonth(observation.referenceDate);
+  if (
+    !owner ||
+    observation.owner !== owner ||
+    observation.coverage !== "verified-complete" ||
+    !observation.observationId.trim() ||
+    !observation.scopeVersion.trim() ||
+    !month ||
+    observation.displayedValueCents === null ||
+    observation.expectedPositions !== observation.positions.length
+  )
+    return null;
+  const positions = new Set<string>();
+  let total = 0n;
+  for (const position of observation.positions) {
+    if (
+      !position.id.trim() ||
+      positions.has(position.id) ||
+      position.valueCents === null ||
+      position.valueCents < 0n ||
+      position.valuationDate !== observation.referenceDate ||
+      (position.valuation !== "B3_IMPORTED" &&
+        position.valuation !== "MANUAL_REPORTED" &&
+        position.valuation !== "MANUAL_CONVERTED") ||
+      (position.valuation === "MANUAL_CONVERTED" &&
+        position.conversionDate !== observation.referenceDate)
+    )
+      return null;
+    positions.add(position.id);
+    total += position.valueCents;
+  }
+  return total === observation.displayedValueCents ? { total, month } : null;
+}
+
+/** Pass only server-verified observations with explicit scope attestation. */
+export function evaluateWealthMilestones(input: {
+  owner: string;
+  current: WealthObservation;
+  evaluatedOn: string;
+  previous: PreviousEvidence;
+  earned: readonly WealthCode[];
+}): WealthMilestoneDecision {
+  const current = verifiedTotal(input.owner, input.current);
+  if (
+    !current ||
+    !referenceMonth(input.evaluatedOn) ||
+    input.current.referenceDate > input.evaluatedOn
+  )
+    return { status: "blocked", reason: "current-evidence" };
+  if (input.previous.kind === "unknown")
+    return { status: "blocked", reason: "previous-evidence" };
+  let earlier: bigint | null = null;
+  if (input.previous.kind === "prior") {
+    const prior = verifiedTotal(input.owner, input.previous.observation);
+    if (!prior) return { status: "blocked", reason: "previous-evidence" };
+    if (
+      input.current.observationId ===
+        input.previous.observation.observationId ||
+      input.current.scopeVersion !== input.previous.observation.scopeVersion ||
+      monthAfter(prior.month) !== current.month
+    )
+      return { status: "blocked", reason: "incomparable" };
+    earlier = prior.total;
+  }
+  const codes = levels
+    .filter(
+      ({ code, cents }) =>
+        !input.earned.includes(code) &&
+        current.total >= cents &&
+        (earlier === null || earlier < cents),
+    )
+    .map(({ code }) => code);
+  return {
+    status: "eligible",
+    codes,
+    celebration: codes.at(-1) ?? null,
+    recognition: earlier === null ? "first-verified" : "crossing",
+  };
+}

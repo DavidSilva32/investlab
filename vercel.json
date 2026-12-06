@@ -1,6 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "node scripts/vercel-build.mjs",
+  "git": {
+    "deploymentEnabled": {
+      "feat/investlab-conquistas-release": false
+    }
+  },
   "crons": [
     {
       "path": "/api/cron/weekly-screener-sync/fundamentals",

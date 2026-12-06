@@ -1,4 +1,5 @@
 import { Suspense, type ReactNode } from "react";
+import { achievementsAvailable } from "@/backend/repositories/reserve-achievement.repository";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getAuthenticatedUser } from "@/infrastructure/auth/authorization";
@@ -25,6 +26,9 @@ export async function ValidatedPrivateLayout({
   return (
     <ShellUserProvider
       key={user.id}
+      achievementsEnabled={
+        hasAcceptedCurrentTerms && !inSupportView && achievementsAvailable()
+      }
       supportWhatsAppUrl={
         hasAcceptedCurrentTerms
           ? privateWhatsAppSupport(inSupportView, "beta")

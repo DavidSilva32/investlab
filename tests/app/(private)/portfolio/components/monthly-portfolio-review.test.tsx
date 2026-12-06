@@ -1138,3 +1138,38 @@ describe("MonthlyPortfolioReview", () => {
     ).toBeNull();
   });
 });
+
+it("puts partial-review notes in the existing evidence disclosure only when needed", () => {
+  const renderEvidence = vi.fn(() => <p>Fontes verificáveis</p>);
+  const onPeriodChange = vi.fn(),
+    onRetry = vi.fn();
+  const { rerender } = render(
+    <MonthlyPortfolioReview
+      review={review({ status: "partial", untrackedManualPositionCount: 1 })}
+      selectedPeriod="2026-08"
+      loading={false}
+      onPeriodChange={onPeriodChange}
+      onRetry={onRetry}
+      renderEvidence={renderEvidence}
+    />,
+  );
+  expect(screen.getByText("Fontes verificáveis")).toBeTruthy();
+  expect(screen.queryByText("Por que a comparação é parcial?")).toBeNull();
+  expect(renderEvidence.mock.lastCall).toEqual([
+    expect.arrayContaining([
+      expect.stringMatching(/posições manuais/i),
+      review().flowSeparation.explanation,
+    ]),
+  ]);
+  rerender(
+    <MonthlyPortfolioReview
+      review={review()}
+      selectedPeriod="2026-08"
+      loading={false}
+      onPeriodChange={onPeriodChange}
+      onRetry={onRetry}
+      renderEvidence={renderEvidence}
+    />,
+  );
+  expect(renderEvidence.mock.lastCall).toEqual([[]]);
+});

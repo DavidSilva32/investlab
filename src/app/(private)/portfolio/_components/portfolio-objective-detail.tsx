@@ -3,6 +3,10 @@
 import { ArrowRight, ChevronDown, Info, PiggyBank, Target } from "lucide-react";
 import Link from "next/link";
 import { useId, useState } from "react";
+import {
+  ReserveAchievement,
+  useReserveAchievementFrame,
+} from "@/components/achievements/achievement-host";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -152,10 +156,18 @@ export function PortfolioObjectiveDetail({
   onSaveBalance = () => {},
 }: Props) {
   const isReserve = objective.kind === "RESERVE";
+  const frameEnabled = useReserveAchievementFrame();
 
   return (
     <div className="space-y-4">
-      <Card>
+      <Card
+        className={
+          isReserve && frameEnabled
+            ? "ring-2 ring-amber-500/55 shadow-[0_0_1.25rem_-0.4rem] shadow-amber-400/45 dark:ring-amber-300/65"
+            : undefined
+        }
+        data-reserve-frame={isReserve && frameEnabled ? "farol" : undefined}
+      >
         <CardHeader>
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex min-w-0 items-start gap-3">
@@ -302,6 +314,7 @@ export function PortfolioObjectiveDetail({
         saving={balanceSaving}
         onSave={onSaveBalance}
       />
+      {isReserve && <ReserveAchievement />}
       {!isReserve && (
         <ObjectiveTimeline key={objective.id} objective={objective} />
       )}

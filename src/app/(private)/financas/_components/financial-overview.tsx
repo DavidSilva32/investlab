@@ -7,8 +7,16 @@ import {
 } from "@/app/(private)/financas/_components/financial-entry-dialog";
 import { FinancialEntriesTable } from "@/app/(private)/financas/_components/financial-entries-table";
 import { latestRecordedEntryDate } from "@/lib/financial-close-evidence";
+import type { ImportedReviewStatement } from "./financial-review-reuse";
 import { FinancialMonthlyUpdate } from "./financial-monthly-update";
+import { sourceScopeKey } from "@/lib/financial-source-scope";
+import { FinancialSourceScopePanel } from "./financial-source-scope";
+import { FinancialPaidEssentialReview } from "./financial-paid-essential-review";
 import { FinancialAccountReconciliation } from "./financial-account-reconciliation";
+import {
+  notifyAchievementsUpdated,
+  useAchievementExperience,
+} from "@/components/achievements/achievement-host";
 import { FinancialMonthlyClose } from "@/app/(private)/financas/_components/financial-monthly-close";
 import { DashboardBillsCard } from "@/app/(private)/_components/dashboard-bills-card";
 import { FinancialHistory } from "@/app/(private)/financas/_components/financial-history";
@@ -78,6 +86,7 @@ type Entry = {
   actualDate: string | null;
   accountAlias?: string | null;
   channel?: string | null;
+  cardSettlementStatus?: "AGGREGATE" | "LINKED" | "NOT_RELATED" | null;
   reviewStatus?: "NONE" | "REVERSAL_PENDING" | "REVERSAL_DISMISSED";
 };
 type Occurrence = {
@@ -230,12 +239,29 @@ export function FinancialOverview() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const supportView = useAdminSupportView();
+  const achievements = useAchievementExperience();
   const canEdit = supportView === false;
   const authenticatedUserId = useShellAuthenticatedUserId();
   const ownScope = canEdit ? authenticatedUserId : undefined;
   const monthParam = searchParams.get("mes");
   const targetEntry = searchParams.get("lancamento");
   const [month, setMonth] = useState(() => financeMonth(monthParam));
+  const [importedStatement, setImportedStatement] = useState<
+    (ImportedReviewStatement & { owner: string }) | null
+  >(null);
+  const [reviewOwner, setReviewOwner] = useState(ownScope);
+  if (reviewOwner !== ownScope) {
+    setReviewOwner(ownScope);
+    setImportedStatement(null);
+  }
+  useEffect(() => {
+    if (!importedStatement) return;
+    const expiry = window.setTimeout(
+      () => setImportedStatement(null),
+      Math.max(0, importedStatement.expiresAt - Date.now()),
+    );
+    return () => window.clearTimeout(expiry);
+  }, [importedStatement]);
   const [savedLocation, setSavedLocation] = useState<{
     id: string;
     month: string;
@@ -258,6 +284,7 @@ export function FinancialOverview() {
       setImportReview(null);
       setSelectionFromSearch(false);
       setFocusedEntryId(params.get("lancamento"));
+      setImportedStatement(null);
       setMonth(financeMonth(params.get("mes")));
     }
 
@@ -273,6 +300,7 @@ export function FinancialOverview() {
     if (url.href !== window.location.href) {
       window.history.pushState(null, "", url);
     }
+    if (nextMonth !== month) setImportedStatement(null);
     setMonth(nextMonth);
   }
 
@@ -932,10 +960,89 @@ export function FinancialOverview() {
                     }}
                   />
                   <FinancialAccountReconciliation
+                    key={JSON.stringify([
+                      "bank-reconciliation",
+                      ownScope,
+                      month,
+                    ])}
                     month={month}
                     disabled={monthLoading}
                     entries={allEntries}
+                    confirmation={
+                      ownScope &&
+                      achievements &&
+                      overview.isSuccess &&
+                      data?.month === month
+                        ? {
+                            ownerScope: ownScope,
+                            importedStatement:
+                              importedStatement?.owner === ownScope &&
+                              importedStatement.month === month
+                                ? importedStatement
+                                : null,
+                            onDiscardImportedStatement: () =>
+                              setImportedStatement(null),
+                            onFirstConfirmed: (account) => {
+                              setImportedStatement((previous) =>
+                                previous?.owner === ownScope &&
+                                previous.month === month &&
+                                previous.account
+                                  .trim()
+                                  .toLocaleLowerCase("pt-BR") ===
+                                  account.trim().toLocaleLowerCase("pt-BR")
+                                  ? null
+                                  : previous,
+                              );
+                              notifyAchievementsUpdated();
+                              void client.invalidateQueries({
+                                queryKey: sourceScopeKey(ownScope, month),
+                              });
+                            },
+                            monthInProgress: month >= monthNow(),
+                            onBankImport: () => {
+                              setReviewImportMonth(month);
+                              setStatementImportOpen(true);
+                            },
+                          }
+                        : undefined
+                    }
                   />
+                  {ownScope &&
+                    achievements &&
+                    overview.isSuccess &&
+                    data?.month === month &&
+                    month < monthNow() && (
+                      <FinancialSourceScopePanel
+                        key={JSON.stringify([
+                          "financial-source-scope",
+                          ownScope,
+                          month,
+                        ])}
+                        month={month}
+                        owner={ownScope}
+                      />
+                    )}
+                  {ownScope &&
+                    achievements &&
+                    overview.isSuccess &&
+                    data?.month === month &&
+                    month < monthNow() &&
+                    data.categoryContributions && (
+                      <FinancialPaidEssentialReview
+                        key={JSON.stringify([
+                          "paid-essential-review",
+                          ownScope,
+                          month,
+                        ])}
+                        month={month}
+                        expenses={data.categoryContributions.expenses}
+                        realizedEntries={allEntries}
+                        pendingReconciliation={Boolean(
+                          data.transferCandidates?.length ||
+                          data.reversalReviews?.length,
+                        )}
+                      />
+                    )}
                 </>
               )
             }
@@ -1001,20 +1108,32 @@ export function FinancialOverview() {
         onEditRecurrenceHandled={clearEditingRecurrenceRequest}
       />
       <FinancialStatementImportDialog
+        key={ownScope ?? "disabled"}
         open={statementImportOpen}
         onOpenChange={setStatementImportOpen}
         categories={data?.categories ?? []}
-        onImported={() => void invalidateFinances(client)}
+        retainReviewStatement={Boolean(ownScope && achievements)}
+        onImported={(statement) => {
+          if (ownScope)
+            setImportedStatement(
+              statement?.month === month
+                ? { ...statement, owner: ownScope }
+                : null,
+            );
+          void invalidateFinances(client);
+        }}
         keepReviewMonth={reviewImportMonth}
         renderMonthSummary={(importedMonth) => (
           <StatementImportMonthSummary month={importedMonth} />
         )}
-        onReview={(review) => {
+        onReview={(review, statement) => {
           setSavedLocation(null);
           setFocusedEntryId(null);
           setCategoryFocus(null);
           setImportReview(review);
           navigateToMonth(review.month);
+          if (ownScope && statement)
+            setImportedStatement({ ...statement, owner: ownScope });
         }}
       />
     </div>

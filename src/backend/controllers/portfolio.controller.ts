@@ -1,4 +1,8 @@
-﻿import { logger } from "@/infrastructure/logging/logger";
+import { achievementsAvailable } from "@/backend/repositories/reserve-achievement.repository";
+import { hasAdminSupportViewCookie } from "@/backend/services/admin-support-view.service";
+import { getWealthReview } from "@/backend/repositories/portfolio-wealth-confirmation.repository";
+import { getDataOwnerId } from "@/infrastructure/auth/data-owner-context";
+import { logger } from "@/infrastructure/logging/logger";
 import { portfolioService } from "@/backend/services/portfolio.service";
 import { ApplicationError } from "@/backend/errors/application-error";
 import { z } from "zod";
@@ -53,19 +57,34 @@ export class PortfolioController {
   }
 
   async monthlyReview(request: Request, requestId: string) {
-    const rawPeriod = new URL(request.url).searchParams.get("period");
+    const params = new URL(request.url).searchParams;
+    const rawPeriod = params.get("period");
     if (rawPeriod !== null && !monthSchema.safeParse(rawPeriod).success)
       throw new ApplicationError("Informe um mês válido para comparar.", 400);
-    const review = await portfolioService.getMonthlyReview(
-      rawPeriod,
-      requestId,
-    );
+    const detail = params.get("evidence") === "1";
+    if (detail) {
+      const owner = getDataOwnerId();
+      if (
+        !achievementsAvailable() ||
+        hasAdminSupportViewCookie(request.headers) ||
+        !owner ||
+        request.headers.get("x-portfolio-expected-owner") !== owner
+      )
+        throw new ApplicationError("Evidências não disponíveis.", 403);
+    }
+    const review =
+      detail && rawPeriod
+        ? await getWealthReview(rawPeriod, requestId)
+        : await portfolioService.getMonthlyReview(rawPeriod, requestId);
     logger.info("portfolio_monthly_review_responded", {
       requestId,
       period: review.selectedPeriod,
       status: review.status,
     });
-    return Response.json(review);
+    return Response.json(
+      review,
+      detail ? { headers: { "Cache-Control": "no-store" } } : undefined,
+    );
   }
 }
 

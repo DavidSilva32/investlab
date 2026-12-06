@@ -63,6 +63,10 @@ describe("PrivateLayout", () => {
       phone: null,
       betaExpiresAt: null,
     });
+    expect(result.props.achievementsEnabled).toBe(
+      process.env.NODE_ENV !== "production" &&
+        process.env.VERCEL_ENV !== "preview",
+    );
     expect(result.props.children.type).toBe(Suspense);
     expect(result.props.children.props.fallback).toBeNull();
     expect(result.props.children.props.children).toBe(children);
@@ -117,6 +121,7 @@ describe("PrivateLayout", () => {
         children: "private admin",
       });
       expect(result.props.user.authenticatorEnabled).toBe(expected);
+      if (support) expect(result.props.achievementsEnabled).toBe(false);
     },
   );
 
@@ -136,6 +141,7 @@ describe("PrivateLayout", () => {
     });
 
     expect(result.type).toBe(ShellUserProvider);
+    expect(result.props.achievementsEnabled).toBe(false);
     expect(result.props.children.type).toBe(TermsAcceptanceGate);
     expect(result.props.children.props.version).toBe("termos-2026-10-22.1");
   });

@@ -1,0 +1,3 @@
+ALTER TABLE "financial_month_review_confirmations" DROP CONSTRAINT "financial_month_review_confirmations_userId_month_pk";--> statement-breakpoint
+ALTER TABLE "financial_month_review_confirmations" ADD CONSTRAINT "financial_month_review_account_pk" PRIMARY KEY("userId","month","accountAlias");--> statement-breakpoint
+CREATE UNIQUE INDEX "financial_month_review_confirmations_normalized_account_uidx" ON "financial_month_review_confirmations" USING btree ("userId","month",lower(btrim("accountAlias")));

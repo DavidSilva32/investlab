@@ -44,6 +44,11 @@ import type {
   ParsedStatementRow,
 } from "@/backend/services/financial-statement-import-parser";
 
+import {
+  getImportedReviewStatement,
+  type ImportedReviewStatement,
+} from "./financial-review-reuse";
+
 type Kind = "INCOME" | "EXPENSE";
 type Category = {
   id: string;
@@ -217,17 +222,26 @@ export function FinancialStatementImportDialog({
   onReview,
   renderMonthSummary,
   keepReviewMonth,
+  retainReviewStatement = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   categories: Category[];
-  onImported: () => void;
-  onReview: (review: StatementImportReview) => void;
+  onImported: (statement?: ImportedReviewStatement) => void;
+  onReview: (
+    review: StatementImportReview,
+    statement?: ImportedReviewStatement,
+  ) => void;
   renderMonthSummary?: (month: string) => ReactNode;
   keepReviewMonth?: string | null;
+  retainReviewStatement?: boolean;
 }) {
   const requestGeneration = useRef(0);
   const confirmingRequest = useRef(false);
+  const receiptStatement = useRef<ImportedReviewStatement | undefined>(
+    undefined,
+  );
+  const receiptExpiry = useRef<number | undefined>(undefined);
   const receiptHeading = useRef<HTMLHeadingElement>(null);
   const [receipt, setReceipt] = useState<StatementImportReceipt | null>(null);
   const [selectedReviewMonth, setSelectedReviewMonth] = useState<string>();
@@ -385,6 +399,8 @@ export function FinancialStatementImportDialog({
   const activeCategories = categories.filter((category) => category.active);
   const reset = () => {
     requestGeneration.current += 1;
+    receiptStatement.current = undefined;
+    window.clearTimeout(receiptExpiry.current);
     setReceipt(null);
     setFile(null);
     setSizeError(false);
@@ -402,7 +418,16 @@ export function FinancialStatementImportDialog({
   useEffect(() => {
     if (open) return;
     requestGeneration.current += 1;
+    receiptStatement.current = undefined;
+    window.clearTimeout(receiptExpiry.current);
   }, [open]);
+  useEffect(
+    () => () => {
+      requestGeneration.current += 1;
+      window.clearTimeout(receiptExpiry.current);
+    },
+    [],
+  );
 
   const chooseFile = async (selected: File | null) => {
     reset();
@@ -460,6 +485,7 @@ export function FinancialStatementImportDialog({
   const confirm = async (selectedPreview: PreviewResponse) => {
     if (confirmingRequest.current) return;
     confirmingRequest.current = true;
+    const generation = requestGeneration.current;
     setConfirming(true);
     setConfirmationError(null);
     try {
@@ -490,8 +516,26 @@ export function FinancialStatementImportDialog({
         },
         "Não foi possível confirmar o resultado da importação.",
       );
-      onImported();
+      const statement =
+        retainReviewStatement && generation === requestGeneration.current
+          ? getImportedReviewStatement({
+              account: accountAlias,
+              file,
+              period: selectedPreview.declaredPeriod,
+              receipt: result,
+            })
+          : undefined;
       reset();
+      receiptStatement.current = statement;
+      if (statement) {
+        receiptExpiry.current = window.setTimeout(
+          () => {
+            receiptStatement.current = undefined;
+          },
+          Math.max(0, statement.expiresAt - Date.now()),
+        );
+        onImported(statement);
+      } else onImported();
       setSelectedReviewMonth(undefined);
       setReceipt(result);
     } catch (caught) {
@@ -654,10 +698,18 @@ export function FinancialStatementImportDialog({
                 type="button"
                 className="min-h-11"
                 onClick={() => {
-                  onReview({
+                  const review = {
                     month: reviewMonth,
                     entriesByMonth: receipt.entriesByMonth,
-                  });
+                  };
+                  const statement = receiptStatement.current;
+                  if (
+                    statement &&
+                    statement.month === reviewMonth &&
+                    statement.expiresAt > Date.now()
+                  )
+                    onReview(review, statement);
+                  else onReview(review);
                   handleOpenChange(false);
                 }}
               >
