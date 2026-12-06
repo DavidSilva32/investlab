@@ -750,6 +750,14 @@ export function FinancialOverview() {
                   }
                   readOnly={!canEdit}
                   onSaved={() => void invalidateFinances(client)}
+                  onRealized={(entry) => {
+                    const paidMonth = entry.actualDate?.slice(0, 7);
+                    setSavedLocation(
+                      paidMonth && paidMonth !== month
+                        ? { id: entry.id, month: paidMonth }
+                        : null,
+                    );
+                  }}
                   onEdit={(entry) => {
                     setEntryDraft(undefined);
                     setEditingEntry(entry);

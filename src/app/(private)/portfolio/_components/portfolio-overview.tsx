@@ -77,6 +77,8 @@ export function PortfolioOverview({
   insights,
   classDistribution,
   classificationStatus,
+  classificationRetrying,
+  onRetryClassification,
   summaryContent,
   monthlyReviewContent,
   nextContributionGuidance,
@@ -87,6 +89,8 @@ export function PortfolioOverview({
   insights: PortfolioInsights;
   classDistribution: PortfolioConcentration | null;
   classificationStatus: "loading" | "loaded" | "unavailable";
+  classificationRetrying?: boolean;
+  onRetryClassification?: () => void;
   summaryContent?: React.ReactNode;
   monthlyReviewContent?: React.ReactNode;
   nextContributionGuidance?: ContributionGuidance;
@@ -143,6 +147,8 @@ export function PortfolioOverview({
           classDistribution?.unclassifiedPercentage ?? null
         }
         loading={classificationStatus === "loading"}
+        retryingClass={classificationRetrying}
+        onRetryClass={onRetryClassification}
       />
 
       <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
@@ -173,7 +179,7 @@ export function PortfolioOverview({
                           <p className="truncate text-sm font-medium">
                             {product}
                           </p>
-                          <p className="truncate text-xs text-muted-foreground">
+                          <p className="mobile-key-detail break-words sm:truncate">
                             {institution ?? "Instituição não informada"}
                           </p>
                         </div>

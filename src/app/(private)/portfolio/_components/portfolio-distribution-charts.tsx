@@ -4,6 +4,7 @@ import { useReducedMotion } from "@/lib/use-reduced-motion";
 import { Bar, BarChart, Cell, XAxis, YAxis } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer } from "@/components/ui/chart";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { portfolioAssetClassOptions } from "@/lib/portfolio-classification-options";
 import { neutralAssetClassColor } from "@/lib/strategy-allocation";
@@ -59,12 +60,16 @@ function DistributionChart({
   items,
   emptyMessage,
   loading = false,
+  retrying = false,
+  onRetry,
   colorSource,
 }: {
   title: string;
   items: DistributionItem[] | null;
   emptyMessage: string;
   loading?: boolean;
+  retrying?: boolean;
+  onRetry?: () => void;
   colorSource: "institution" | "asset-class";
 }) {
   const reducedMotion = useReducedMotion();
@@ -98,9 +103,23 @@ function DistributionChart({
             ))}
           </div>
         ) : items === null ? (
-          <p role="status" className="py-5 text-sm text-muted-foreground">
-            Não foi possível carregar esta distribuição.
-          </p>
+          <div className="space-y-2 py-3">
+            <p role="status" className="text-sm text-muted-foreground">
+              Não foi possível carregar esta distribuição.
+            </p>
+            {onRetry && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-h-11"
+                disabled={retrying}
+                onClick={onRetry}
+              >
+                {retrying ? "Tentando novamente…" : "Tentar novamente"}
+              </Button>
+            )}
+          </div>
         ) : displayItems.length === 0 ? (
           <p className="py-5 text-sm text-muted-foreground">{emptyMessage}</p>
         ) : (
@@ -166,16 +185,20 @@ export function PortfolioDistributionCharts({
   unclassifiedValue,
   unclassifiedPercentage,
   loading,
+  retryingClass,
+  onRetryClass,
 }: {
   institutionItems: DistributionItem[];
   classItems: DistributionItem[] | null;
   unclassifiedValue: number | null;
   unclassifiedPercentage: number | null;
   loading: boolean;
+  retryingClass?: boolean;
+  onRetryClass?: () => void;
 }) {
   return (
     <section
-      className="grid gap-4 lg:grid-cols-2"
+      className="grid grid-cols-1 gap-4 lg:grid-cols-2"
       aria-label="Distribuição da carteira"
     >
       <DistributionChart
@@ -190,6 +213,8 @@ export function PortfolioDistributionCharts({
           items={classItems}
           emptyMessage="Não há valores classificados disponíveis."
           loading={loading}
+          retrying={retryingClass}
+          onRetry={onRetryClass}
           colorSource="asset-class"
         />
         {!loading &&

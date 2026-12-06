@@ -88,7 +88,6 @@ export function AnalysisStockSearch({
     if (normalized.length < 2 || normalized.toUpperCase() === ticker) return;
     const timer = window.setTimeout(() => {
       setDebouncedQuery(normalized);
-      setOpen(true);
     }, 250);
     return () => window.clearTimeout(timer);
   }, [query, ticker, tickerIsSynchronized]);
@@ -119,7 +118,10 @@ export function AnalysisStockSearch({
                 aria-expanded={open && canSearch}
                 value={query}
                 placeholder="Busque por ticker ou nome da empresa"
-                onFocus={() => options.length > 0 && setOpen(true)}
+                onFocus={() => canSearch && setOpen(true)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") setOpen(false);
+                }}
                 onValueChange={(value) => {
                   setQuery(value);
                   setOpen(true);

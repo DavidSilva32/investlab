@@ -43,7 +43,9 @@ vi.mock("@/app/(private)/_components/dashboard-finances-card", () => ({
 }));
 
 vi.mock("@/app/(private)/_components/dashboard-bills-card", () => ({
-  DashboardBillsCard: () => <p>Contas a pagar</p>,
+  DashboardBillsCard: () => (
+    <a href="/financas#contas-a-pagar">Ver contas a pagar</a>
+  ),
 }));
 
 vi.mock("@/app/(private)/_components/dashboard-summary", () => ({
@@ -261,9 +263,17 @@ describe("DashboardClient", () => {
     expect(
       screen.queryByRole("link", { name: "Organizar meu mês" }),
     ).toBeNull();
+    expect(
+      screen.getByRole("status", { name: "Carregando carteira" }),
+    ).toBeTruthy();
+    const billsLink = screen.getByRole("link", { name: "Ver contas a pagar" });
+    expect(billsLink.getAttribute("href")).toBe("/financas#contas-a-pagar");
     await act(async () => {
       resolvePortfolio(await jsonResponse(overview));
     });
+    expect(screen.getByRole("link", { name: "Ver contas a pagar" })).toBe(
+      billsLink,
+    );
 
     expect(
       await screen.findByRole("link", { name: "Organizar meu mês" }),
@@ -286,6 +296,9 @@ describe("DashboardClient", () => {
     renderDashboard();
 
     expect(await screen.findByText("Carteira indisponível.")).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Ver contas a pagar" }),
+    ).toBeTruthy();
     expect(
       screen.getByText("Atalho financeiro antecipado habilitado"),
     ).toBeTruthy();

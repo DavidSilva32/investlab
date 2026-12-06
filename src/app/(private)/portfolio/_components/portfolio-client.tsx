@@ -92,13 +92,13 @@ export function PortfolioClient({
     return tickers;
   }, [overview?.positions]);
   const classification = useMemo(() => {
-    if (allocationQuery.isError) return { status: "unavailable" as const };
     if (allocationQuery.data) {
       return {
         status: "loaded" as const,
         classDistribution: allocationQuery.data.classDistribution,
       };
     }
+    if (allocationQuery.isError) return { status: "unavailable" as const };
     return { status: "loading" as const };
   }, [allocationQuery.data, allocationQuery.isError]);
   const [classificationOpen, setClassificationOpen] = useState(
@@ -207,6 +207,8 @@ export function PortfolioClient({
                 : null
             }
             classificationStatus={classification.status}
+            classificationRetrying={allocationQuery.isFetching}
+            onRetryClassification={() => void allocationQuery.refetch()}
             summaryContent={<ReferenceRates rates={overview.referenceRates} />}
             monthlyReviewContent={
               <MonthlyPortfolioReview

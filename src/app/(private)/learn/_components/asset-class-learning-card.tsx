@@ -55,9 +55,7 @@ export function AssetClassLearningCard({
           >
             {assetClass.label}
           </h3>
-          <p className="mt-1 text-xs leading-tight text-muted-foreground">
-            {courseSummary}
-          </p>
+          <p className="mobile-key-detail mt-1">{courseSummary}</p>
         </div>
       </div>
       <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground transition-colors group-hover:bg-primary/10 group-hover:text-primary">

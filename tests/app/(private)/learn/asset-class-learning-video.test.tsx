@@ -65,6 +65,15 @@ it("opens the summary if the media source fails and retries only when requested"
   await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
   expect(load).toHaveBeenCalledOnce();
   expect(play).toHaveBeenCalledOnce();
+  expect(screen.getByRole("status").textContent).toContain(
+    "O vídeo não carregou",
+  );
+  expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeTruthy();
+  play.mockResolvedValueOnce(undefined);
+  await user.keyboard("{Enter}");
+  expect(play).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole("status")).toBeTruthy();
+  fireEvent.playing(video);
   expect(screen.queryByRole("status")).toBeNull();
   expect(
     screen.getByRole("button", { name: "Ir para o exercício" }),

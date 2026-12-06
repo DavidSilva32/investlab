@@ -1,6 +1,12 @@
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
+
+/* Essential secondary text is readable on phones without enlarging desktop tables. */
+@utility mobile-key-detail {
+  @apply text-sm leading-tight text-foreground sm:text-xs sm:text-muted-foreground;
+}
+
 :root {
   color-scheme: light;
   --background: oklch(0.985 0.008 var(--brand-hue));

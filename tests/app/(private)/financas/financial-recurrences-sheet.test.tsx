@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -344,6 +351,76 @@ describe("FinancialRecurrencesSheet", () => {
     expect(toast.success).toHaveBeenCalledWith("Recorrência reativada.");
     expect(onSaved).toHaveBeenCalledOnce();
     expect(client.getQueryCache().getAll()).toHaveLength(1);
+  });
+
+  it("locks only the pending row and submits once even before the UI updates", async () => {
+    const onSaved = vi.fn();
+    let finishRent!: (value: object) => void;
+    api.request
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishRent = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({});
+    renderSheet({
+      recurrences: [
+        endedRecurrence,
+        { ...endedRecurrence, id: "internet-id", description: "Internet" },
+      ],
+      onSaved,
+    });
+    const rent = screen.getByRole("button", { name: "Reativar Aluguel" });
+    act(() => {
+      fireEvent.click(rent);
+      fireEvent.click(rent);
+    });
+    expect(api.request).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole("button", { name: "Reativando Aluguel" }),
+    ).toHaveProperty("disabled", true);
+    expect(
+      screen.getByRole("button", { name: "Excluir Aluguel" }),
+    ).toHaveProperty("disabled", true);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Reativar Internet" }),
+    );
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(api.request).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(api.request.mock.calls[1][1].body).id).toBe(
+      "internet-id",
+    );
+    expect(
+      screen.getByRole("button", { name: "Reativando Aluguel" }),
+    ).toHaveProperty("disabled", true);
+
+    await act(async () => finishRent({}));
+    expect(onSaved).toHaveBeenCalledTimes(2);
+    expect(toast.success).toHaveBeenCalledTimes(2);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("keeps the ended row retryable after a failed activation", async () => {
+    const onSaved = vi.fn();
+    api.request
+      .mockRejectedValueOnce(new Error("Sem conexão."))
+      .mockResolvedValueOnce({});
+    renderSheet({ recurrences: [endedRecurrence], onSaved });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Reativar Aluguel" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(screen.getByText(/Encerrada/)).toBeTruthy();
+
+    const retry = screen.getByRole("button", { name: "Reativar Aluguel" });
+    expect(retry).toHaveProperty("disabled", false);
+    await user.click(retry);
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    expect(api.request).toHaveBeenCalledTimes(2);
+    expect(toast.success).toHaveBeenCalledOnce();
   });
 
   it("allows removing an ended recurrence template", async () => {

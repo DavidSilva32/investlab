@@ -54,6 +54,7 @@ export function AssetClassLearningVideo({
         preload="none"
         poster={poster}
         aria-label={`Vídeo educativo: ${label}`}
+        onPlaying={() => setFailed(false)}
         onError={showFallback}
       >
         <source src={src} type="video/mp4" onError={showFallback} />
@@ -76,10 +77,9 @@ export function AssetClassLearningVideo({
               variant="outline"
               aria-controls={videoId}
               onClick={() => {
-                setFailed(false);
-                player.current?.focus();
-                player.current?.load();
-                void player.current?.play().catch(() => {});
+                const video = player.current;
+                video?.load();
+                void video?.play().catch(showFallback);
               }}
             >
               Tentar novamente

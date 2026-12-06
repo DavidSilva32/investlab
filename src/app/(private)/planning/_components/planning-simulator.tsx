@@ -197,7 +197,7 @@ export function PlanningSimulator({
       ) : (
         <>
           <PortfolioObjectiveProjection
-            key={`${selection}:${selectedObjective?.id ?? "sem-objetivo"}:${selectedObjective?.targetAmount ?? 0}:${selectedObjective?.monthlyPlannedAmount ?? 0}:${startingBalance?.referenceDate ?? "sem-data"}:${startingBalance?.amount ?? 0}`}
+            key={selection}
             objective={selectedObjective}
             startingBalance={startingBalance}
             startingBalanceLoading={startingBalanceLoading}

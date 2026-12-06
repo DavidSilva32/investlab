@@ -120,12 +120,14 @@ export function FinancialEntriesTable({
   onEdit,
   onCopy,
   onSaved,
+  onRealized,
 }: {
   entries: FinancialEntryRow[];
   readOnly: boolean;
   onEdit: (entry: FinancialEntryRow) => void;
   onCopy?: (entry: FinancialEntryRow) => void;
   onSaved?: () => void;
+  onRealized?: (entry: Pick<FinancialEntryRow, "id" | "actualDate">) => void;
 }) {
   const [rowsToDelete, setRowsToDelete] = useState<TableRow[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
@@ -237,7 +239,9 @@ export function FinancialEntriesTable({
     event.preventDefault();
     setRealizingBusy(true);
     try {
-      await apiRequest(
+      const saved = await apiRequest<
+        Pick<FinancialEntryRow, "id" | "actualDate">
+      >(
         "/api/financial-entries",
         {
           method: "PATCH",
@@ -261,6 +265,7 @@ export function FinancialEntriesTable({
       toast.success("Realização registrada.");
       setRealizing(null);
       onSaved?.();
+      if (saved?.id && saved.actualDate) onRealized?.(saved);
     } catch (error) {
       toast.error(
         error instanceof Error
@@ -486,7 +491,7 @@ export function FinancialEntriesTable({
       mobileRender: (row, expanded) => (
         <>
           <span>{money(row.realAmount ?? row.amount)}</span>
-          <span className="block text-xs text-muted-foreground">
+          <span className="mobile-key-detail block break-words">
             {row.state}
             {expanded && row.realDate ? ` · ${dateLabel(row.realDate)}` : null}
           </span>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CircleStop, Pencil, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
@@ -88,6 +88,10 @@ export function FinancialRecurrencesSheet({
   const [editing, setEditing] = useState<Recurrence | null>(null);
   const [removing, setRemoving] = useState<Recurrence | null>(null);
   const [busy, setBusy] = useState(false);
+  const reactivationLocks = useRef(new Set<string>());
+  const [reactivatingIds, setReactivatingIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const listedRecurrences = targetRecurrenceId
     ? data?.recurrences?.filter((item) => item.id === targetRecurrenceId)
     : data?.recurrences;
@@ -155,6 +159,12 @@ export function FinancialRecurrencesSheet({
   }
 
   async function reactivate(item: Recurrence) {
+    const pending = reactivationLocks.current;
+    if (pending.has(item.id)) return;
+
+    // A second event can arrive before React renders the disabled button.
+    pending.add(item.id);
+    setReactivatingIds(new Set(pending));
     try {
       await apiRequest(
         "/api/financial-recurrences",
@@ -170,7 +180,7 @@ export function FinancialRecurrencesSheet({
       );
       toast.success("Recorrência reativada.");
       onSaved();
-      void client.invalidateQueries({
+      await client.invalidateQueries({
         queryKey: queryKeys.finances.recurrences(month),
       });
     } catch (cause) {
@@ -179,6 +189,9 @@ export function FinancialRecurrencesSheet({
           ? cause.message
           : "Não foi possível reativar a recorrência.",
       );
+    } finally {
+      pending.delete(item.id);
+      setReactivatingIds(new Set(pending));
     }
   }
 
@@ -284,15 +297,29 @@ export function FinancialRecurrencesSheet({
                         <Button
                           size="icon"
                           variant="ghost"
-                          aria-label={`Reativar ${item.description}`}
+                          aria-label={
+                            reactivatingIds.has(item.id)
+                              ? `Reativando ${item.description}`
+                              : `Reativar ${item.description}`
+                          }
+                          disabled={reactivatingIds.has(item.id)}
+                          aria-busy={reactivatingIds.has(item.id)}
                           onClick={() => void reactivate(item)}
                         >
-                          <RotateCcw aria-hidden="true" className="size-4" />
+                          <RotateCcw
+                            aria-hidden="true"
+                            className={
+                              reactivatingIds.has(item.id)
+                                ? "size-4 animate-spin motion-reduce:animate-none"
+                                : "size-4"
+                            }
+                          />
                         </Button>
                         <Button
                           size="icon"
                           variant="ghost"
                           aria-label={`Excluir ${item.description}`}
+                          disabled={reactivatingIds.has(item.id)}
                           onClick={() => setRemoving(item)}
                         >
                           <CircleStop

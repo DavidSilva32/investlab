@@ -112,6 +112,10 @@ export function formatProjectionAmountInput(value: number | null) {
   return formatBrazilianAmountValue(String(value), "");
 }
 
+function projectionSliderMax(amount: number) {
+  return Math.min(maximumProjectionAmount, Math.max(1, amount * 2));
+}
+
 function getCurrencySliderStep(maximum: number) {
   if (maximum <= 1_000) return 1;
   if (maximum <= 100_000) return 100;
@@ -223,15 +227,15 @@ export function PortfolioObjectiveProjection({
   const reducedMotion = useReducedMotion();
   const [mode, setMode] = useState("project_balance");
   const [targetBasis, setTargetBasis] = useState("future_nominal");
-  const [targetAmount, setTargetAmount] = useState(
-    (objective?.targetAmount ?? 1_000_000).toString(),
+  // Null follows the selected source. An empty string is an explicit draft.
+  const [targetAmountDraft, setTargetAmount] = useState<string | null>(null);
+  const [targetSliderMaxDraft, setTargetSliderMax] = useState<number | null>(
+    null,
   );
-  const [targetSliderMax, setTargetSliderMax] = useState(
-    Math.min(
-      maximumProjectionAmount,
-      Math.max(1, (objective?.targetAmount ?? 1_000_000) * 2),
-    ),
-  );
+  const targetAmountBase = objective?.targetAmount ?? 1_000_000;
+  const targetAmount = targetAmountDraft ?? targetAmountBase.toString();
+  const targetSliderMax =
+    targetSliderMaxDraft ?? projectionSliderMax(targetAmountBase);
   const [horizonYears, setHorizonYears] = useState("10");
   const [annualReturnPercent, setAnnualReturnPercent] = useState(
     defaultAnnualReturnPercent,
@@ -247,24 +251,28 @@ export function PortfolioObjectiveProjection({
     min: number;
     max: number;
   } | null>(() => rateSliderRange(defaultAnnualInflationPercent));
-  const [startingAmount, setStartingAmount] = useState(
-    startingBalance?.amount.toString() ?? "",
+  const [startingAmountDraft, setStartingAmount] = useState<string | null>(
+    null,
   );
-  const [startingSliderMax, setStartingSliderMax] = useState(
-    Math.min(
-      maximumProjectionAmount,
-      Math.max(1, (startingBalance?.amount ?? 0) * 2),
-    ),
-  );
-  const [monthlyContribution, setMonthlyContribution] = useState(
-    (objective?.monthlyPlannedAmount ?? 0).toString(),
-  );
-  const [contributionSliderMax, setContributionSliderMax] = useState(
-    Math.min(
-      maximumProjectionAmount,
-      Math.max(1, (objective?.monthlyPlannedAmount ?? 0) * 2),
-    ),
-  );
+  const [startingSliderMaxDraft, setStartingSliderMax] = useState<
+    number | null
+  >(null);
+  const startingAmountBase = startingBalance?.amount;
+  const startingAmount =
+    startingAmountDraft ?? startingAmountBase?.toString() ?? "";
+  const startingSliderMax =
+    startingSliderMaxDraft ?? projectionSliderMax(startingAmountBase ?? 0);
+  const [monthlyContributionDraft, setMonthlyContribution] = useState<
+    string | null
+  >(null);
+  const [contributionSliderMaxDraft, setContributionSliderMax] = useState<
+    number | null
+  >(null);
+  const monthlyContributionBase = objective?.monthlyPlannedAmount ?? 0;
+  const monthlyContribution =
+    monthlyContributionDraft ?? monthlyContributionBase.toString();
+  const contributionSliderMax =
+    contributionSliderMaxDraft ?? projectionSliderMax(monthlyContributionBase);
   const [contributionAdjustment, setContributionAdjustment] = useState("fixed");
 
   function updateInput(setValue: (value: string) => void, value: string) {
@@ -473,7 +481,10 @@ export function PortfolioObjectiveProjection({
                   ),
                 );
               }}
-              onSlide={(value) => updateInput(setTargetAmount, value)}
+              onSlide={(value) => {
+                setTargetAmount(value);
+                setTargetSliderMax(targetSliderMax);
+              }}
             />
           )}
           <RangeField
@@ -539,7 +550,10 @@ export function PortfolioObjectiveProjection({
                   ),
                 );
               }}
-              onSlide={(value) => updateInput(setStartingAmount, value)}
+              onSlide={(value) => {
+                setStartingAmount(value);
+                setStartingSliderMax(startingSliderMax);
+              }}
             />
           )}
           <RangeField
@@ -635,7 +649,10 @@ export function PortfolioObjectiveProjection({
                 ),
               );
             }}
-            onSlide={(value) => updateInput(setMonthlyContribution, value)}
+            onSlide={(value) => {
+              setMonthlyContribution(value);
+              setContributionSliderMax(contributionSliderMax);
+            }}
           />
         </div>
 

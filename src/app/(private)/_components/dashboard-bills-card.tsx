@@ -123,15 +123,13 @@ function BillCounts({ overdue, upcoming }: FinancialBills) {
     <>
       <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
         <div className="min-w-0">
-          <dt className="text-xs text-muted-foreground">Vencidas</dt>
+          <dt className="mobile-key-detail">Vencidas</dt>
           <dd className="text-lg font-semibold tabular-nums">
             {overdue.length}
           </dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-xs text-muted-foreground">
-            Hoje e próximos 7 dias
-          </dt>
+          <dt className="mobile-key-detail">Hoje e próximos 7 dias</dt>
           <dd className="text-lg font-semibold tabular-nums">
             {upcoming.length}
           </dd>

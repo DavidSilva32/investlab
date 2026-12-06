@@ -272,7 +272,7 @@ export function AdminUsersTable({
         <span className="space-y-1">
           {statusBadge(row.status)}
           {row.sourceUser?.betaExpiresAt && row.role === "USER" && (
-            <span className="block text-xs text-muted-foreground">
+            <span className="mobile-key-detail block break-words">
               {new Date(row.sourceUser.betaExpiresAt) <= new Date()
                 ? "Beta vencido · somente leitura"
                 : `Beta até ${new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium" }).format(new Date(row.sourceUser.betaExpiresAt))}`}

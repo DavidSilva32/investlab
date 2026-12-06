@@ -309,6 +309,23 @@ describe("AnalysisStockSearch", () => {
     fireEvent.focus(input);
     expect(screen.getByRole("listbox")).toBeTruthy();
   });
+  it("does not reopen on late suggestions after Escape during debounce", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(response([{ ticker: "VALE3", name: "Vale" }])),
+    );
+    render(<AnalysisStockSearch ticker="PETR4" onSelect={vi.fn()} />);
+    const input = screen.getByRole("combobox");
+    fireEvent.change(input, { target: { value: "Va" } });
+    expect(screen.getByRole("listbox")).toBeTruthy();
+    fireEvent.keyDown(input, { key: "Escape" });
+    await advanceSearch();
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(input.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.change(input, { target: { value: "Val" } });
+    expect(screen.getByRole("listbox")).toBeTruthy();
+  });
+
   it("silently ignores a request rejected by its abort signal", async () => {
     const fetcher = vi
       .fn()

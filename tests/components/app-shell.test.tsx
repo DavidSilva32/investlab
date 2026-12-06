@@ -343,6 +343,21 @@ describe("AppShell", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it("closes the mobile menu from the brand even on the dashboard", async () => {
+    navigation.pathname = "/dashboard";
+    const user = userEvent.setup();
+    renderShell();
+    await user.click(screen.getByRole("button", { name: "Abrir menu" }));
+    const dialog = await screen.findByRole("dialog");
+    const brand = within(dialog).getByRole("link", {
+      name: "InvestLab, página inicial",
+    });
+    expect(brand.getAttribute("href")).toBe("/dashboard");
+    brand.focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("keeps Finanças active on nested cash-flow routes in desktop and mobile navigation", () => {
     navigation.pathname = "/financas/lancamentos";
     renderShell();
