@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import {
-  classifyBetaDeadline,
+  classifyActionableBetaDeadline,
   type AdminAttentionFilter,
 } from "@/lib/admin-access-attention";
 import { useEffect, useState } from "react";
@@ -74,7 +74,7 @@ export function AdminUsersClient({
     data && trialFilter
       ? data.users.filter(
           (user) =>
-            classifyBetaDeadline(user.betaExpiresAt, data.statsAsOf) ===
+            classifyActionableBetaDeadline(user, data.statsAsOf) ===
             trialFilter,
         )
       : (data?.users ?? []);

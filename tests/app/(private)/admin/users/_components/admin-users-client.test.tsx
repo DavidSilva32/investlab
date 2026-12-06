@@ -97,6 +97,30 @@ describe("AdminUsersClient remaining action states", () => {
           email: "far@example.test",
           betaExpiresAt: "2026-01-08T12:00:00.001Z",
         },
+        {
+          ...common,
+          id: "disabled",
+          name: "Conta desativada",
+          email: "disabled@example.test",
+          accountStatus: "DISABLED",
+          betaExpiresAt: "2026-01-08T12:00:00Z",
+        },
+        {
+          ...common,
+          id: "admin",
+          name: "Conta administrativa",
+          email: "admin@example.test",
+          role: "ADMIN",
+          betaExpiresAt: "2026-01-01T12:00:00Z",
+        },
+        {
+          ...common,
+          id: "pending",
+          name: "Conta não ativada",
+          email: "not-activated@example.test",
+          accountStatus: "PENDING",
+          betaExpiresAt: "2026-01-01T12:00:00Z",
+        },
       ];
       const invitations = [
         {
@@ -133,8 +157,11 @@ describe("AdminUsersClient remaining action states", () => {
         expect(await screen.findByText("Vai vencer")).toBeTruthy();
         expect(screen.queryByText("Já venceu")).toBeNull();
         expect(screen.queryByText("Mais adiante")).toBeNull();
+        expect(screen.queryByText("Conta desativada")).toBeNull();
       } else {
         expect(await screen.findByText("Já venceu")).toBeTruthy();
+        expect(screen.queryByText("Conta administrativa")).toBeNull();
+        expect(screen.queryByText("Conta não ativada")).toBeNull();
         expect(screen.queryByText("Vai vencer")).toBeNull();
       }
     },

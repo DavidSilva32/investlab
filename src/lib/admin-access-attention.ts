@@ -22,3 +22,21 @@ export function classifyBetaDeadline(
   if (expires <= asOf) return "beta-vencido";
   return expires <= asOf + 7 * 24 * 60 * 60 * 1000 ? "beta-a-vencer" : null;
 }
+
+type BetaAccessAccount = {
+  role: string;
+  accountStatus: string;
+};
+
+export function canExtendBetaAccess(account: BetaAccessAccount): boolean {
+  return account.role === "USER" && account.accountStatus === "ACTIVE";
+}
+
+export function classifyActionableBetaDeadline(
+  account: BetaAccessAccount & { betaExpiresAt: string | Date | null },
+  asOf: number,
+): "beta-a-vencer" | "beta-vencido" | null {
+  return canExtendBetaAccess(account)
+    ? classifyBetaDeadline(account.betaExpiresAt, asOf)
+    : null;
+}
