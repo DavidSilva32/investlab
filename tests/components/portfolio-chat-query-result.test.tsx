@@ -7,9 +7,15 @@ import {
 } from "@/components/portfolio-chat-query-result";
 
 vi.mock("next/image", () => ({
-  default: ({ alt, className }: { alt: string; className?: string }) => (
-    <span data-alt={alt} className={className} />
-  ),
+  default: ({
+    alt,
+    className,
+    src,
+  }: {
+    alt: string;
+    className?: string;
+    src: string;
+  }) => <span data-alt={alt} className={className} data-src={src} />,
 }));
 
 describe("portfolio chat query result", () => {
@@ -25,6 +31,9 @@ describe("portfolio chat query result", () => {
     );
     expect(status.querySelector("[data-alt]")?.getAttribute("data-alt")).toBe(
       "",
+    );
+    expect(status.querySelector("[data-alt]")?.getAttribute("data-src")).toBe(
+      "/images/investlab-assistant-robot.svg",
     );
     expect(status.querySelector("[style]")?.className).toContain(
       "motion-reduce:animate-none",

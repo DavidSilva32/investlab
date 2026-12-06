@@ -412,7 +412,7 @@ export function PortfolioChatAssistant({
             className={`size-14 rounded-full shadow-lg transition-opacity ${open ? "pointer-events-none opacity-0" : "opacity-100"}`}
           >
             <Image
-              src="/images/investlab-assistant-mascot.png"
+              src="/images/investlab-assistant-robot.svg"
               alt=""
               aria-hidden="true"
               width={44}
@@ -1086,7 +1086,7 @@ function AssistantConversation({
     <section className="flex h-[calc(100dvh-2.25rem)] min-h-0 flex-col sm:h-[min(34rem,calc(100dvh-3rem))]">
       <header className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3">
         <Image
-          src="/images/investlab-assistant-mascot.png"
+          src="/images/investlab-assistant-robot.svg"
           alt="Mascote do assistente"
           width={44}
           height={44}
@@ -1654,7 +1654,7 @@ function AssistantMessage({
     <Message>
       <MessageAvatar className="size-6 min-w-6 bg-background">
         <Image
-          src="/images/investlab-assistant-mascot.png"
+          src="/images/investlab-assistant-robot.svg"
           alt=""
           aria-hidden="true"
           width={24}

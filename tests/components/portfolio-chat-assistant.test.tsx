@@ -14,8 +14,16 @@ import type { UserEvent } from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/image", () => ({
-  default: ({ alt, className }: { alt: string; className?: string }) => (
-    <span role="img" aria-label={alt} className={className} />
+  default: ({
+    alt,
+    className,
+    src,
+  }: {
+    alt: string;
+    className?: string;
+    src: string;
+  }) => (
+    <span role="img" aria-label={alt} className={className} data-src={src} />
   ),
 }));
 vi.mock("next/link", () => ({
@@ -2011,7 +2019,9 @@ describe("PortfolioChatAssistant", () => {
     const launcher = screen.getByRole("button", {
       name: "Abrir assistente da carteira",
     });
-    expect(launcher.querySelector('[role="img"]')).toBeTruthy();
+    expect(
+      launcher.querySelector('[role="img"]')?.getAttribute("data-src"),
+    ).toBe("/images/investlab-assistant-robot.svg");
     await user.click(launcher);
     expect(launcher.getAttribute("aria-hidden")).toBe("true");
     expect(launcher.className).toContain("opacity-0");
@@ -2020,12 +2030,19 @@ describe("PortfolioChatAssistant", () => {
       screen.getByRole("dialog", { name: "Assistente da carteira" }),
     ).toBeTruthy();
     expect(
-      screen.getByRole("img", { name: "Mascote do assistente" }),
-    ).toBeTruthy();
+      screen
+        .getByRole("img", { name: "Mascote do assistente" })
+        .getAttribute("data-src"),
+    ).toBe("/images/investlab-assistant-robot.svg");
     const conversation = screen.getByRole("log", {
       name: "Conversa com o assistente",
     });
     expect(conversation.querySelector("button")).toBeTruthy();
+    expect(
+      conversation.querySelector(
+        '[data-src="/images/investlab-assistant-robot.svg"]',
+      ),
+    ).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: "Cadastrar posição manual" }),
     ).toBeNull();

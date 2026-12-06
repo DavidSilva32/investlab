@@ -9,6 +9,9 @@ describe("optimistic authentication proxy", () => {
     expect(
       matcherPathPattern.test("images/investlab-assistant-mascot.png"),
     ).toBe(false);
+    expect(
+      matcherPathPattern.test("images/investlab-assistant-robot.svg"),
+    ).toBe(false);
     expect(matcherPathPattern.test("portfolio")).toBe(true);
     expect(matcherPathPattern.test("api/portfolio/objectives")).toBe(true);
   });
