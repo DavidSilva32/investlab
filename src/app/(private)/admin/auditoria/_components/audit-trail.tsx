@@ -87,8 +87,8 @@ export function AuditTrail() {
   }
 
   return (
-    <Card>
-      <CardContent className="space-y-4 px-3 sm:px-6">
+    <Card className="min-w-0">
+      <CardContent className="@container min-w-0 space-y-4 px-3 sm:px-6">
         <section aria-labelledby="audit-filters">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-1">
             <h2
@@ -114,7 +114,7 @@ export function AuditTrail() {
               Limpar filtros
             </Button>
           </div>
-          <div className="grid grid-cols-1 gap-3 min-[390px]:grid-cols-2 lg:grid-cols-4">
+          <div className="grid min-w-0 grid-cols-1 gap-3 @min-[22rem]:grid-cols-2 @min-[48rem]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1.25fr)]">
             <DatePickerField
               key={`from-${datePickerReset}`}
               id="audit-from"
@@ -194,7 +194,7 @@ export function AuditTrail() {
                 <div
                   key={row}
                   aria-hidden="true"
-                  className="grid gap-3 rounded-lg border p-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]"
+                  className="grid gap-3 rounded-lg border p-3 @min-[38rem]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]"
                 >
                   <div className="space-y-2">
                     <Skeleton className="h-4 w-2/3" />
@@ -222,7 +222,7 @@ export function AuditTrail() {
                 {displayed.map((event) => (
                   <li
                     key={event.id}
-                    className="grid min-w-0 gap-2.5 rounded-lg border p-3 text-sm md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]"
+                    className="grid min-w-0 gap-2.5 rounded-lg border p-3 text-sm @min-[38rem]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]"
                   >
                     <div className="min-w-0">
                       <p className="flex items-start gap-2 font-medium">
@@ -233,13 +233,13 @@ export function AuditTrail() {
                         {adminAuditActionLabels[event.action]}
                       </p>
                       {event.supportReason ? (
-                        <p className="pl-6 text-muted-foreground">
+                        <p className="max-w-prose pl-6 text-muted-foreground">
                           {adminSupportReasonLabels[event.supportReason]}
                         </p>
                       ) : null}
                     </div>
-                    <div className="min-w-0 md:border-l md:pl-3">
-                      <p className="break-words text-muted-foreground">
+                    <div className="min-w-0 @min-[38rem]:border-l @min-[38rem]:pl-3">
+                      <p className="wrap-anywhere text-muted-foreground">
                         {person(event)}
                       </p>
                       {event.targetId ? (
@@ -248,7 +248,7 @@ export function AuditTrail() {
                         </p>
                       ) : null}
                     </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 md:flex-col md:items-end md:gap-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2 @min-[38rem]:flex-col @min-[38rem]:items-end @min-[38rem]:gap-1">
                       <Badge
                         variant={
                           event.result === "DENIED" ? "outline" : "secondary"

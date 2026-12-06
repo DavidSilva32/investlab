@@ -8,8 +8,8 @@ export default async function AdminAuditPage() {
   if (hasAdminSupportViewCookie(await headers())) redirect("/admin");
   return (
     <AppShell title="Auditoria">
-      <section className="mx-auto w-full max-w-5xl space-y-4">
-        <header>
+      <section className="w-full min-w-0 space-y-4">
+        <header className="max-w-prose">
           <h2 className="text-base font-semibold tracking-tight sm:text-lg">
             Ações administrativas
           </h2>

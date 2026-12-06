@@ -54,10 +54,12 @@ export type ShellUser = {
   phone?: string | null;
   role: "USER" | "ADMIN";
   betaExpiresAt?: string | null;
+  authenticatorEnabled?: boolean;
 };
 
 const ShellUserContext = createContext<{
   user: ShellUser;
+  authenticatorEnabled: boolean | undefined;
   updateName: (name: string) => void;
   updatePhone: (phone: string | null) => void;
   sidebarCollapsed: boolean;
@@ -83,6 +85,7 @@ export function ShellUserProvider({
     <ShellUserContext.Provider
       value={{
         user: currentUser,
+        authenticatorEnabled: user.authenticatorEnabled,
         sidebarCollapsed,
         setSidebarCollapsed,
         updateName: (name) =>
@@ -110,7 +113,6 @@ const adminNavigation = [
   { href: "/admin", label: "Visão geral" },
   { href: "/admin/usuarios", label: "Pessoas e acessos" },
   { href: "/admin/auditoria", label: "Auditoria" },
-  { href: "/admin/seguranca", label: "Segurança do acesso" },
   { href: "/configuracoes", label: "Fontes de dados" },
   { href: "/apresentacao", label: "Landing page" },
 ];
@@ -315,6 +317,7 @@ export function AppShell({
   }
   const {
     user,
+    authenticatorEnabled,
     updateName,
     updatePhone,
     sidebarCollapsed,
@@ -445,6 +448,9 @@ export function AppShell({
               email={user.email}
               phone={user.phone ?? null}
               role={user.role}
+              authenticatorEnabled={
+                supportViewActive === false ? authenticatorEnabled : undefined
+              }
               onNameUpdated={updateName}
               onPhoneUpdated={updatePhone}
             />

@@ -28,6 +28,7 @@ import { UserProfileDialog } from "@/components/user-profile-dialog";
 async function renderProfile(
   role: "USER" | "ADMIN" = "USER",
   tab: "account" | "security" = "account",
+  authenticatorEnabled?: boolean,
 ) {
   const user = userEvent.setup();
   const onNameUpdated = vi.fn();
@@ -37,6 +38,7 @@ async function renderProfile(
       email="david@example.com"
       phone={null}
       role={role}
+      authenticatorEnabled={authenticatorEnabled}
       onNameUpdated={onNameUpdated}
     />,
   );
@@ -573,5 +575,81 @@ describe("UserProfileDialog", () => {
         .getByRole("button", { name: "Mostrar senha atual" })
         .getAttribute("aria-pressed"),
     ).toBe("false");
+  });
+});
+
+describe("own authenticator in my profile", () => {
+  it.each([
+    ["USER", true],
+    ["ADMIN", undefined],
+  ] as const)(
+    "does not offer configuration without authorization (%s)",
+    async (role, enabled) => {
+      await renderProfile(role, "security", enabled);
+      expect(screen.queryByRole("button", { name: "Configurar" })).toBeNull();
+    },
+  );
+
+  it("shows the enabled state and opens the existing flow on demand", async () => {
+    const { user } = await renderProfile("ADMIN", "security", true);
+    expect(screen.getByText("Ativada")).toBeTruthy();
+    expect(screen.queryByText("Aplicativo autenticador ativo.")).toBeNull();
+    const trigger = screen.getByRole("button", { name: "Configurar" });
+    trigger.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByText("Aplicativo autenticador ativo.")).toBeTruthy();
+    expect(screen.queryByLabelText("Sua senha")).toBeNull();
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    await user.keyboard(" ");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(trigger);
+    expect(screen.queryByText("Aplicativo autenticador ativo.")).toBeNull();
+  });
+
+  it("updates the own label only after activation and retains the existing recovery handoff", async () => {
+    const { user } = await renderProfile("ADMIN", "security", false);
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({
+          key: "SYNTHETIC-SETUP-KEY",
+          recoveryCodes: ["TEST0-00000"],
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ ok: true }));
+    vi.stubGlobal("fetch", fetch);
+    expect(screen.getByText("Desativada")).toBeTruthy();
+    expect(screen.queryByLabelText("Sua senha")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Configurar" }));
+    await user.type(screen.getByLabelText("Sua senha"), "synthetic-password");
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    await user.type(
+      await screen.findByLabelText("Código do aplicativo"),
+      "123456",
+    );
+    expect(screen.queryByText("TEST0-00000")).toBeNull();
+    expect(screen.getByText("Desativada")).toBeTruthy();
+    await user.click(
+      screen.getByRole("button", { name: "Ativar autenticador" }),
+    );
+    const heading = await screen.findByRole("heading", {
+      name: "Guarde seus códigos de recuperação",
+    });
+    expect(document.activeElement).toBe(heading);
+    expect(screen.getByText("Ativada")).toBeTruthy();
+    expect(screen.getByText("TEST0-00000")).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "Entrar novamente" })
+        .getAttribute("href"),
+    ).toBe("/entrar");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenNthCalledWith(
+      2,
+      "/api/admin/authenticator",
+      expect.objectContaining({
+        body: JSON.stringify({ step: "activate", code: "123456" }),
+      }),
+    );
   });
 });
