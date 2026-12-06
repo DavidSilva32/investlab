@@ -87,6 +87,41 @@ afterEach(() => {
 });
 
 describe("AppShell", () => {
+  it("passes account authenticator status only outside support view", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockImplementation(async () =>
+          Response.json({ supportView: null, targets: [] }),
+        ),
+    );
+    navigation.pathname = "/admin";
+    const user = userEvent.setup();
+    renderShell({ ...admin, authenticatorEnabled: true });
+    await user.click(
+      screen.getByRole("button", { name: "Abrir menu da conta" }),
+    );
+    await user.click(screen.getByRole("menuitem", { name: "Meu perfil" }));
+    await user.click(screen.getByRole("tab", { name: "Segurança" }));
+    expect(await screen.findByText("Ativada")).toBeTruthy();
+    act(() =>
+      window.dispatchEvent(
+        new CustomEvent("admin-support-view-changed", {
+          detail: {
+            target: {
+              id: "fixture",
+              name: "Conta fictícia",
+              email: "test@example.test",
+            },
+            expiresAt: new Date(Date.now() + 60000).toISOString(),
+          },
+        }),
+      ),
+    );
+    expect(screen.queryByRole("button", { name: "Configurar" })).toBeNull();
+  });
+
   it("shares inactive support mode with its page content for a regular user", () => {
     render(
       <ShellUserProvider user={regularUser}>

@@ -19,6 +19,7 @@ import {
   normalizeBrazilianPhone,
 } from "@/lib/brazilian-phone";
 import { Button } from "@/components/ui/button";
+import { ProfileAuthenticatorSection } from "@/components/profile-authenticator-section";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -49,6 +50,7 @@ type UserProfileDialogProps = {
   email: string;
   phone?: string | null;
   role: "USER" | "ADMIN";
+  authenticatorEnabled?: boolean;
   onNameUpdated: (name: string) => void;
   onPhoneUpdated?: (phone: string | null) => void;
 };
@@ -58,6 +60,7 @@ export function UserProfileDialog({
   email,
   phone,
   role,
+  authenticatorEnabled,
   onNameUpdated,
   onPhoneUpdated,
 }: UserProfileDialogProps) {
@@ -605,6 +608,9 @@ export function UserProfileDialog({
                   )}
                 </div>
               </section>
+              {role === "ADMIN" && authenticatorEnabled !== undefined && (
+                <ProfileAuthenticatorSection enabled={authenticatorEnabled} />
+              )}
             </TabsContent>
           </Tabs>
         </DialogContent>
