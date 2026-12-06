@@ -14,10 +14,16 @@ import {
 } from "@/backend/services/position-reconciliation";
 
 export class PositionReconciliationRepository {
-  async listEvents(requestId?: string) {
+  async listEvents(
+    requestId?: string,
+    reader: Pick<
+      ReturnType<typeof getDatabaseClient>,
+      "select"
+    > = getDatabaseClient(),
+  ) {
     const userId = requireDataOwnerId();
     try {
-      return await getDatabaseClient()
+      return await reader
         .select()
         .from(positionReconciliationEvents)
         .where(eq(positionReconciliationEvents.userId, userId))

@@ -1,11 +1,29 @@
 import { describe, expect, it, vi } from "vitest";
+import { runWithDataOwner } from "@/infrastructure/auth/data-owner-context";
+const prototype = vi.hoisted(() => ({
+  enabled: vi.fn(() => true),
+  support: vi.fn(() => false),
+}));
+vi.mock("@/backend/repositories/reserve-achievement.repository", () => ({
+  achievementsAvailable: prototype.enabled,
+}));
+vi.mock("@/backend/services/admin-support-view.service", () => ({
+  hasAdminSupportViewCookie: prototype.support,
+}));
 
 const service = vi.hoisted(() => ({
   calculateContribution: vi.fn(),
   getOverview: vi.fn(),
   getMonthlyReview: vi.fn(),
+  getWealthReview: vi.fn(),
 }));
 const logger = vi.hoisted(() => ({ info: vi.fn() }));
+vi.mock(
+  "@/backend/repositories/portfolio-wealth-confirmation.repository",
+  () => ({
+    getWealthReview: service.getWealthReview,
+  }),
+);
 vi.mock("@/backend/services/portfolio.service", () => ({
   portfolioService: service,
 }));
@@ -50,6 +68,48 @@ describe("PortfolioController", () => {
     ).rejects.toMatchObject({ statusCode: 400 });
     expect(service.getMonthlyReview).toHaveBeenCalledTimes(1);
   });
+});
+
+it("restricts detailed monthly evidence to the expected owner, never support or production", async () => {
+  const controller = new PortfolioController();
+  const request = (owner = "owner") =>
+    new Request(
+      "http://localhost/api/portfolio/monthly-review?period=2026-11&evidence=1",
+      {
+        headers: { "x-portfolio-expected-owner": owner },
+      },
+    );
+  service.getWealthReview.mockClear();
+  await expect(
+    controller.monthlyReview(request(), "private"),
+  ).rejects.toMatchObject({ statusCode: 403 });
+  await expect(
+    runWithDataOwner("other", () =>
+      controller.monthlyReview(request(), "private"),
+    ),
+  ).rejects.toMatchObject({ statusCode: 403 });
+  prototype.support.mockReturnValueOnce(true);
+  await expect(
+    runWithDataOwner("owner", () =>
+      controller.monthlyReview(request(), "private"),
+    ),
+  ).rejects.toMatchObject({ statusCode: 403 });
+  prototype.enabled.mockReturnValueOnce(false);
+  await expect(
+    runWithDataOwner("owner", () =>
+      controller.monthlyReview(request(), "private"),
+    ),
+  ).rejects.toMatchObject({ statusCode: 403 });
+  expect(service.getWealthReview).not.toHaveBeenCalled();
+  service.getWealthReview.mockResolvedValueOnce({
+    selectedPeriod: "2026-11",
+    evidence: {},
+  });
+  const response = await runWithDataOwner("owner", () =>
+    controller.monthlyReview(request(), "private"),
+  );
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(service.getWealthReview).toHaveBeenCalledWith("2026-11", "private");
 });
 
 describe("PortfolioController.calculateContribution", () => {

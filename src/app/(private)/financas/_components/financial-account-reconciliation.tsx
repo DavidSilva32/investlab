@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import type { ImportedReviewStatement } from "./financial-review-reuse";
+import { FinancialMonthReviewConfirmation } from "./financial-month-review-confirmation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,12 +23,24 @@ export function FinancialAccountReconciliation({
   month,
   entries,
   disabled = false,
+  confirmation,
 }: {
   month: string;
   entries: ReviewEntry[];
   disabled?: boolean;
+  confirmation?: {
+    ownerScope: string;
+    monthInProgress: boolean;
+    onBankImport: () => void;
+    onFirstConfirmed?: (account: string) => void;
+    importedStatement?: ImportedReviewStatement | null;
+    onDiscardImportedStatement?: () => void;
+  };
 }) {
-  const accounts = accountKeys(entries);
+  const monthEntries = entries.filter(
+    (entry) => entry.actualDate?.slice(0, 7) === month,
+  );
+  const accounts = accountKeys(monthEntries);
   const firstDay = month + "-01";
   const lastDay = lastDayOfReviewMonth(month);
   const [accountId, setAccountId] = useState("");
@@ -37,7 +51,7 @@ export function FinancialAccountReconciliation({
   const [showRows, setShowRows] = useState(false);
   const result = reconcileAccountMonth({
     month,
-    entries,
+    entries: monthEntries,
     accountId,
     start,
     end,
@@ -45,8 +59,22 @@ export function FinancialAccountReconciliation({
     closingBalance,
   });
 
+  const account = accounts.find((option) => option.id === accountId)?.label;
+  const proof =
+    account &&
+    start === firstDay &&
+    end === lastDay &&
+    result?.difference === 0n
+      ? { account, openingBalance, closingBalance }
+      : null;
+
   return (
-    <Collapsible className="space-y-2 border-t pt-2">
+    <Collapsible
+      className="space-y-2 border-t pt-2"
+      onOpenChange={(open) => {
+        if (!open) confirmation?.onDiscardImportedStatement?.();
+      }}
+    >
       <CollapsibleTrigger asChild>
         <Button
           type="button"
@@ -78,7 +106,14 @@ export function FinancialAccountReconciliation({
                   id="review-account"
                   className="min-h-11 w-full rounded-md border bg-background px-3 text-sm"
                   value={accountId}
-                  onChange={(e) => setAccountId(e.currentTarget.value)}
+                  onChange={(e) => {
+                    setAccountId(e.currentTarget.value);
+                    setOpeningBalance("");
+                    setClosingBalance("");
+                    setStart(firstDay);
+                    setEnd(lastDay);
+                    setShowRows(false);
+                  }}
                 >
                   <option value="">Selecione a conta</option>
                   {accounts.map(({ id, label }) => (
@@ -231,6 +266,15 @@ export function FinancialAccountReconciliation({
               </p>
             )}
           </>
+        )}
+        {confirmation && (
+          <FinancialMonthReviewConfirmation
+            key={JSON.stringify([confirmation.ownerScope, month, accountId])}
+            {...confirmation}
+            month={month}
+            selectedAccount={account}
+            proof={proof}
+          />
         )}
       </CollapsibleContent>
     </Collapsible>

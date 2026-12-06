@@ -22,6 +22,12 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { PortfolioAllocation } from "@/app/(private)/portfolio/_components/portfolio-allocation";
+import {
+  useAdminSupportView,
+  useShellAuthenticatedUserId,
+} from "@/components/app-shell";
+import { useAchievementExperience } from "@/components/achievements/achievement-host";
+import { PortfolioSourceEvidencePanel } from "./portfolio-source-evidence";
 import { MonthlyPortfolioReview } from "@/app/(private)/portfolio/_components/monthly-portfolio-review";
 import type { EmergencyReserveCalculation } from "@/lib/emergency-reserve";
 import type { ContributionGuidance } from "@/lib/next-contribution-guidance";
@@ -63,7 +69,13 @@ export function PortfolioClient({
   initialObjectiveScreen?: string | null;
   selectedPositionId?: string | null;
 }) {
-  const overviewQuery = usePortfolioOverview<Overview>(loadErrorMessage);
+  const own = useShellAuthenticatedUserId();
+  const support = useAdminSupportView();
+  const achievements = useAchievementExperience();
+  const overviewQuery = usePortfolioOverview<Overview>(
+    loadErrorMessage,
+    achievements && !support ? (own ?? undefined) : undefined,
+  );
   const allocationQuery = usePortfolioAllocation<{
     positions: ClassifiedPosition[];
     classDistribution: PortfolioConcentration;
@@ -76,6 +88,7 @@ export function PortfolioClient({
     activeView === "overview",
   );
   const overview = overviewQuery.data;
+  const evidencePeriod = monthlyReviewQuery.data?.selectedPeriod;
   const analysisTickersByPositionId = useMemo(() => {
     const tickers = new Map<string, string>();
     for (const position of overview?.positions ?? []) {
@@ -220,6 +233,24 @@ export function PortfolioClient({
                     : undefined
                 }
                 onPeriodChange={(period) => setMonthlyReviewPeriod(period)}
+                renderEvidence={
+                  own &&
+                  !support &&
+                  achievements &&
+                  evidencePeriod &&
+                  monthlyReviewQuery.data?.current
+                    ? (notes) => (
+                        <PortfolioSourceEvidencePanel
+                          key={JSON.stringify([own, evidencePeriod])}
+                          owner={own}
+                          period={evidencePeriod}
+                          currentPositions={overview.positions}
+                          valuationDate={overview.valuationDate}
+                          notes={notes}
+                        />
+                      )
+                    : undefined
+                }
                 onRetry={() => void monthlyReviewQuery.refetch()}
               />
             }

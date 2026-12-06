@@ -5,6 +5,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
 
+const identity = vi.hoisted(() => ({
+  owner: undefined as string | undefined,
+  support: false,
+  achievements: false,
+}));
+vi.mock("@/components/app-shell", async (load) => ({
+  ...(await load<typeof import("@/components/app-shell")>()),
+  useShellAuthenticatedUserId: () => identity.owner,
+  useAdminSupportView: () => identity.support,
+}));
+vi.mock("@/components/achievements/achievement-host", async (load) => ({
+  ...(await load<
+    typeof import("@/components/achievements/achievement-host")
+  >()),
+  useAchievementExperience: () => (identity.achievements ? {} : null),
+}));
+
 vi.mock("sonner", () => ({
   toast: { error: toastError },
 }));
@@ -63,6 +80,7 @@ vi.mock("@/app/(private)/portfolio/_components/portfolio-allocation", () => ({
     ) : null,
 }));
 vi.mock("@/components/ui/chart", () => ({
+  ChartTooltipContent: () => null,
   ChartContainer: ({
     children,
     config: _config,
@@ -72,6 +90,10 @@ vi.mock("@/components/ui/chart", () => ({
   ),
 }));
 vi.mock("recharts", () => ({
+  Area: () => null,
+  AreaChart: () => <div data-testid="area-chart" />,
+  CartesianGrid: () => null,
+  Tooltip: () => null,
   Bar: () => null,
   BarChart: () => <div data-testid="bar-chart" />,
   Cell: () => null,
@@ -176,6 +198,9 @@ describe("PortfolioClient", () => {
 
   afterEach(() => {
     cleanup();
+    identity.owner = undefined;
+    identity.support = false;
+    identity.achievements = false;
     window.history.replaceState(null, "", "/carteira");
     toastError.mockReset();
     vi.restoreAllMocks();
@@ -842,4 +867,138 @@ describe("PortfolioClient", () => {
       await screen.findByText("Não há valores classificados disponíveis."),
     ).toBeTruthy();
   });
+});
+
+describe("the source evidence panel in a private portfolio review", () => {
+  const period = "2026-11";
+  const summary = {
+    referenceDate: "2026-11-30",
+    importedAt: "2026-12-01T12:00:00.000Z",
+    sources: ["B3"],
+    sourceReferences: [],
+    positionCount: 1,
+    valuedPositionCount: 1,
+    unvaluedPositionCount: 0,
+    knownValueCents: "10000",
+    valuationMethods: ["FECHAMENTO"],
+    manualPositionDates: [],
+    manualConversionDates: [],
+    valuationReferenceDates: ["2026-11-30"],
+  };
+  const closedReview = {
+    ...monthlyReview,
+    selectedPeriod: period,
+    availablePeriods: [period],
+    history: [{ period, summary, completeness: "complete" }],
+    current: summary,
+    status: "ready",
+  };
+  function installReview(review: unknown) {
+    const request = vi.fn(async (url: string) =>
+      Response.json(
+        url.startsWith("/api/portfolio/monthly-review")
+          ? review
+          : url === "/api/portfolio/allocation"
+            ? { classDistribution: getPortfolioConcentration([], "assetClass") }
+            : overview,
+      ),
+    );
+    vi.stubGlobal("fetch", request);
+    return request;
+  }
+
+  afterEach(() => {
+    cleanup();
+    identity.owner = undefined;
+    identity.support = false;
+    identity.achievements = false;
+    vi.unstubAllGlobals();
+  });
+
+  it("uses the authenticated owner and opens the evidence for the selected close", async () => {
+    identity.owner = "private-owner";
+    identity.achievements = true;
+    const request = installReview({
+      ...closedReview,
+      evidence: {
+        b3: { referenceDate: summary.referenceDate, positions: [] },
+        manual: [],
+      },
+    });
+    renderPortfolio("overview");
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Ver fontes e cobertura do fechamento",
+      }),
+    );
+    expect(
+      await screen.findByRole("region", { name: "Posições da B3" }),
+    ).toBeTruthy();
+    expect(request).toHaveBeenCalledWith(
+      "/api/portfolio",
+      expect.objectContaining({
+        headers: { "x-portfolio-expected-owner": "private-owner" },
+      }),
+    );
+    expect(request).toHaveBeenCalledWith(
+      "/api/portfolio/monthly-review?period=2026-11&evidence=1",
+      expect.objectContaining({
+        headers: { "x-portfolio-expected-owner": "private-owner" },
+      }),
+    );
+  });
+
+  it.each([
+    {
+      owner: undefined,
+      support: false,
+      achievements: true,
+      review: closedReview,
+    },
+    {
+      owner: "private-owner",
+      support: true,
+      achievements: true,
+      review: closedReview,
+    },
+    {
+      owner: "private-owner",
+      support: false,
+      achievements: false,
+      review: closedReview,
+    },
+    {
+      owner: "private-owner",
+      support: false,
+      achievements: true,
+      review: { ...monthlyReview },
+    },
+    {
+      owner: "private-owner",
+      support: false,
+      achievements: true,
+      review: { ...monthlyReview, selectedPeriod: period },
+    },
+  ])(
+    "does not render or query evidence without the feature and a private selected close %#",
+    async ({ owner, support, achievements, review }) => {
+      identity.owner = owner;
+      identity.support = support;
+      identity.achievements = achievements;
+      const request = installReview(review);
+      renderPortfolio("overview");
+      expect(await screen.findByText("Evolução patrimonial")).toBeTruthy();
+      expect(
+        screen.queryByRole("button", {
+          name: "Ver fontes e cobertura do fechamento",
+        }),
+      ).toBeNull();
+      expect(
+        request.mock.calls
+          .map(([url]) => url)
+          .some((url) => url.includes("evidence=1")),
+      ).toBe(false);
+    },
+  );
 });

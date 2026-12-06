@@ -427,6 +427,116 @@ describe("FinancialStatementImportDialog", () => {
     expect(confirmation.accountAlias).toBe("Inter");
   });
 
+  it.each([
+    { complete: true, expires: false },
+    { complete: false, expires: false },
+    { complete: true, expires: true },
+  ])(
+    "only offers a reusable original for a complete unexpired confirmed import (%j)",
+    async ({ complete, expires }) => {
+      const file = new File(["synthetic only"], "full-period.csv", {
+        type: "text/csv",
+      });
+      const entriesByMonth = { "2026-11": ["known-entry"] };
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValueOnce(
+          Response.json({
+            hash: "b".repeat(64),
+            headers: ["Data", "Descrição", "Valor"],
+            accountAliases: ["Inter"],
+            detectedAccountLabel: "Inter",
+            declaredPeriod: {
+              start: "2026-11-01",
+              end: complete ? "2026-11-30" : "2026-11-28",
+            },
+            rows: [
+              {
+                sourceRow: 4,
+                kind: "EXPENSE",
+                description: "Fictício",
+                actualDate: "2026-11-14",
+                amount: 10,
+                errors: [],
+                categoryId: categories[0].id,
+                possibleDuplicate: false,
+              },
+            ],
+          }),
+        ),
+      );
+      let resolveImport!: (value: unknown) => void;
+      api.request.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveImport = resolve;
+          }),
+      );
+      const onImported = vi.fn();
+      const onReview = vi.fn();
+      render(
+        <FinancialStatementImportDialog
+          open
+          onOpenChange={vi.fn()}
+          categories={categories}
+          retainReviewStatement
+          onImported={onImported}
+          onReview={onReview}
+        />,
+      );
+      fireEvent.change(
+        screen.getByLabelText("Selecionar extrato CSV, XLS ou XLSX"),
+        { target: { files: [file] } },
+      );
+      await screen.findByText(/O arquivo informa “Inter”/);
+      expect(onImported).not.toHaveBeenCalled();
+      await chooseFileAccountSuggestion("Inter");
+      await userEvent.click(
+        screen.getByRole("button", { name: "Confirmar importação" }),
+      );
+      expect(onImported).not.toHaveBeenCalled();
+      const timers = expires ? vi.spyOn(window, "setTimeout") : null;
+      resolveImport({
+        importedCount: 1,
+        alreadyImportedCount: 0,
+        duplicateCount: 0,
+        pendingReviewCount: 0,
+        entriesByMonth,
+      });
+      await screen.findByRole("heading", { name: "Importação concluída" });
+      if (complete) {
+        expect(onImported).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ file, account: "Inter", month: "2026-11" }),
+        );
+      } else {
+        expect(onImported).toHaveBeenCalledExactlyOnceWith();
+      }
+      if (timers) {
+        // Run the scheduled release exactly as the browser timer would, without
+        // leaving a real five-minute delay in the test suite.
+        const release = timers.mock.calls.find(
+          ([, timeout]) =>
+            typeof timeout === "number" &&
+            timeout >= 299_000 &&
+            timeout <= 300_000,
+        )?.[0];
+        expect(release).toBeTypeOf("function");
+        timers.mockRestore();
+        act(() => (release as () => void)());
+      }
+      await userEvent.click(
+        screen.getByRole("button", { name: "Conferir lançamentos" }),
+      );
+      const expected = { month: "2026-11", entriesByMonth };
+      if (complete && !expires)
+        expect(onReview).toHaveBeenCalledExactlyOnceWith(
+          expected,
+          onImported.mock.calls[0][0],
+        );
+      else expect(onReview).toHaveBeenCalledExactlyOnceWith(expected);
+    },
+  );
+
   it("lets the user choose an existing account when the file has no identifier", async () => {
     vi.stubGlobal(
       "fetch",

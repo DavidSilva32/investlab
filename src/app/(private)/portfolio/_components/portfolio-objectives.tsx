@@ -10,6 +10,15 @@ import { PortfolioObjectiveDetail } from "@/app/(private)/portfolio/_components/
 import { PortfolioObjectiveForm } from "@/app/(private)/portfolio/_components/portfolio-objective-form";
 import { PortfolioObjectivesOverview } from "@/app/(private)/portfolio/_components/portfolio-objectives-overview";
 import { EmergencyReserveEditor } from "@/app/(private)/portfolio/_components/emergency-reserve-editor";
+import {
+  useAdminSupportView,
+  useShellAuthenticatedUserId,
+} from "@/components/app-shell";
+import { ReserveAchievementCheck } from "./reserve-achievement-check";
+import {
+  notifyAchievementsUpdated,
+  useAchievementExperience,
+} from "@/components/achievements/achievement-host";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest } from "@/lib/api-client";
@@ -39,6 +48,9 @@ export function PortfolioObjectives({
     screen?: string | null,
   ) => void;
 } = {}) {
+  const own = useShellAuthenticatedUserId();
+  const support = useAdminSupportView();
+  const achievements = useAchievementExperience();
   const objectivesQuery = useQuery({
     queryKey: queryKeys.portfolio.objectives(),
     queryFn: () =>
@@ -140,6 +152,7 @@ export function PortfolioObjectives({
     observedOn: string;
   }) {
     setSaving(true);
+    let confirmed = false;
     try {
       const response = await fetch("/api/portfolio/objectives/balance", {
         method: "PUT",
@@ -151,12 +164,17 @@ export function PortfolioObjectives({
         toast.error(getApiMessage(body, "Não foi possível salvar o saldo."));
         return;
       }
+      confirmed = true;
       toast.success(getApiMessage(body, "Saldo atualizado."));
       await loadData();
     } catch {
       toast.error("Não foi possível salvar o saldo.");
     } finally {
       setSaving(false);
+      if (confirmed && activeObjective?.kind === "RESERVE") {
+        // UI and refetch finish before the optional account queue is checked.
+        notifyAchievementsUpdated();
+      }
     }
   }
 
@@ -219,7 +237,16 @@ export function PortfolioObjectives({
           : (activeObjective?.name ?? "Objetivo");
 
   return (
-    <div className="space-y-5" data-testid="portfolio-objectives">
+    <div
+      className="space-y-5"
+      data-testid="portfolio-objectives"
+      data-achievement-blocker={
+        saving ||
+        view.kind === "create" ||
+        view.kind === "edit" ||
+        view.kind === "reserve-settings"
+      }
+    >
       {loading && !data && (
         <div
           role="status"
@@ -337,6 +364,11 @@ export function PortfolioObjectives({
               onSaveBalance={saveObservedBalance}
             />
           )}
+          {view.kind === "detail" &&
+            activeObjective?.kind === "RESERVE" &&
+            own &&
+            !support &&
+            achievements && <ReserveAchievementCheck key={own} owner={own} />}
           {view.kind === "detail" && !activeObjective && (
             <p role="status" className="text-sm text-muted-foreground">
               Este objetivo não está mais disponível.

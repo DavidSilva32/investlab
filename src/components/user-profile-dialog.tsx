@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
+  Award,
   ChevronDown,
   CreditCard,
   Eye,
@@ -51,6 +52,7 @@ type UserProfileDialogProps = {
   phone?: string | null;
   role: "USER" | "ADMIN";
   authenticatorEnabled?: boolean;
+  showAchievements?: boolean;
   onNameUpdated: (name: string) => void;
   onPhoneUpdated?: (phone: string | null) => void;
 };
@@ -61,6 +63,7 @@ export function UserProfileDialog({
   phone,
   role,
   authenticatorEnabled,
+  showAchievements,
   onNameUpdated,
   onPhoneUpdated,
 }: UserProfileDialogProps) {
@@ -268,6 +271,14 @@ export function UserProfileDialog({
             <UserRound aria-hidden="true" className="size-4" />
             Meu perfil
           </DropdownMenuItem>
+          {showAchievements && (
+            <DropdownMenuItem asChild>
+              <Link href="/conquistas">
+                <Award aria-hidden="true" className="size-4" />
+                Conquistas
+              </Link>
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem asChild>
             <Link href="/privacidade-conta">
               <ShieldCheck aria-hidden="true" className="size-4" />

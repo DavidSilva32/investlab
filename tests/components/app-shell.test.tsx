@@ -134,6 +134,47 @@ describe("AppShell", () => {
     ).toBeNull();
   });
 
+  it("checks the achievement queue only in an enabled own account view", async () => {
+    const fetchQueue = vi.fn(async (input: string) =>
+      input === "/api/portfolio/achievements"
+        ? Response.json({ earned: false, pending: false, frameEnabled: false })
+        : Response.json({
+            supportView: {
+              target: {
+                id: "synthetic-support-target",
+                name: "Conta fictícia",
+                email: "support-fixture@example.test",
+              },
+              expiresAt: new Date(Date.now() + 60_000).toISOString(),
+            },
+            targets: [],
+          }),
+    );
+    vi.stubGlobal("fetch", fetchQueue);
+    const wrap = (user: ShellUser, enabled: boolean) => (
+      <ShellUserProvider
+        key={user.id}
+        user={user}
+        achievementsEnabled={enabled}
+      >
+        <AppShell title="Carteira">Conteúdo</AppShell>
+      </ShellUserProvider>
+    );
+    const view = render(wrap({ ...regularUser, id: "synthetic-owner" }, false));
+    expect(fetchQueue).not.toHaveBeenCalled();
+    view.rerender(wrap({ ...admin, id: "synthetic-admin" }, true));
+    await screen.findByText(/Visualização de suporte/);
+    expect(fetchQueue.mock.calls.map(([path]) => path)).not.toContain(
+      "/api/portfolio/achievements",
+    );
+    view.rerender(wrap({ ...regularUser, id: "synthetic-owner" }, true));
+    await waitFor(() =>
+      expect(fetchQueue.mock.calls.map(([path]) => path)).toContain(
+        "/api/portfolio/achievements",
+      ),
+    );
+  });
+
   it("exposes the validated account id without inferring it outside its provider", () => {
     function AuthenticatedScope() {
       return <p>{useShellAuthenticatedUserId() ?? "Sem titular confirmado"}</p>;

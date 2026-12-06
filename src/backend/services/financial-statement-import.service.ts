@@ -154,7 +154,7 @@ function hasExplicitAmountEvidence(rows: StatementRawRow[], column: number) {
   });
 }
 
-function defaultMapping(
+export function defaultMapping(
   headers: string[],
   rows: StatementRawRow[],
 ): StatementColumnMapping {

@@ -802,6 +802,148 @@ export const emergencyReserveSettings = pgTable(
 );
 
 /* v8 ignore start -- Drizzle table declarations are declarative schema metadata. */
+// Canonical explicit review marker shared with the eventual #622 comparison.
+export const financialMonthReviewConfirmations = pgTable(
+  "financial_month_review_confirmations",
+  {
+    userId: text()
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    month: varchar({ length: 7 }).notNull(),
+    statementImportId: uuid().references(() => financialStatementImports.id, {
+      onDelete: "set null",
+    }),
+    accountAlias: varchar({ length: 80 }).notNull(),
+    confirmedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({
+      name: "financial_month_review_account_pk",
+      columns: [table.userId, table.month, table.accountAlias],
+    }),
+    uniqueIndex(
+      "financial_month_review_confirmations_normalized_account_uidx",
+    ).on(table.userId, table.month, sql`lower(btrim(${table.accountAlias}))`),
+    check(
+      "financial_month_review_confirmation_month_chk",
+      sql`${table.month} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`,
+    ),
+  ],
+);
+
+// A declaration records the visible scope, never proof of coverage.
+export const financialMonthScopeDeclarations = pgTable(
+  "financial_month_scope_declarations",
+  {
+    userId: text()
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    month: varchar({ length: 7 }).notNull(),
+    scopeRevision: varchar({ length: 64 }).notNull(),
+    outsideSources: varchar({ length: 24 })
+      .$type<"reported" | "none-known">()
+      .notNull(),
+    declaredAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.userId, table.month],
+      name: "financial_month_scope_owner_month_pk",
+    }),
+    check(
+      "financial_month_scope_month_chk",
+      sql`${table.month} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`,
+    ),
+    check(
+      "financial_month_scope_outside_chk",
+      sql`${table.outsideSources} in ('reported', 'none-known')`,
+    ),
+  ],
+);
+
+// Selections refer to existing paid ledger entries, never raw evidence or balances.
+export const financialPaidEssentialReviews = pgTable(
+  "financial_paid_essential_reviews",
+  {
+    userId: text()
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    month: varchar({ length: 7 }).notNull(),
+    evidenceRevision: varchar({ length: 64 }).notNull(),
+    choices: jsonb()
+      .$type<
+        { entryId: string; classification: "essential" | "not-essential" }[]
+      >()
+      .notNull(),
+    confirmedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.userId, table.month],
+      name: "financial_paid_essential_review_owner_month_pk",
+    }),
+    check(
+      "financial_paid_essential_review_month_chk",
+      sql`${table.month} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`,
+    ),
+    check(
+      "financial_paid_essential_review_revision_chk",
+      sql`${table.evidenceRevision} ~ '^[a-f0-9]{64}$'`,
+    ),
+    check(
+      "financial_paid_essential_review_choices_chk",
+      sql`jsonb_typeof(${table.choices}) = 'array'`,
+    ),
+  ],
+);
+
+export const portfolioWealthConfirmations = pgTable(
+  "portfolio_wealth_confirmations",
+  {
+    userId: text()
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    period: varchar({ length: 7 }).notNull(),
+    observationRevision: varchar({ length: 64 }).notNull(),
+    confirmedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.userId, table.period],
+      name: "wealth_confirmation_owner_period_pk",
+    }),
+    check(
+      "wealth_confirmation_period_chk",
+      sql`${table.period} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`,
+    ),
+  ],
+);
+
+export const accountAchievements = pgTable(
+  "account_achievements",
+  {
+    userId: text()
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    code: varchar({ length: 64 }).notNull(),
+    recognition: varchar({ length: 16 })
+      .$type<"crossing" | "first-verified">()
+      .notNull(),
+    earnedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    deliveryKey: uuid(),
+    frameEnabled: boolean().notNull().default(false),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.code] }),
+    check(
+      "account_achievements_recognition_chk",
+      sql`${table.recognition} in ('crossing', 'first-verified')`,
+    ),
+  ],
+);
+/* v8 ignore stop */
+
+/* v8 ignore start -- Drizzle table declarations are declarative schema metadata. */
 export const financialRecurrences = pgTable(
   "financial_recurrences",
   {
@@ -1347,6 +1489,20 @@ export const portfolioObjectiveBalanceReferences = pgTable(
       .on(table.userId, table.mcpOperation, table.mcpIdempotencyKey)
       .where(sql`${table.mcpIdempotencyKey} IS NOT NULL`),
   ],
+);
+
+export const reserveAchievementVerificationAnchors = pgTable(
+  "reserve_achievement_verification_anchors",
+  {
+    userId: text()
+      .primaryKey()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    lastBalanceReferenceId: uuid().references(
+      () => portfolioObjectiveBalanceReferences.id,
+      { onDelete: "set null" },
+    ),
+    proofDigest: varchar({ length: 64 }).notNull(),
+  },
 );
 /* v8 ignore stop */
 export const portfolioAllocationTargets = pgTable(

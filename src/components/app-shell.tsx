@@ -1,6 +1,13 @@
 "use client";
 
-import { createContext, useContext, useEffect, useId, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -19,6 +26,7 @@ import {
   UserRoundCog,
   WalletCards,
 } from "lucide-react";
+import { AchievementHost } from "@/components/achievements/achievement-host";
 import { BrandLogo } from "@/components/brand-logo";
 import { LogoutButton } from "@/components/logout-button";
 import { PortfolioChatAssistant } from "@/components/portfolio-chat-assistant";
@@ -62,6 +70,8 @@ const ShellUserContext = createContext<{
   user: ShellUser;
   authenticatorEnabled: boolean | undefined;
   supportWhatsAppUrl: string | null;
+  achievementsEnabled: boolean;
+  achievementDelivery: React.RefObject<string | null>;
   updateName: (name: string) => void;
   updatePhone: (phone: string | null) => void;
   sidebarCollapsed: boolean;
@@ -82,11 +92,14 @@ export function ShellUserProvider({
   user,
   children,
   supportWhatsAppUrl = null,
+  achievementsEnabled = false,
 }: {
   user: ShellUser;
   children: ReactNode;
   supportWhatsAppUrl?: string | null;
+  achievementsEnabled?: boolean;
 }) {
+  const achievementDelivery = useRef<string | null>(null);
   const [currentUser, setCurrentUser] = useState(user);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   return (
@@ -95,6 +108,8 @@ export function ShellUserProvider({
         user: currentUser,
         authenticatorEnabled: user.authenticatorEnabled,
         supportWhatsAppUrl,
+        achievementsEnabled,
+        achievementDelivery,
         sidebarCollapsed,
         setSidebarCollapsed,
         updateName: (name) =>
@@ -335,6 +350,8 @@ export function AppShell({
     user,
     authenticatorEnabled,
     supportWhatsAppUrl,
+    achievementsEnabled,
+    achievementDelivery,
     updateName,
     updatePhone,
     sidebarCollapsed,
@@ -366,6 +383,9 @@ export function AppShell({
   >(user.role === "ADMIN" ? null : false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const ownSupportUrl = supportViewActive === false ? supportWhatsAppUrl : null;
+  const canShowAchievements = Boolean(
+    user.id && achievementsEnabled && supportViewActive === false,
+  );
 
   return (
     <div className="min-h-screen bg-background lg:flex">
@@ -470,6 +490,7 @@ export function AppShell({
               authenticatorEnabled={
                 supportViewActive === false ? authenticatorEnabled : undefined
               }
+              showAchievements={canShowAchievements}
               onNameUpdated={updateName}
               onPhoneUpdated={updatePhone}
             />
@@ -479,31 +500,38 @@ export function AppShell({
           <AdminSupportViewBanner onSupportViewChange={setSupportViewActive} />
         )}
         <AdminSupportViewContext.Provider value={supportViewActive}>
-          <main
-            className={
-              ownSupportUrl
-                ? "w-full p-4 pb-36 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8"
-                : "w-full p-4 sm:p-6 lg:p-8"
-            }
+          <AchievementHost
+            accountId={user.id ?? ""}
+            enabled={canShowAchievements}
+            deliveryRef={achievementDelivery}
+            mobileMenuOpen={mobileMenuOpen}
           >
-            {betaAccessExpired && (
-              <div
-                role="status"
-                className="mb-5 flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-foreground"
-              >
-                <CircleAlert
-                  aria-hidden="true"
-                  className="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-400"
-                />
-                <p className="text-sm leading-relaxed">
-                  Seu período de teste terminou. Seus dados continuam salvos
-                  para consulta; as alterações estão pausadas. Fale com a
-                  administração se precisar de mais tempo.
-                </p>
-              </div>
-            )}
-            {children}
-          </main>
+            <main
+              className={
+                ownSupportUrl
+                  ? "w-full p-4 pb-36 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8"
+                  : "w-full p-4 sm:p-6 lg:p-8"
+              }
+            >
+              {betaAccessExpired && (
+                <div
+                  role="status"
+                  className="mb-5 flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-foreground"
+                >
+                  <CircleAlert
+                    aria-hidden="true"
+                    className="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-400"
+                  />
+                  <p className="text-sm leading-relaxed">
+                    Seu período de teste terminou. Seus dados continuam salvos
+                    para consulta; as alterações estão pausadas. Fale com a
+                    administração se precisar de mais tempo.
+                  </p>
+                </div>
+              )}
+              {children}
+            </main>
+          </AchievementHost>
         </AdminSupportViewContext.Provider>
       </div>
       {!mobileMenuOpen && <PortfolioChatAssistant supportUrl={ownSupportUrl} />}

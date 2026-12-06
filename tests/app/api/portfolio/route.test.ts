@@ -35,3 +35,27 @@ describe("portfolio route", () => {
     expect(logger.error).toHaveBeenCalled();
   });
 });
+
+it("denies serving an overview when the expected owner has changed", async () => {
+  controller.overview.mockClear();
+  const denied = await GET(
+    new Request("http://test", {
+      headers: { "x-portfolio-expected-owner": "stale-owner" },
+    }),
+  );
+  expect(denied.status).toBe(403);
+  expect(denied.headers.get("cache-control")).toBe("no-store");
+  expect(controller.overview).not.toHaveBeenCalled();
+
+  controller.overview.mockResolvedValueOnce(Response.json({ positions: [] }));
+  const accepted = await GET(
+    new Request("http://test", {
+      headers: {
+        "x-portfolio-expected-owner": "owner-1",
+        "x-request-id": "owned-review",
+      },
+    }),
+  );
+  expect(accepted.status).toBe(200);
+  expect(controller.overview).toHaveBeenCalledExactlyOnceWith("owned-review");
+});

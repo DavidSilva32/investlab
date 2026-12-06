@@ -96,10 +96,16 @@ export class ManualPortfolioPositionRepository {
       });
   }
 
-  async list(requestId?: string) {
+  async list(
+    requestId?: string,
+    reader: Pick<
+      ReturnType<typeof getDatabaseClient>,
+      "select"
+    > = getDatabaseClient(),
+  ) {
     const userId = requireDataOwnerId();
     try {
-      return await getDatabaseClient()
+      return await reader
         .select()
         .from(manualPortfolioPositions)
         .where(eq(manualPortfolioPositions.userId, userId))
@@ -116,10 +122,16 @@ export class ManualPortfolioPositionRepository {
     }
   }
 
-  async listSnapshots(requestId?: string) {
+  async listSnapshots(
+    requestId?: string,
+    reader: Pick<
+      ReturnType<typeof getDatabaseClient>,
+      "select"
+    > = getDatabaseClient(),
+  ) {
     const userId = requireDataOwnerId();
     try {
-      return await getDatabaseClient()
+      return await reader
         .select()
         .from(manualPortfolioPositionSnapshots)
         .where(eq(manualPortfolioPositionSnapshots.userId, userId))

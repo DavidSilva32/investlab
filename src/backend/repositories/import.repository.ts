@@ -1284,10 +1284,16 @@ export class ImportRepository {
     }
   }
 
-  async listPositionSnapshots(requestId?: string) {
+  async listPositionSnapshots(
+    requestId?: string,
+    reader: Pick<
+      ReturnType<typeof getDatabaseClient>,
+      "select"
+    > = getDatabaseClient(),
+  ) {
     const userId = requireDataOwnerId();
     try {
-      const snapshots = await getDatabaseClient()
+      const snapshots = await reader
         .select({
           id: positionSnapshots.id,
           referenceDate: positionSnapshots.referenceDate,
@@ -1313,7 +1319,7 @@ export class ImportRepository {
         );
       if (snapshots.length === 0) return [];
 
-      const positions = await getDatabaseClient()
+      const positions = await reader
         .select({
           snapshotId: positionItems.snapshotId,
           product: positionItems.product,
@@ -1344,6 +1350,7 @@ export class ImportRepository {
       for (const position of positions) {
         const existing = positionsBySnapshot.get(position.snapshotId) ?? [];
         existing.push({
+          label: position.assetCode?.trim() || position.product.trim(),
           reconciliationAssetKey: getEmergencyReserveAssetKey(position),
           identity: position.assetCode?.trim()
             ? JSON.stringify([

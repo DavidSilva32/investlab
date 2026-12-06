@@ -6,7 +6,12 @@ const supportedEnvironments = new Set(["development", "preview", "production"]);
 
 export function getVercelBuildSteps(environment, hasDatabaseUrl) {
   if (environment === undefined || environment === "") {
-    return hasDatabaseUrl ? ["db:migrate", "build"] : ["build"];
+    if (hasDatabaseUrl) {
+      throw new Error(
+        "Explicit VERCEL_ENV=production is required for migrations.",
+      );
+    }
+    return ["build"];
   }
 
   if (!supportedEnvironments.has(environment)) {

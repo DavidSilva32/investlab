@@ -182,3 +182,37 @@ describe("portfolio query cache", () => {
     expect(fetchMock).toHaveBeenNthCalledWith(2, "/api/portfolio/allocation");
   });
 });
+
+it("scopes the portfolio cache and requests to the expected account", async () => {
+  function OwnerPage({ owner }: { owner: string }) {
+    const query = usePortfolioOverview<{ title: string }>(undefined, owner);
+    return <p>{query.data?.title ?? "Carregando carteira da conta…"}</p>;
+  }
+  const request = vi.fn(async (_url: string, init?: RequestInit) =>
+    Response.json({
+      title: new Headers(init?.headers).get("x-portfolio-expected-owner"),
+    }),
+  );
+  vi.stubGlobal("fetch", request);
+  const view = (owner: string) => (
+    <QueryProvider>
+      <OwnerPage owner={owner} />
+    </QueryProvider>
+  );
+  const { rerender } = render(view("carteira-a"));
+  expect(await screen.findByText("carteira-a")).toBeTruthy();
+  rerender(view("carteira-b"));
+  expect(screen.queryByText("carteira-a")).toBeNull();
+  expect(await screen.findByText("carteira-b")).toBeTruthy();
+  rerender(view("carteira-a"));
+  expect(screen.getByText("carteira-a")).toBeTruthy();
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(request).toHaveBeenNthCalledWith(
+    2,
+    "/api/portfolio",
+    expect.objectContaining({
+      headers: { "x-portfolio-expected-owner": "carteira-b" },
+      signal: expect.any(AbortSignal),
+    }),
+  );
+});

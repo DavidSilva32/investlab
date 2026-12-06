@@ -5,10 +5,20 @@ import type { MonthlyPortfolioReview } from "@/backend/services/monthly-portfoli
 
 export function usePortfolioOverview<T>(
   fallback = "Não foi possível carregar a carteira.",
+  owner?: string,
 ) {
   return useQuery({
-    queryKey: queryKeys.portfolio.overview(),
-    queryFn: () => apiRequest<T>("/api/portfolio", undefined, fallback),
+    queryKey: owner
+      ? [...queryKeys.portfolio.overview(), { owner }]
+      : queryKeys.portfolio.overview(),
+    queryFn: ({ signal }) =>
+      apiRequest<T>(
+        "/api/portfolio",
+        owner
+          ? { signal, headers: { "x-portfolio-expected-owner": owner } }
+          : undefined,
+        fallback,
+      ),
   });
 }
 

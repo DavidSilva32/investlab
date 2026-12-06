@@ -1,3 +1,5 @@
+import type { AttestableWealthObservation } from "./wealth-observation-proof";
+import type { getDatabaseClient } from "@/infrastructure/database/client";
 import { positionReconciliationRepository } from "@/backend/repositories/position-reconciliation.repository";
 import type { ReconciliationEvent } from "@/backend/services/position-reconciliation";
 import { logger } from "@/infrastructure/logging/logger";
@@ -30,18 +32,40 @@ const unavailableGuidance: ContributionGuidance = {
 };
 
 export class PortfolioService {
-  async getMonthlyReview(period?: string | null, requestId?: string) {
+  async getMonthlyReview(
+    period?: string | null,
+    requestId?: string,
+    includeEvidence = false,
+    proof?: {
+      owner: string;
+      capture: (proof: AttestableWealthObservation | null) => void;
+    },
+    reader?: Pick<ReturnType<typeof getDatabaseClient>, "select">,
+  ) {
+    // A node-postgres transaction uses one physical connection. Sequence
+    // its reads, while the existing non-transactional screen reads in parallel.
+    const read = reader
+      ? ([
+          await importRepository.listPositionSnapshots(requestId, reader),
+          await manualPortfolioPositionRepository.listSnapshots(
+            requestId,
+            reader,
+          ),
+          await manualPortfolioPositionRepository.list(requestId, reader),
+          await positionReconciliationRepository.listEvents(requestId, reader),
+        ] as const)
+      : await Promise.all([
+          importRepository.listPositionSnapshots(requestId),
+          manualPortfolioPositionRepository.listSnapshots(requestId),
+          manualPortfolioPositionRepository.list(requestId),
+          positionReconciliationRepository.listEvents(requestId),
+        ]);
     const [
       snapshots,
       manualObservations,
       currentManualPositions,
       reconciliationEvents,
-    ] = await Promise.all([
-      importRepository.listPositionSnapshots(requestId),
-      manualPortfolioPositionRepository.listSnapshots(requestId),
-      manualPortfolioPositionRepository.list(requestId),
-      positionReconciliationRepository.listEvents(requestId),
-    ]);
+    ] = read;
     return calculateMonthlyPortfolioReview(
       snapshots,
       period,
@@ -64,6 +88,8 @@ export class PortfolioService {
         updatedAt: position.updatedAt,
       })),
       reconciliationEvents as ReconciliationEvent[],
+      includeEvidence,
+      proof,
     );
   }
 

@@ -143,6 +143,7 @@ function BalanceTrackingEditor({
       <CardContent className="space-y-4">
         <form
           noValidate
+          data-achievement-reserve-form={isReserve || undefined}
           onSubmit={submit}
           className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(10rem,auto)] lg:items-end"
         >
