@@ -15,9 +15,11 @@ describe("optimistic authentication proxy", () => {
 
   it("serves the anonymous landing, redirects private navigation, and rejects APIs without a session", () => {
     expect(proxy(new NextRequest("http://test/")).status).toBe(200);
-    expect(
-      proxy(new NextRequest("http://test/carteira")).headers.get("location"),
-    ).toContain("/entrar");
+    for (const path of ["/carteira", "/ajuda", "/privacidade-conta"]) {
+      const response = proxy(new NextRequest(`http://test${path}`));
+      expect(response.headers.get("location")).toContain("/entrar");
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    }
     const response = proxy(new NextRequest("http://test/api/screener"));
     expect(response.status).toBe(401);
     expect(response.headers.get("cache-control")).toBe("no-store");

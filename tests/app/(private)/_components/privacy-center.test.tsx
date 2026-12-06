@@ -16,6 +16,16 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+vi.mock("next/navigation", () => ({
+  redirect: (url: string) => {
+    throw new Error(`redirect:${url}`);
+  },
+}));
+vi.mock("@/infrastructure/auth/authorization", () => ({
+  getAuthenticatedUser: vi.fn(),
+}));
+
+import { getAuthenticatedUser } from "@/infrastructure/auth/authorization";
 import { PrivacyCenter } from "@/app/(private)/_components/privacy-center";
 import PrivacyCenterPage from "@/app/(private)/privacidade-conta/page";
 import * as apiClient from "@/lib/api-client";
@@ -35,6 +45,7 @@ function renderPrivacyCenter() {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -86,9 +97,7 @@ describe("PrivacyCenter", () => {
         "O InvestLab ainda não registra solicitações por esta página.",
       ),
     ).toBeTruthy();
-    expect(
-      screen.getByText(/fale com o administrador que enviou seu convite/),
-    ).toBeTruthy();
+    expect(screen.getByText(/Se você recebeu um convite/)).toBeTruthy();
     await waitFor(() =>
       expect(screen.getByText(/versão rascunho-2026-10-17.1/)).toBeTruthy(),
     );
@@ -214,15 +223,64 @@ describe("PrivacyCenter", () => {
     );
   });
 
-  it("renders the authenticated route page wrapper", () => {
+  it("does not expose the configured channel without a validated session", async () => {
+    vi.stubEnv("PRIVACY_SUPPORT_WHATSAPP_NUMBER", "447700900123");
+    vi.mocked(getAuthenticatedUser).mockResolvedValueOnce(null);
+    await expect(PrivacyCenterPage()).rejects.toThrow("redirect:/entrar");
+  });
+
+  it("offers authenticated help with a fixed message and no sensitive input", async () => {
+    vi.stubEnv("PRIVACY_SUPPORT_WHATSAPP_NUMBER", "447700900123");
+    vi.mocked(getAuthenticatedUser).mockResolvedValueOnce({
+      id: "fake-owner",
+    } as never);
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          Response.json({ currentTermsVersion: null, termsAcceptances: [] }),
+        ),
+    );
+    const page = await PrivacyCenterPage();
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false, gcTime: 0 } },
     });
     render(
-      <QueryClientProvider client={queryClient}>
-        {PrivacyCenterPage()}
-      </QueryClientProvider>,
+      <QueryClientProvider client={queryClient}>{page}</QueryClientProvider>,
     );
     expect(screen.getByRole("main")).toBeTruthy();
+    const help = screen.getByRole("link", {
+      name: "Pedir ajuda pelo WhatsApp",
+    });
+    const href = new URL(help.getAttribute("href")!);
+    expect(href.origin).toBe("https://wa.me");
+    expect(href.pathname).toBe("/447700900123");
+    expect([...href.searchParams.entries()]).toEqual([
+      ["text", "Olá, preciso de ajuda com privacidade e dados no InvestLab."],
+    ]);
+    expect(help.getAttribute("target")).toBe("_blank");
+    expect(help.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(screen.getByText(/Não envie senha, token, extrato/)).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByText(/Se você recebeu um convite/)).toBeNull();
   });
+
+  it.each([
+    "",
+    "https://invalid.example",
+    "0447700900123",
+    "447700900123?text=example",
+    "447700900123\n",
+  ])(
+    "provides honest guidance and no broken link with unavailable configuration (%s)",
+    async (value) => {
+      vi.stubEnv("PRIVACY_SUPPORT_WHATSAPP_NUMBER", value);
+      vi.mocked(getAuthenticatedUser).mockResolvedValueOnce({
+        id: "fake-owner",
+      } as never);
+      const page = await PrivacyCenterPage();
+      expect(page.props.supportUrl).toBeNull();
+    },
+  );
 });
