@@ -22,7 +22,7 @@ export function PortfolioChatThinkingIndicator({
       className="motion-content-reveal flex items-end gap-2 py-1 text-sm text-muted-foreground"
     >
       <Image
-        src="/images/investlab-assistant-mascot.png"
+        src="/images/investlab-assistant-robot.svg"
         alt=""
         aria-hidden="true"
         width={24}

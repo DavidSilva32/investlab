@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="44 84 60 60"><defs><linearGradient id="metal" x1=".13" y1="0" x2=".84" y2=".98">
+          <stop stop-color="#C5E5FF" />
+          <stop offset=".28" stop-color="#92BFFF" />
+          <stop offset=".67" stop-color="#5479DF" />
+          <stop offset="1" stop-color="#334BA5" />
+        </linearGradient>
+<linearGradient id="visor" x2=".15" y2="1">
+          <stop stop-color="#294474" />
+          <stop offset=".55" stop-color="#142653" />
+          <stop offset="1" stop-color="#253B73" />
+        </linearGradient>
+<radialGradient id="halo">
+          <stop stop-color="#FFE4A2" stop-opacity=".84" />
+          <stop offset=".4" stop-color="#F7B858" stop-opacity=".35" />
+          <stop offset="1" stop-color="#F6A44F" stop-opacity="0" />
+        </radialGradient><radialGradient id="base" cx=".34" cy=".25" r=".88"><stop stop-color="#3053a3"/><stop offset="1" stop-color="#172b61"/></radialGradient></defs><circle cx="74" cy="114" r="30" fill="url(#base)"/><circle cx="74" cy="114" r="28.8" stroke="#8eb6fc" stroke-opacity=".55"/><path d="M71 104v-10"
+              stroke="#9ABCFE"
+              stroke-width="2"
+              stroke-linecap="round"
+            />
+            <circle cx="71" cy="94" r="7" fill="url(#halo)" />
+            <circle cx="71" cy="94" r="2.6" fill="#FFE2A0" />
+            <path
+              d="M60 103q8-6 26-2l9 6 1 17-11 10H64q-13-1-13-12v-9q1-7 9-10Z"
+              fill="url(#metal)"
+              stroke="#D5E9FC"
+              stroke-width="1.5"
+            />
+            <path
+              d="M81 104q12 0 15 7v11q-1 6-9 10l-5-3q9-3 9-11v-5q0-6-10-9Z"
+              fill="#3D57AC"
+              fill-opacity=".8"
+            />
+            <path
+              d="M56 115q1-7 7-8l16 1q8 1 9 7l-1 7q-1 5-8 6l-15-1q-8-1-8-7Z"
+              fill="url(#visor)"
+              stroke="#6588D1"
+              stroke-width="1.1"
+            />
+            <path
+              d="M61 112q8-2 17 0"
+              stroke="#7A9EDD"
+              stroke-width="1.25"
+              stroke-opacity=".65"
+              stroke-linecap="round"
+            />
+            <path
+              d="M61 119q3-5 6 0m7 0q3-5 6 0"
+              stroke="#D3F4FF"
+              stroke-width="2"
+              stroke-linecap="round"
+            />
+            <path
+              d="M90 112v8m-35 8 5 3"
+              stroke="#BAD6F7"
+              stroke-width="1.15"
+              stroke-linecap="round"
+            /></svg>
