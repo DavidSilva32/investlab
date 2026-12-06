@@ -113,7 +113,7 @@ export function DashboardClient({
     <div className="space-y-4">
       {showGoalChooser && <DashboardGoalChooser />}
       <DashboardFinancesCard query={financeQuery} />
-      {supportView === false && <DashboardBillsCard />}
+      {supportView === false && <DashboardBillsCard variant="summary" />}
       {overviewQuery.isError && error && (
         <div role="alert" className="space-y-2 text-sm text-destructive">
           <p>{error}</p>
