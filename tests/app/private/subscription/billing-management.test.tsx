@@ -549,3 +549,13 @@ it("refreshes intermediate status with a GET, preserving the previous status on 
     Array.from({ length: 4 }, () => ["/api/billing"]),
   );
 });
+
+it("keeps the subscription header visible through the first read without payment actions", () => {
+  apiRequest.mockImplementationOnce(() => new Promise(() => {}));
+  render(<BillingManagement />);
+  expect(screen.getByText("Sua assinatura")).toBeTruthy();
+  expect(screen.getByRole("status").getAttribute("aria-busy")).toBe("true");
+  expect(
+    screen.queryByRole("button", { name: "Continuar para pagamento" }),
+  ).toBeNull();
+});

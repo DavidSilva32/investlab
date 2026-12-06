@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   BadgeCheck,
   CreditCard,
@@ -11,6 +17,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, apiRequest } from "@/lib/api-client";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -101,6 +108,44 @@ function getSubscriptionLabel(status: string) {
     default:
       return "Em processamento";
   }
+}
+
+function BillingCard({
+  status,
+  children,
+}: {
+  status?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="mx-auto grid w-full max-w-4xl gap-6">
+      <Card className="overflow-hidden border-primary/20 shadow-sm">
+        <div
+          aria-hidden="true"
+          className="h-1.5 bg-gradient-to-r from-primary via-primary/70 to-primary/20"
+        />
+        <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <p className="text-sm font-medium text-primary">InvestLab Pro</p>
+            <CardTitle className="mt-1 text-2xl">Sua assinatura</CardTitle>
+            <CardDescription className="mt-2 max-w-xl leading-6">
+              Consulte o status do plano e gerencie o pagamento da sua conta.
+            </CardDescription>
+          </div>
+          {status && (
+            <span className="inline-flex w-fit items-center gap-2 rounded-full border border-border bg-muted/50 px-3 py-1.5 text-sm font-medium">
+              <span
+                aria-hidden="true"
+                className={`size-2 rounded-full ${status === "ACTIVE" ? "bg-emerald-500" : "bg-amber-500"}`}
+              />
+              {getSubscriptionLabel(status)}
+            </span>
+          )}
+        </CardHeader>
+        {children}
+      </Card>
+    </div>
+  );
 }
 
 export function BillingManagement() {
@@ -218,19 +263,28 @@ export function BillingManagement() {
 
   if (loading)
     return (
-      <div
-        role="status"
-        className="flex min-h-48 items-center justify-center text-muted-foreground"
-      >
-        <LoaderCircle aria-hidden="true" className="mr-2 size-5 animate-spin" />
-        Carregando assinatura…
-      </div>
+      <BillingCard>
+        <CardContent role="status" aria-busy="true">
+          <p className="sr-only">Carregando assinatura…</p>
+          <div
+            aria-hidden="true"
+            className="grid gap-3 rounded-xl border bg-muted/20 p-4 sm:grid-cols-3"
+          >
+            {["plan", "amount", "payment"].map((field) => (
+              <div key={field} className="space-y-2">
+                <Skeleton className="h-3 w-24 max-w-full" />
+                <Skeleton className="h-5 w-32 max-w-full" />
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </BillingCard>
     );
 
   if (loadError || !billing)
     return (
-      <Card>
-        <CardContent className="flex flex-col items-start gap-4 p-6">
+      <BillingCard>
+        <CardContent className="flex flex-col items-start gap-4">
           <p role="alert">
             {loadError ?? "Não foi possível carregar os dados."}
           </p>
@@ -238,7 +292,7 @@ export function BillingManagement() {
             <RefreshCw aria-hidden="true" className="size-4" /> Tentar novamente
           </Button>
         </CardContent>
-      </Card>
+      </BillingCard>
     );
 
   const subscription = billing.subscription;
@@ -257,208 +311,181 @@ export function BillingManagement() {
     checkout?.status === "PENDING";
 
   return (
-    <div className="mx-auto grid w-full max-w-4xl gap-6">
-      <Card className="overflow-hidden border-primary/20 shadow-sm">
-        <div
-          aria-hidden="true"
-          className="h-1.5 bg-gradient-to-r from-primary via-primary/70 to-primary/20"
-        />
-        <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <p className="text-sm font-medium text-primary">InvestLab Pro</p>
-            <CardTitle className="mt-1 text-2xl">Sua assinatura</CardTitle>
-            <CardDescription className="mt-2 max-w-xl leading-6">
-              Consulte o status do plano e gerencie o pagamento da sua conta.
-            </CardDescription>
+    <BillingCard status={subscription?.status}>
+      <CardContent className="grid gap-5">
+        {subscription ? (
+          <div className="grid gap-3 rounded-xl border bg-muted/20 p-4 sm:grid-cols-3">
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                Plano
+              </p>
+              <p className="mt-1 font-semibold">InvestLab Pro</p>
+            </div>
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                Valor mensal
+              </p>
+              <p className="mt-1 font-semibold">
+                {formatAmount(subscription.amountCents)}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                Forma de pagamento
+              </p>
+              <p className="mt-1 font-semibold">
+                {billingTypeLabels[subscription.billingType]}
+              </p>
+            </div>
           </div>
-          {subscription && (
-            <span className="inline-flex w-fit items-center gap-2 rounded-full border border-border bg-muted/50 px-3 py-1.5 text-sm font-medium">
-              <span
+        ) : null}
+
+        {!subscription && !billing.enabled && (
+          <div className="rounded-xl border border-primary/20 bg-primary/5 p-5">
+            <div className="flex gap-3">
+              <ShieldCheck
                 aria-hidden="true"
-                className={`size-2 rounded-full ${isActive ? "bg-emerald-500" : "bg-amber-500"}`}
+                className="mt-0.5 size-5 shrink-0 text-primary"
               />
-              {getSubscriptionLabel(subscription.status)}
-            </span>
-          )}
-        </CardHeader>
-        <CardContent className="grid gap-5">
-          {subscription ? (
-            <div className="grid gap-3 rounded-xl border bg-muted/20 p-4 sm:grid-cols-3">
               <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  Plano
-                </p>
-                <p className="mt-1 font-semibold">InvestLab Pro</p>
-              </div>
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  Valor mensal
-                </p>
-                <p className="mt-1 font-semibold">
-                  {formatAmount(subscription.amountCents)}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  Forma de pagamento
-                </p>
-                <p className="mt-1 font-semibold">
-                  {billingTypeLabels[subscription.billingType]}
+                <h2 className="font-semibold">Contratação em preparação</h2>
+                <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                  Estamos validando os planos e as condições comerciais. Nenhuma
+                  cobrança está ativa neste momento.
                 </p>
               </div>
             </div>
-          ) : null}
+          </div>
+        )}
 
-          {!subscription && !billing.enabled && (
-            <div className="rounded-xl border border-primary/20 bg-primary/5 p-5">
-              <div className="flex gap-3">
-                <ShieldCheck
-                  aria-hidden="true"
-                  className="mt-0.5 size-5 shrink-0 text-primary"
-                />
-                <div>
-                  <h2 className="font-semibold">Contratação em preparação</h2>
-                  <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                    Estamos validando os planos e as condições comerciais.
-                    Nenhuma cobrança está ativa neste momento.
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
+        {!subscription && checkout?.status === "PENDING" && checkoutUrl && (
+          <Button asChild className="w-fit">
+            <a href={checkoutUrl} rel="noreferrer" target="_blank">
+              <ExternalLink aria-hidden="true" className="size-4" /> Continuar
+              no checkout seguro
+            </a>
+          </Button>
+        )}
 
-          {!subscription && checkout?.status === "PENDING" && checkoutUrl && (
-            <Button asChild className="w-fit">
-              <a href={checkoutUrl} rel="noreferrer" target="_blank">
-                <ExternalLink aria-hidden="true" className="size-4" /> Continuar
-                no checkout seguro
-              </a>
-            </Button>
-          )}
+        {!subscription && checkout && checkout.status !== "PENDING" && (
+          <p
+            role="status"
+            className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground"
+          >
+            O pagamento foi recebido. Estamos confirmando a assinatura com o
+            Asaas.
+          </p>
+        )}
 
-          {!subscription && checkout && checkout.status !== "PENDING" && (
-            <p
-              role="status"
-              className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground"
+        {(awaitingConfirmation || refreshing || refreshError) && (
+          <div className="space-y-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void refreshStatus()}
+              disabled={refreshing || processing}
+              aria-busy={refreshing}
             >
-              O pagamento foi recebido. Estamos confirmando a assinatura com o
-              Asaas.
-            </p>
-          )}
+              <RefreshCw
+                aria-hidden="true"
+                className={refreshing ? "motion-safe:animate-spin" : undefined}
+              />
+              Atualizar status
+            </Button>
+            {refreshError && <p role="alert">{refreshError}</p>}
+          </div>
+        )}
 
-          {(awaitingConfirmation || refreshing || refreshError) && (
-            <div className="space-y-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => void refreshStatus()}
-                disabled={refreshing || processing}
-                aria-busy={refreshing}
-              >
-                <RefreshCw
-                  aria-hidden="true"
-                  className={
-                    refreshing ? "motion-safe:animate-spin" : undefined
-                  }
-                />
-                Atualizar status
-              </Button>
-              {refreshError && <p role="alert">{refreshError}</p>}
-            </div>
-          )}
-
-          {!subscription &&
-            !checkout &&
-            billing.enabled &&
-            billing.amountCents !== null && (
-              <div className="grid gap-5">
-                <div>
-                  <p className="text-3xl font-bold tracking-tight">
-                    {formatAmount(billing.amountCents)}
-                    <span className="ml-1 text-base font-normal text-muted-foreground">
-                      / mês
-                    </span>
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Cobrança mensal. Acesso ativado após confirmação do
-                    pagamento.
-                  </p>
-                </div>
-                <div className="flex items-center gap-3 rounded-lg border bg-muted/20 p-3 text-sm">
-                  <CreditCard
-                    aria-hidden="true"
-                    className="size-4 text-muted-foreground"
-                  />
-                  <span>
-                    {billingTypeLabels.CREDIT_CARD} · pagamento seguro no Asaas
+        {!subscription &&
+          !checkout &&
+          billing.enabled &&
+          billing.amountCents !== null && (
+            <div className="grid gap-5">
+              <div>
+                <p className="text-3xl font-bold tracking-tight">
+                  {formatAmount(billing.amountCents)}
+                  <span className="ml-1 text-base font-normal text-muted-foreground">
+                    / mês
                   </span>
-                </div>
-                <Button
-                  onClick={() => void subscribe()}
-                  disabled={
-                    processing ||
-                    refreshing ||
-                    !billing.billingTypes.includes("CREDIT_CARD")
-                  }
-                  className="w-full sm:w-fit"
-                >
-                  {processing ? (
-                    <LoaderCircle
-                      aria-hidden="true"
-                      className="size-4 animate-spin"
-                    />
-                  ) : (
-                    <BadgeCheck aria-hidden="true" className="size-4" />
-                  )}
-                  Continuar para pagamento
-                </Button>
-                <p className="text-xs leading-5 text-muted-foreground">
-                  O InvestLab não recebe nem armazena os dados do cartão. O
-                  pagamento é processado pelo Asaas.
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Cobrança mensal. Acesso ativado após confirmação do pagamento.
                 </p>
               </div>
-            )}
-
-          {isActive && subscription && (
-            <p className="text-sm text-muted-foreground">
-              {accessUntil
-                ? `Acesso confirmado até ${accessUntil}.`
-                : "Assinatura ativa. A data de término do acesso ainda não foi confirmada."}
-            </p>
-          )}
-
-          {canCancel && (
-            <div className="border-t pt-4">
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button variant="outline" disabled={processing || refreshing}>
-                    Cancelar assinatura
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Cancelar assinatura?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      {subscription
-                        ? "A solicitação será enviada ao Asaas. Se houver período pago, o acesso permanece até o fim desse período."
-                        : "O checkout pendente será cancelado no Asaas e você poderá iniciar uma nova tentativa depois."}
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Voltar</AlertDialogCancel>
-                    <AlertDialogAction
-                      disabled={refreshing || processing}
-                      onClick={() => void cancel()}
-                    >
-                      Confirmar cancelamento
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
+              <div className="flex items-center gap-3 rounded-lg border bg-muted/20 p-3 text-sm">
+                <CreditCard
+                  aria-hidden="true"
+                  className="size-4 text-muted-foreground"
+                />
+                <span>
+                  {billingTypeLabels.CREDIT_CARD} · pagamento seguro no Asaas
+                </span>
+              </div>
+              <Button
+                onClick={() => void subscribe()}
+                disabled={
+                  processing ||
+                  refreshing ||
+                  !billing.billingTypes.includes("CREDIT_CARD")
+                }
+                className="w-full sm:w-fit"
+              >
+                {processing ? (
+                  <LoaderCircle
+                    aria-hidden="true"
+                    className="size-4 animate-spin"
+                  />
+                ) : (
+                  <BadgeCheck aria-hidden="true" className="size-4" />
+                )}
+                Continuar para pagamento
+              </Button>
+              <p className="text-xs leading-5 text-muted-foreground">
+                O InvestLab não recebe nem armazena os dados do cartão. O
+                pagamento é processado pelo Asaas.
+              </p>
             </div>
           )}
-        </CardContent>
-      </Card>
-    </div>
+
+        {isActive && subscription && (
+          <p className="text-sm text-muted-foreground">
+            {accessUntil
+              ? `Acesso confirmado até ${accessUntil}.`
+              : "Assinatura ativa. A data de término do acesso ainda não foi confirmada."}
+          </p>
+        )}
+
+        {canCancel && (
+          <div className="border-t pt-4">
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button variant="outline" disabled={processing || refreshing}>
+                  Cancelar assinatura
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Cancelar assinatura?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    {subscription
+                      ? "A solicitação será enviada ao Asaas. Se houver período pago, o acesso permanece até o fim desse período."
+                      : "O checkout pendente será cancelado no Asaas e você poderá iniciar uma nova tentativa depois."}
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Voltar</AlertDialogCancel>
+                  <AlertDialogAction
+                    disabled={refreshing || processing}
+                    onClick={() => void cancel()}
+                  >
+                    Confirmar cancelamento
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </div>
+        )}
+      </CardContent>
+    </BillingCard>
   );
 }

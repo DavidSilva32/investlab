@@ -50,8 +50,10 @@ export function FinancialCategoryBudgets({
   monthLabel,
   categories,
   expenses,
+  loadingOverview = false,
 }: {
   month: string;
+  loadingOverview?: boolean;
   monthLabel: string;
   categories: Category[];
   expenses: Expense[];
@@ -69,7 +71,9 @@ export function FinancialCategoryBudgets({
         "Não foi possível carregar os limites.",
       ),
     retry: false,
+    enabled: !loadingOverview,
   });
+  const loading = loadingOverview || query.isPending;
   const budgets = query.data?.budgets ?? [];
   const nameById = new Map(categories.map(({ id, name }) => [id, name]));
   const byCategory = new Map(
@@ -147,7 +151,7 @@ export function FinancialCategoryBudgets({
             {monthLabel}
           </p>
         </div>
-        {!query.isPending && !query.isError && available.length > 0 && (
+        {!loading && !query.isError && available.length > 0 && (
           <Button
             type="button"
             onClick={() =>
@@ -159,7 +163,7 @@ export function FinancialCategoryBudgets({
         )}
       </CardHeader>
       <CardContent className="space-y-3">
-        {query.isPending ? (
+        {loading ? (
           <p role="status" className="text-sm text-muted-foreground">
             Carregando limites…
           </p>

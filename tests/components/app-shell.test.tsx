@@ -67,9 +67,12 @@ const admin = {
 };
 const regularUser = { ...admin, role: "USER" as const };
 
-function renderShell(user: ShellUser = regularUser) {
+function renderShell(
+  user: ShellUser = regularUser,
+  supportWhatsAppUrl?: string,
+) {
   return render(
-    <ShellUserProvider user={user}>
+    <ShellUserProvider user={user} supportWhatsAppUrl={supportWhatsAppUrl}>
       <AppShell title="Carteira">
         <p>Conteúdo</p>
       </AppShell>
@@ -88,6 +91,49 @@ afterEach(() => {
 });
 
 describe("AppShell", () => {
+  it("keeps launchers clear of the open mobile navigation", async () => {
+    const user = userEvent.setup();
+    const launcher = () =>
+      screen.queryByRole("link", { name: "Falar com suporte pelo WhatsApp" });
+    renderShell(regularUser, "https://wa.me/447700900123");
+    expect(launcher()).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Abrir menu" }));
+    expect(launcher()).toBeNull();
+    await user.keyboard("{Escape}");
+    expect(
+      await screen.findByRole("link", {
+        name: "Falar com suporte pelo WhatsApp",
+      }),
+    ).toBeTruthy();
+  });
+
+  it("hides the configured support shortcut while admin impersonation is unverified or active", async () => {
+    const supportView = {
+      target: {
+        id: "fixture",
+        name: "Pessoa fictícia",
+        email: "fixture@example.test",
+      },
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockImplementation(async () =>
+          Response.json({ supportView, targets: [] }),
+        ),
+    );
+    renderShell(admin, "https://wa.me/447700900123");
+    expect(
+      screen.queryByRole("link", { name: "Falar com suporte pelo WhatsApp" }),
+    ).toBeNull();
+    expect(await screen.findByText(/Visualização de suporte/)).toBeTruthy();
+    expect(
+      screen.queryByRole("link", { name: "Falar com suporte pelo WhatsApp" }),
+    ).toBeNull();
+  });
+
   it("exposes the validated account id without inferring it outside its provider", () => {
     function AuthenticatedScope() {
       return <p>{useShellAuthenticatedUserId() ?? "Sem titular confirmado"}</p>;

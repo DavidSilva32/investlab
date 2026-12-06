@@ -37,7 +37,7 @@ type CapacityResult = {
   canSimulateStrategy: boolean;
 };
 
-type Props = { month: string };
+type Props = { month: string; disabled?: boolean };
 
 const monthNow = () => {
   const parts = new Intl.DateTimeFormat("en", {
@@ -85,7 +85,7 @@ function rentAdjustment(
   return { status: "ready", delta, adjusted } as const;
 }
 
-export function FinancialCapacitySimulator({ month }: Props) {
+export function FinancialCapacitySimulator({ month, disabled = false }: Props) {
   const [open, setOpen] = useState(false);
   const [incomeCents, setIncomeCents] = useState<string | null>(null);
   const [expenseCents, setExpenseCents] = useState<string | null>(null);
@@ -302,6 +302,7 @@ export function FinancialCapacitySimulator({ month }: Props) {
             variant="ghost"
             className="h-auto w-full justify-between rounded-xl px-4 py-3 text-left"
             aria-label="Simular mudança no mês"
+            disabled={disabled}
           >
             <span className="flex items-center gap-2">
               <Sparkles aria-hidden="true" className="size-4 text-primary" />

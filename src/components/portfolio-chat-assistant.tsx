@@ -13,7 +13,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { appHelpHref, appHelpLabel } from "@/lib/app-help";
+import { WhatsAppMark } from "@/components/whatsapp-mark";
 import { isPortfolioChatHelpIntent } from "@/lib/portfolio-chat-help-intent";
 import { usePortfolioObjectives } from "@/lib/queries/portfolio";
 import {
@@ -361,37 +361,67 @@ function getObjectiveGapMessage(objective: ObjectiveSummary) {
   return `Com o saldo informado, faltam ${formatCurrency(objective.remainingAmount)} para a meta de ${formatCurrency(objective.targetAmount)} em ${objective.name}.`;
 }
 
-export function PortfolioChatAssistant() {
+export function PortfolioChatAssistant({
+  supportUrl = null,
+}: {
+  supportUrl?: string | null;
+}) {
   const [open, setOpen] = useState(false);
   const [manualPositionFlow, setManualPositionFlow] = useState(false);
   const [manualPositionRequest, setManualPositionRequest] =
     useState<PortfolioChatManualPositionRequest | null>(null);
+  const supportShortcut = useRef<HTMLAnchorElement>(null);
+  const focusSupportOnClose = useRef(false);
+
+  function closeAssistant() {
+    setOpen(false);
+    setManualPositionFlow(false);
+    setManualPositionRequest(null);
+  }
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          type="button"
-          size="icon"
-          aria-hidden={open}
-          tabIndex={open ? -1 : 0}
-          aria-label={
-            open
-              ? "Fechar assistente da carteira"
-              : "Abrir assistente da carteira"
-          }
-          className={`fixed bottom-5 right-5 z-40 size-14 rounded-full shadow-lg transition-opacity ${open ? "pointer-events-none opacity-0" : "opacity-100"}`}
-        >
-          <Image
-            src="/images/investlab-assistant-mascot.png"
-            alt=""
-            aria-hidden="true"
-            width={44}
-            height={44}
-            className="size-11 rounded-full object-cover"
-          />
-        </Button>
-      </PopoverTrigger>
+      <div
+        data-chat-open={open}
+        className="app-assistant-launchers fixed right-5 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-40 flex flex-col items-center gap-2"
+      >
+        {supportUrl && !open && (
+          <a
+            ref={supportShortcut}
+            href={supportUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Ajuda e feedback pelo WhatsApp"
+            aria-label="Falar com suporte pelo WhatsApp"
+            className="grid size-12 place-items-center rounded-full border border-white/25 bg-[#006d5b] shadow-lg hover:bg-[#005748] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          >
+            <WhatsAppMark />
+          </a>
+        )}
+        <PopoverTrigger asChild>
+          <Button
+            type="button"
+            size="icon"
+            aria-hidden={open}
+            tabIndex={open ? -1 : 0}
+            aria-label={
+              open
+                ? "Fechar assistente da carteira"
+                : "Abrir assistente da carteira"
+            }
+            className={`size-14 rounded-full shadow-lg transition-opacity ${open ? "pointer-events-none opacity-0" : "opacity-100"}`}
+          >
+            <Image
+              src="/images/investlab-assistant-mascot.png"
+              alt=""
+              aria-hidden="true"
+              width={44}
+              height={44}
+              className="size-11 rounded-full object-cover"
+            />
+          </Button>
+        </PopoverTrigger>
+      </div>
       {open && (
         <PopoverContent
           side="top"
@@ -399,13 +429,22 @@ export function PortfolioChatAssistant() {
           sideOffset={-56}
           collisionPadding={12}
           aria-label="Assistente da carteira"
+          onCloseAutoFocus={(event) => {
+            if (!focusSupportOnClose.current) return;
+            focusSupportOnClose.current = false;
+            const target = supportShortcut.current;
+            if (!target) return;
+            event.preventDefault();
+            target.focus();
+          }}
           className="w-[calc(100vw-1.5rem)] overflow-hidden rounded-2xl border-border bg-card p-0 shadow-2xl sm:w-[25rem]"
         >
           <AssistantConversation
-            onClose={() => {
-              setOpen(false);
-              setManualPositionFlow(false);
-              setManualPositionRequest(null);
+            onClose={closeAssistant}
+            hasSupportShortcut={Boolean(supportUrl)}
+            onShowSupportShortcut={() => {
+              focusSupportOnClose.current = true;
+              closeAssistant();
             }}
             manualPositionFlow={manualPositionFlow}
             manualPositionRequest={manualPositionRequest}
@@ -426,12 +465,16 @@ export function PortfolioChatAssistant() {
 
 function AssistantConversation({
   onClose,
+  hasSupportShortcut,
+  onShowSupportShortcut,
   manualPositionFlow,
   manualPositionRequest,
   onStartManualPosition,
   onExitManualPosition,
 }: {
   onClose: () => void;
+  hasSupportShortcut: boolean;
+  onShowSupportShortcut: () => void;
   manualPositionFlow: boolean;
   manualPositionRequest: PortfolioChatManualPositionRequest | null;
   onStartManualPosition: (
@@ -850,11 +893,13 @@ function AssistantConversation({
       setPromptSuggestions([]);
       addMessage(
         "assistant",
-        "Em Ajuda e feedback você encontra o canal para falar com a equipe do InvestLab. Não envie senhas, tokens, extratos ou outros dados financeiros.",
+        hasSupportShortcut
+          ? "Use o ícone do WhatsApp logo acima do Assistente para falar com a equipe. Não envie senhas, tokens, extratos ou outros dados financeiros."
+          : "O atalho de suporte não está disponível nesta visualização.",
         undefined,
         undefined,
         undefined,
-        true,
+        hasSupportShortcut ? true : undefined,
       );
       return true;
     }
@@ -1195,14 +1240,15 @@ function AssistantConversation({
                             message.content
                           )}
                           {message.helpLink && (
-                            <Link
-                              href={appHelpHref}
-                              prefetch={false}
-                              onClick={onClose}
-                              className="mt-2 block w-fit font-medium text-primary underline underline-offset-4"
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={onShowSupportShortcut}
+                              className="mt-2 flex h-auto min-h-11 whitespace-normal"
                             >
-                              {appHelpLabel}
-                            </Link>
+                              Mostrar atalho do WhatsApp
+                            </Button>
                           )}
                           {failedRead?.messageId === message.id && (
                             <Button

@@ -289,3 +289,24 @@ it("does not submit a second mutation while saving", async () => {
   release({ ok: true });
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
+
+it("keeps the limits heading visible without requesting budgets before the month loads", async () => {
+  request.mockResolvedValue({ budgets: [] });
+  const view = render(<FinancialCategoryBudgets {...props} loadingOverview />, {
+    wrapper: QueryClientWrapper,
+  });
+  const heading = screen.getByRole("heading", {
+    name: "Limites por categoria",
+  });
+  expect(screen.getByRole("status").textContent).toContain(
+    "Carregando limites",
+  );
+  expect(request).not.toHaveBeenCalled();
+  view.rerender(<FinancialCategoryBudgets {...props} />);
+  expect(
+    await screen.findByRole("button", { name: "Definir limite" }),
+  ).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Limites por categoria" })).toBe(
+    heading,
+  );
+});

@@ -16,6 +16,10 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("@/backend/services/admin-support-view.service", () => ({
+  readAdminSupportViewToken: vi.fn(() => null),
+}));
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`redirect:${url}`);
@@ -25,6 +29,7 @@ vi.mock("@/infrastructure/auth/authorization", () => ({
   getAuthenticatedUser: vi.fn(),
 }));
 
+import { readAdminSupportViewToken } from "@/backend/services/admin-support-view.service";
 import { getAuthenticatedUser } from "@/infrastructure/auth/authorization";
 import { PrivacyCenter } from "@/app/(private)/_components/privacy-center";
 import PrivacyCenterPage from "@/app/(private)/privacidade-conta/page";
@@ -264,6 +269,19 @@ describe("PrivacyCenter", () => {
     expect(screen.getByText(/Não envie senha, token, extrato/)).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByText(/Se você recebeu um convite/)).toBeNull();
+  });
+
+  it("withholds the private contact when the admin is viewing another account", async () => {
+    vi.stubEnv("PRIVACY_SUPPORT_WHATSAPP_NUMBER", "447700900123");
+    vi.mocked(getAuthenticatedUser).mockResolvedValueOnce({
+      id: "fixture-admin",
+      role: "ADMIN",
+    } as never);
+    vi.mocked(readAdminSupportViewToken).mockReturnValueOnce(
+      "fake-support-view",
+    );
+    const page = await PrivacyCenterPage();
+    expect(page.props.supportUrl).toBeNull();
   });
 
   it.each([

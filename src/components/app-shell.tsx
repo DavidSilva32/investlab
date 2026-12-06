@@ -61,6 +61,7 @@ export type ShellUser = {
 const ShellUserContext = createContext<{
   user: ShellUser;
   authenticatorEnabled: boolean | undefined;
+  supportWhatsAppUrl: string | null;
   updateName: (name: string) => void;
   updatePhone: (phone: string | null) => void;
   sidebarCollapsed: boolean;
@@ -80,9 +81,11 @@ export function useAdminSupportView() {
 export function ShellUserProvider({
   user,
   children,
+  supportWhatsAppUrl = null,
 }: {
   user: ShellUser;
   children: ReactNode;
+  supportWhatsAppUrl?: string | null;
 }) {
   const [currentUser, setCurrentUser] = useState(user);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -91,6 +94,7 @@ export function ShellUserProvider({
       value={{
         user: currentUser,
         authenticatorEnabled: user.authenticatorEnabled,
+        supportWhatsAppUrl,
         sidebarCollapsed,
         setSidebarCollapsed,
         updateName: (name) =>
@@ -330,6 +334,7 @@ export function AppShell({
   const {
     user,
     authenticatorEnabled,
+    supportWhatsAppUrl,
     updateName,
     updatePhone,
     sidebarCollapsed,
@@ -359,6 +364,8 @@ export function AppShell({
   const [supportViewActive, setSupportViewActive] = useState<
     boolean | null | "error"
   >(user.role === "ADMIN" ? null : false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const ownSupportUrl = supportViewActive === false ? supportWhatsAppUrl : null;
 
   return (
     <div className="min-h-screen bg-background lg:flex">
@@ -420,7 +427,7 @@ export function AppShell({
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-border bg-background/90 px-4 backdrop-blur sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
-            <Sheet>
+            <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
               <SheetTrigger asChild>
                 <Button
                   variant="ghost"
@@ -472,7 +479,13 @@ export function AppShell({
           <AdminSupportViewBanner onSupportViewChange={setSupportViewActive} />
         )}
         <AdminSupportViewContext.Provider value={supportViewActive}>
-          <main className="w-full p-4 sm:p-6 lg:p-8">
+          <main
+            className={
+              ownSupportUrl
+                ? "w-full p-4 pb-36 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8"
+                : "w-full p-4 sm:p-6 lg:p-8"
+            }
+          >
             {betaAccessExpired && (
               <div
                 role="status"
@@ -493,7 +506,7 @@ export function AppShell({
           </main>
         </AdminSupportViewContext.Provider>
       </div>
-      <PortfolioChatAssistant />
+      {!mobileMenuOpen && <PortfolioChatAssistant supportUrl={ownSupportUrl} />}
     </div>
   );
 }

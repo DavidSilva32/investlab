@@ -1,17 +1,20 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getAuthenticatedUser } from "@/infrastructure/auth/authorization";
-import { getPrivacySupportWhatsAppUrl } from "@/lib/privacy-support";
+import { readAdminSupportViewToken } from "@/backend/services/admin-support-view.service";
+import { privateWhatsAppSupport } from "@/lib/private-whatsapp-support";
 import { PrivacyCenter } from "../_components/privacy-center";
 
 export default async function PrivacyCenterPage() {
-  const user = await getAuthenticatedUser();
+  const requestHeaders = await headers();
+  const user = await getAuthenticatedUser(requestHeaders);
   if (!user) redirect("/entrar");
+  const inSupportView =
+    user.role === "ADMIN" && Boolean(readAdminSupportViewToken(requestHeaders));
 
   return (
     <PrivacyCenter
-      supportUrl={getPrivacySupportWhatsAppUrl(
-        process.env.PRIVACY_SUPPORT_WHATSAPP_NUMBER,
-      )}
+      supportUrl={privateWhatsAppSupport(inSupportView, "privacy")}
     />
   );
 }

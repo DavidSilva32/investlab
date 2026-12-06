@@ -203,8 +203,15 @@ function PortfolioReviewContent({
   }
 }
 
-export function FinancialMonthlyPortfolioReview({ month }: { month: string }) {
-  const query = useMonthlyPortfolioReview(month);
+export function FinancialMonthlyPortfolioReview({
+  month,
+  loadingOverview = false,
+}: {
+  month: string;
+  loadingOverview?: boolean;
+}) {
+  const query = useMonthlyPortfolioReview(month, !loadingOverview);
+  const loading = loadingOverview || query.isPending;
   const errorMessage =
     query.error instanceof ApiError ? query.error.message : unavailableMessage;
 
@@ -217,7 +224,7 @@ export function FinancialMonthlyPortfolioReview({ month }: { month: string }) {
         </Button>
       </CardHeader>
       <CardContent>
-        {query.isPending && (
+        {loading && (
           <div
             role="status"
             aria-label="Carregando revisão mensal da carteira"
@@ -228,7 +235,7 @@ export function FinancialMonthlyPortfolioReview({ month }: { month: string }) {
             <Skeleton className="h-12 w-full" />
           </div>
         )}
-        {query.isError && (
+        {!loading && query.isError && (
           <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p role="alert" className="text-sm text-destructive">
               {errorMessage}
@@ -245,10 +252,10 @@ export function FinancialMonthlyPortfolioReview({ month }: { month: string }) {
             </Button>
           </div>
         )}
-        {!query.isPending && !query.isError && query.data && (
+        {!loading && !query.isError && query.data && (
           <PortfolioReviewContent month={month} review={query.data} />
         )}
-        {!query.isPending && !query.isError && !query.data && (
+        {!loading && !query.isError && !query.data && (
           <p role="status" className="text-sm text-muted-foreground">
             Não há retratos mensais da carteira disponíveis para este mês.
           </p>

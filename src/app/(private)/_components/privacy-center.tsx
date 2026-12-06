@@ -10,6 +10,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { WhatsAppMark } from "@/components/whatsapp-mark";
 import { CookieConsentPreferencesButton } from "@/components/cookie-consent-preferences-button";
 import {
   Card,
@@ -190,16 +191,22 @@ export function PrivacyCenter({
               pedir ajuda.
             </p>
             {supportUrl ? (
-              <Button
-                asChild
-                variant="outline"
-                className="h-auto min-h-11 whitespace-normal"
-              >
-                <a href={supportUrl} target="_blank" rel="noopener noreferrer">
+              <p>
+                <a
+                  href={supportUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-sm font-medium text-primary underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="inline-grid size-8 shrink-0 place-items-center rounded-full bg-[#006d5b]"
+                  >
+                    <WhatsAppMark size={18} />
+                  </span>
                   Pedir ajuda pelo WhatsApp
-                  <ExternalLink aria-hidden="true" className="size-4" />
                 </a>
-              </Button>
+              </p>
             ) : (
               <p>
                 O canal de ajuda do InvestLab não está disponível nesta área. Se

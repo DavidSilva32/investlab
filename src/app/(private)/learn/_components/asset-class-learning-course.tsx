@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import { apiRequest, ApiError } from "@/lib/api-client";
 import {
@@ -203,33 +204,7 @@ export function AssetClassLearningCourse({
     (answeredLessons[step] ||
       completedLessonIds.includes(`lesson-${step + 1}`));
 
-  if (loadingProgress || loadError) {
-    return (
-      <section
-        aria-label={`Mini-curso: ${assetClass.label}`}
-        className="rounded-xl border border-border/70 bg-card p-5"
-      >
-        {loadingProgress ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            Recuperando seu progresso…
-          </p>
-        ) : (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p role="alert" className="text-sm text-destructive">
-              {loadError}
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void loadProgress()}
-            >
-              Tentar novamente
-            </Button>
-          </div>
-        )}
-      </section>
-    );
-  }
+  const progressReady = !loadingProgress && !loadError;
 
   return (
     <section
@@ -260,20 +235,36 @@ export function AssetClassLearningCourse({
           </div>
           <div className="flex shrink-0 items-center gap-2 rounded-full border border-border/70 bg-background/80 px-3 py-2 text-sm">
             <Sparkles aria-hidden="true" className="size-4 text-primary" />
-            <span className="font-semibold tabular-nums">{step + 1}</span>
+            {progressReady ? (
+              <span className="font-semibold tabular-nums">{step + 1}</span>
+            ) : loadingProgress ? (
+              <Skeleton aria-hidden="true" className="h-4 w-4" />
+            ) : (
+              <span aria-hidden="true">—</span>
+            )}
             <span className="text-muted-foreground">de {totalSteps}</span>
           </div>
         </div>
         <div className="relative mt-5">
           <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
             <span>Seu progresso</span>
-            <span className="tabular-nums">{progressPercent}%</span>
+            {progressReady ? (
+              <span className="tabular-nums">{progressPercent}%</span>
+            ) : loadingProgress ? (
+              <Skeleton aria-hidden="true" className="h-3 w-8" />
+            ) : (
+              <span>Indisponível</span>
+            )}
           </div>
-          <Progress
-            value={progressPercent}
-            aria-label="Progresso do mini-curso"
-            className="h-2"
-          />
+          {progressReady ? (
+            <Progress
+              value={progressPercent}
+              aria-label="Progresso do mini-curso"
+              className="h-2"
+            />
+          ) : loadingProgress ? (
+            <Skeleton aria-hidden="true" className="h-2 w-full" />
+          ) : null}
         </div>
         <nav
           aria-label="Etapas do curso"
@@ -300,7 +291,7 @@ export function AssetClassLearningCourse({
                 size="sm"
                 aria-current={isCurrent ? "step" : undefined}
                 aria-label={`Etapa ${index + 1}: ${label}`}
-                disabled={!isReached}
+                disabled={!progressReady || !isReached}
                 onClick={() => goToStep(index)}
                 className="min-h-10 min-w-24 justify-start gap-2 overflow-hidden rounded-xl px-3 text-xs sm:min-w-0"
               >
@@ -329,192 +320,231 @@ export function AssetClassLearningCourse({
       </div>
 
       <div className="p-3 sm:p-6 lg:p-7">
-        {progress?.passed && !progress.currentVersionPassed && (
-          <p
-            role="status"
-            className="mb-5 rounded-xl border border-primary/20 bg-primary/5 p-3 text-sm text-muted-foreground"
-          >
-            Sua medalha anterior continua no perfil. As aulas foram atualizadas;
-            conclua esta edição para registrar o progresso e a nota atuais.
-          </p>
-        )}
-        {!isExam && lesson ? (
-          <article
-            key={step}
-            className="motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-right-2 motion-safe:duration-300"
-          >
-            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-7">
-              <header className="px-1 py-1 sm:px-2 lg:py-4">
-                <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                  <span className="grid size-6 place-items-center rounded-full bg-primary/10 text-primary">
-                    {step === 0 ? (
-                      <CirclePlay aria-hidden="true" className="size-3.5" />
-                    ) : (
-                      <span>{String(step + 1).padStart(2, "0")}</span>
-                    )}
-                  </span>
-                  {step === 0 ? "Aula em vídeo" : `Aula ${step + 1}`}
-                </p>
-                <h3 className="mt-3 max-w-4xl text-2xl font-bold tracking-tight sm:text-3xl">
-                  {lesson.title}
-                </h3>
-                <p className="mt-3 max-w-3xl text-sm leading-6 text-muted-foreground sm:text-base sm:leading-7">
-                  {lesson.content}
-                </p>
-              </header>
+        {loadingProgress ? (
+          <div role="status" aria-busy="true" className="space-y-5">
+            <span className="sr-only">Recuperando seu progresso…</span>
+            <div
+              aria-hidden="true"
+              className="grid items-start gap-5 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-7"
+            >
+              <div className="space-y-3 px-1 py-1 sm:px-2 lg:py-4">
+                <Skeleton className="h-4 w-24 max-w-full" />
+                <Skeleton className="h-7 w-52 max-w-full" />
+                <Skeleton className="h-4 w-full max-w-xs" />
+              </div>
+              <Skeleton className="aspect-video w-full rounded-2xl" />
+            </div>
+            <Skeleton aria-hidden="true" className="h-20 w-full rounded-2xl" />
+          </div>
+        ) : loadError ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p role="alert" className="text-sm text-destructive">
+              {loadError}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void loadProgress()}
+            >
+              Tentar novamente
+            </Button>
+          </div>
+        ) : null}
+        {progressReady && (
+          <>
+            {progress?.passed && !progress.currentVersionPassed && (
+              <p
+                role="status"
+                className="mb-5 rounded-xl border border-primary/20 bg-primary/5 p-3 text-sm text-muted-foreground"
+              >
+                Sua medalha anterior continua no perfil. As aulas foram
+                atualizadas; conclua esta edição para registrar o progresso e a
+                nota atuais.
+              </p>
+            )}
+            {!isExam && lesson ? (
+              <article
+                key={step}
+                className="motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-right-2 motion-safe:duration-300"
+              >
+                <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-7">
+                  <header className="px-1 py-1 sm:px-2 lg:py-4">
+                    <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                      <span className="grid size-6 place-items-center rounded-full bg-primary/10 text-primary">
+                        {step === 0 ? (
+                          <CirclePlay aria-hidden="true" className="size-3.5" />
+                        ) : (
+                          <span>{String(step + 1).padStart(2, "0")}</span>
+                        )}
+                      </span>
+                      {step === 0 ? "Aula em vídeo" : `Aula ${step + 1}`}
+                    </p>
+                    <h3 className="mt-3 max-w-4xl text-2xl font-bold tracking-tight sm:text-3xl">
+                      {lesson.title}
+                    </h3>
+                    <p className="mt-3 max-w-3xl text-sm leading-6 text-muted-foreground sm:text-base sm:leading-7">
+                      {lesson.content}
+                    </p>
+                  </header>
 
-              <div className="min-w-0">
-                {step === 0 && content.availability === "available" ? (
-                  <AssetClassLearningVideo
-                    key={content.videoSrc}
-                    label={assetClass.label}
-                    src={content.videoSrc}
-                    poster={content.thumbnailSrc}
-                    captions={content.videoCaptionsSrc}
-                    summary={content.videoSummary}
-                    onGoToExercise={() => exercise.current?.focus()}
+                  <div className="min-w-0">
+                    {step === 0 && content.availability === "available" ? (
+                      <AssetClassLearningVideo
+                        key={content.videoSrc}
+                        label={assetClass.label}
+                        src={content.videoSrc}
+                        poster={content.thumbnailSrc}
+                        captions={content.videoCaptionsSrc}
+                        summary={content.videoSummary}
+                        onGoToExercise={() => exercise.current?.focus()}
+                      />
+                    ) : step === 0 && content.availability === "coming-soon" ? (
+                      <p
+                        role="status"
+                        className="rounded-2xl border border-border/70 bg-muted/50 px-4 py-3 text-sm text-muted-foreground"
+                      >
+                        Vídeo em breve
+                      </p>
+                    ) : (
+                      <AssetClassLearningLesson
+                        selectedClass={selectedClass}
+                        lessonIndex={step}
+                        lesson={lesson}
+                      />
+                    )}
+                  </div>
+                </div>
+
+                <div ref={exercise} tabIndex={-1} className="mt-5 scroll-mt-24">
+                  <AssetClassLearningQuiz
+                    key={`lesson-${step}`}
+                    question={lesson.question.question}
+                    options={lesson.question.options}
+                    correctOptionIndex={lesson.question.correctOptionIndex}
+                    progressStatus={currentLessonSaveStatus}
+                    onAnswered={(correct) =>
+                      handleLessonAnswered(step, correct)
+                    }
                   />
-                ) : step === 0 && content.availability === "coming-soon" ? (
-                  <p
-                    role="status"
-                    className="rounded-2xl border border-border/70 bg-muted/50 px-4 py-3 text-sm text-muted-foreground"
-                  >
-                    Vídeo em breve
+                </div>
+              </article>
+            ) : (
+              <div className="space-y-4">
+                <div className="rounded-2xl bg-gradient-to-br from-primary/10 via-card to-muted/40 p-4 sm:p-6">
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
+                    Revise o que aprendeu
                   </p>
-                ) : (
-                  <AssetClassLearningLesson
-                    selectedClass={selectedClass}
-                    lessonIndex={step}
-                    lesson={lesson}
+                  <h3 className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">
+                    Prova final
+                  </h3>
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    Responda às perguntas. A nota vai de 0 a 10; com 7,0 ou
+                    mais, você conclui o curso e recebe a medalha.
+                  </p>
+                </div>
+                <AssetClassLearningAssessment
+                  key={selectedClass}
+                  questions={content.assessment}
+                  coursePreviouslyPassed={progress?.passed}
+                  initialResult={
+                    progress?.latestScore !== null &&
+                    progress?.latestScore !== undefined
+                      ? {
+                          score: progress.latestScore,
+                          passed: progress.currentVersionPassed,
+                          attemptPassed:
+                            progress.latestScore >= learningAssessmentPassScore,
+                          bestScore: progress.bestScore ?? 0,
+                        }
+                      : null
+                  }
+                  onComplete={async ({ attemptId, answers }) => {
+                    const saved = await persistProgress({
+                      courseId: selectedClass,
+                      completedLessonIds: content.courseLessons.map(
+                        (_, index) => `lesson-${index + 1}`,
+                      ),
+                      lastLessonId: `lesson-${content.courseLessons.length}`,
+                      assessment: { attemptId, answers },
+                    });
+                    if (!saved.assessment) {
+                      throw new Error("O resultado da prova não foi salvo.");
+                    }
+                    applyProgress(saved.progress);
+                    return {
+                      score: saved.assessment.score,
+                      passed: saved.assessment.passed,
+                      coursePassed: saved.progress.currentVersionPassed,
+                      bestScore: saved.progress.bestScore ?? 0,
+                    };
+                  }}
+                />
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="flex items-center gap-2 rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm"
+                >
+                  <PartyPopper
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-primary"
                   />
+                  {progress?.passed &&
+                  !progress.currentVersionPassed &&
+                  progress.latestScore === null
+                    ? "Sua medalha anterior foi preservada. Faça a prova atualizada para registrar uma nova nota."
+                    : progress?.quizAttemptCount
+                      ? `Provas realizadas: ${progress.quizAttemptCount}.`
+                      : "Você pode rever as aulas e refazer a prova quando quiser."}
+                </div>
+              </div>
+            )}
+
+            {saveError && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-danger/30 bg-status-danger/5 p-3">
+                <p role="alert" className="text-sm text-destructive">
+                  {saveError}
+                </p>
+                {pendingCheckpoint && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={savingProgress}
+                    onClick={() =>
+                      void saveCheckpoint(pendingCheckpoint).catch(
+                        () => undefined,
+                      )
+                    }
+                  >
+                    {savingProgress ? "Salvando…" : "Tentar salvar novamente"}
+                  </Button>
                 )}
               </div>
-            </div>
-
-            <div ref={exercise} tabIndex={-1} className="mt-5 scroll-mt-24">
-              <AssetClassLearningQuiz
-                key={`lesson-${step}`}
-                question={lesson.question.question}
-                options={lesson.question.options}
-                correctOptionIndex={lesson.question.correctOptionIndex}
-                progressStatus={currentLessonSaveStatus}
-                onAnswered={(correct) => handleLessonAnswered(step, correct)}
-              />
-            </div>
-          </article>
-        ) : (
-          <div className="space-y-4">
-            <div className="rounded-2xl bg-gradient-to-br from-primary/10 via-card to-muted/40 p-4 sm:p-6">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-                Revise o que aprendeu
-              </p>
-              <h3 className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">
-                Prova final
-              </h3>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Responda às perguntas. A nota vai de 0 a 10; com 7,0 ou mais,
-                você conclui o curso e recebe a medalha.
-              </p>
-            </div>
-            <AssetClassLearningAssessment
-              key={selectedClass}
-              questions={content.assessment}
-              coursePreviouslyPassed={progress?.passed}
-              initialResult={
-                progress?.latestScore !== null &&
-                progress?.latestScore !== undefined
-                  ? {
-                      score: progress.latestScore,
-                      passed: progress.currentVersionPassed,
-                      attemptPassed:
-                        progress.latestScore >= learningAssessmentPassScore,
-                      bestScore: progress.bestScore ?? 0,
-                    }
-                  : null
-              }
-              onComplete={async ({ attemptId, answers }) => {
-                const saved = await persistProgress({
-                  courseId: selectedClass,
-                  completedLessonIds: content.courseLessons.map(
-                    (_, index) => `lesson-${index + 1}`,
-                  ),
-                  lastLessonId: `lesson-${content.courseLessons.length}`,
-                  assessment: { attemptId, answers },
-                });
-                if (!saved.assessment) {
-                  throw new Error("O resultado da prova não foi salvo.");
-                }
-                applyProgress(saved.progress);
-                return {
-                  score: saved.assessment.score,
-                  passed: saved.assessment.passed,
-                  coursePassed: saved.progress.currentVersionPassed,
-                  bestScore: saved.progress.bestScore ?? 0,
-                };
-              }}
-            />
-            <div
-              role="status"
-              aria-live="polite"
-              className="flex items-center gap-2 rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm"
-            >
-              <PartyPopper
-                aria-hidden="true"
-                className="size-4 shrink-0 text-primary"
-              />
-              {progress?.passed &&
-              !progress.currentVersionPassed &&
-              progress.latestScore === null
-                ? "Sua medalha anterior foi preservada. Faça a prova atualizada para registrar uma nova nota."
-                : progress?.quizAttemptCount
-                  ? `Provas realizadas: ${progress.quizAttemptCount}.`
-                  : "Você pode rever as aulas e refazer a prova quando quiser."}
-            </div>
-          </div>
-        )}
-
-        {saveError && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-danger/30 bg-status-danger/5 p-3">
-            <p role="alert" className="text-sm text-destructive">
-              {saveError}
-            </p>
-            {pendingCheckpoint && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={savingProgress}
-                onClick={() =>
-                  void saveCheckpoint(pendingCheckpoint).catch(() => undefined)
-                }
-              >
-                {savingProgress ? "Salvando…" : "Tentar salvar novamente"}
-              </Button>
             )}
-          </div>
-        )}
 
-        {!isExam && (
-          <div className="mt-6 flex items-center justify-between gap-3">
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={step === 0}
-              onClick={() => goToStep(step - 1)}
-              className="min-h-11"
-            >
-              <ChevronLeft aria-hidden="true" className="size-4" />
-              Voltar
-            </Button>
-            <Button
-              type="button"
-              disabled={!canGoForward}
-              onClick={() => goToStep(step + 1)}
-              className="min-h-11"
-            >
-              {isLastLesson ? "Começar prova" : "Próxima aula"}
-              <ChevronRight aria-hidden="true" className="size-4" />
-            </Button>
-          </div>
+            {!isExam && (
+              <div className="mt-6 flex items-center justify-between gap-3">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={step === 0}
+                  onClick={() => goToStep(step - 1)}
+                  className="min-h-11"
+                >
+                  <ChevronLeft aria-hidden="true" className="size-4" />
+                  Voltar
+                </Button>
+                <Button
+                  type="button"
+                  disabled={!canGoForward}
+                  onClick={() => goToStep(step + 1)}
+                  className="min-h-11"
+                >
+                  {isLastLesson ? "Começar prova" : "Próxima aula"}
+                  <ChevronRight aria-hidden="true" className="size-4" />
+                </Button>
+              </div>
+            )}
+          </>
         )}
       </div>
     </section>

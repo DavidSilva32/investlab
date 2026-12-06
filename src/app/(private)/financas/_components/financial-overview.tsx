@@ -49,6 +49,7 @@ import type { StatementImportReview } from "@/lib/financial-statement-import-rec
 import { queryKeys } from "@/lib/query-keys";
 import { formatCurrency } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
   Select,
@@ -363,6 +364,7 @@ export function FinancialOverview() {
     transientFailure;
   const data =
     overview.isError && !showingStaleOverview ? undefined : overview.data;
+  const monthLoading = overview.isPending;
   const allEntries = data?.entries ?? [];
   const categoryRows = categoryFocus
     ? (data?.categoryContributions?.[categoryFocus.kind].filter(
@@ -528,16 +530,7 @@ export function FinancialOverview() {
           </div>
         </div>
       )}
-      {overview.isPending ? (
-        <div className="grid gap-3 sm:grid-cols-3">
-          {[1, 2, 3].map((x) => (
-            <div
-              key={x}
-              className="h-28 animate-pulse rounded-xl border bg-muted/40 motion-reduce:animate-none"
-            />
-          ))}
-        </div>
-      ) : !data ? (
+      {!data && !monthLoading ? (
         <Card>
           <CardContent className="flex flex-col items-start gap-3 p-6">
             <p role="alert" className="text-sm text-destructive">
@@ -570,7 +563,13 @@ export function FinancialOverview() {
               </CardContent>
             </Card>
           )}
-          <div className="grid gap-3 sm:grid-cols-3">
+          <p role="status" className="sr-only">
+            {monthLoading ? "Carregando os dados deste mês…" : ""}
+          </p>
+          <div
+            className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+            aria-busy={monthLoading}
+          >
             {[
               {
                 label: "Entradas realizadas",
@@ -594,14 +593,26 @@ export function FinancialOverview() {
               <Card key={label} className={`border-l-2 ${tone}`}>
                 <CardContent className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-3 py-2.5 sm:block sm:p-4">
                   <p className="text-sm opacity-85">{label}</p>
-                  <p className="text-lg font-semibold tabular-nums sm:mt-2 sm:text-2xl">
-                    {money(value as string | null)}
-                  </p>
+                  <div className="text-lg font-semibold tabular-nums sm:mt-2 sm:text-2xl">
+                    {monthLoading ? (
+                      <div
+                        aria-hidden="true"
+                        className="relative w-24 max-w-full"
+                      >
+                        <span className="invisible">—</span>
+                        <Skeleton className="absolute inset-x-0 top-1/2 h-4 -translate-y-1/2" />
+                      </div>
+                    ) : (
+                      money(value as string | null)
+                    )}
+                  </div>
                 </CardContent>
               </Card>
             ))}
           </div>
-          {canEdit && month === monthNow() && <DashboardBillsCard />}
+          {canEdit && month === monthNow() && (data || ownScope) && (
+            <DashboardBillsCard />
+          )}
           {data?.summary.completeness === "no_data" && (
             <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
               Ainda não há registros neste mês. Cadastre uma receita, despesa ou
@@ -703,7 +714,7 @@ export function FinancialOverview() {
                   </Button>
                 </div>
               )}
-              {focusedEntryId && (
+              {data && focusedEntryId && (
                 <div className="flex flex-wrap items-center gap-2">
                   <p role="status" className="text-sm text-muted-foreground">
                     {savedEntryInMonth
@@ -726,8 +737,31 @@ export function FinancialOverview() {
                 </div>
               )}
             </CardHeader>
-            <CardContent className="min-w-0 overflow-x-auto pt-0">
-              {categoryFocus ? (
+            <CardContent
+              className="min-w-0 overflow-x-auto pt-0"
+              aria-busy={monthLoading}
+            >
+              {monthLoading ? (
+                <div aria-hidden="true" className="divide-y rounded-md border">
+                  <div className="grid grid-cols-[1fr_auto] gap-3 px-3 py-2 text-xs font-medium text-muted-foreground sm:grid-cols-[1fr_2fr_1fr_1fr]">
+                    <span className="hidden sm:block">Data</span>
+                    <span>Lançamento</span>
+                    <span className="hidden sm:block">Categoria</span>
+                    <span>Realizado</span>
+                  </div>
+                  {[1, 2, 3].map((row) => (
+                    <div
+                      key={row}
+                      className="grid grid-cols-[1fr_auto] items-center gap-3 px-3 py-2.5 sm:grid-cols-[1fr_2fr_1fr_1fr]"
+                    >
+                      <Skeleton className="hidden h-4 w-16 max-w-full sm:block" />
+                      <Skeleton className="h-4 w-32 max-w-full" />
+                      <Skeleton className="hidden h-4 w-20 max-w-full sm:block" />
+                      <Skeleton className="h-4 w-16 max-w-full" />
+                    </div>
+                  ))}
+                </div>
+              ) : categoryFocus ? (
                 categoryRows.length ? (
                   <ul
                     aria-label="Lançamentos desta categoria"
@@ -854,6 +888,7 @@ export function FinancialOverview() {
               Categorias e limites
             </h2>
             <FinancialCategoryChart
+              loading={monthLoading}
               income={data?.categoryBreakdown?.income ?? []}
               expenses={data?.categoryBreakdown?.expenses ?? []}
               onSelect={
@@ -866,13 +901,14 @@ export function FinancialOverview() {
                   : undefined
               }
             />
-            {canEdit && data && (
+            {canEdit && (
               <FinancialCategoryBudgets
                 key={month}
                 month={month}
                 monthLabel={monthLabel(month)}
-                categories={data.categories}
-                expenses={data.categoryBreakdown?.expenses ?? []}
+                loadingOverview={monthLoading}
+                categories={data?.categories ?? []}
+                expenses={data?.categoryBreakdown?.expenses ?? []}
               />
             )}
           </section>
@@ -880,9 +916,9 @@ export function FinancialOverview() {
             key={`close:${month}`}
             month={month}
             monthInProgress={month >= monthNow()}
-            summary={data.summary}
+            summary={data?.summary}
             expenses={data?.categoryBreakdown?.expenses ?? []}
-            previous={data.previousExpenseBreakdown}
+            previous={data?.previousExpenseBreakdown}
             lastRegisteredOn={latestRecordedEntryDate(month, allEntries)}
             declaredStatementPeriods={data?.declaredStatementPeriods}
             monthlyActions={
@@ -897,6 +933,7 @@ export function FinancialOverview() {
                   />
                   <FinancialAccountReconciliation
                     month={month}
+                    disabled={monthLoading}
                     entries={allEntries}
                   />
                 </>
@@ -906,11 +943,18 @@ export function FinancialOverview() {
               data?.transferCandidates?.length || data?.reversalReviews?.length,
             )}
           />
-          <FinancialMonthlyPortfolioReview month={month} />
-          <FinancialHistory months={data?.history.months ?? []} />
+          <FinancialMonthlyPortfolioReview
+            month={month}
+            loadingOverview={monthLoading}
+          />
+          <FinancialHistory
+            months={data?.history.months ?? []}
+            loading={monthLoading}
+          />
           <FinancialCapacitySimulator
             key={`simulator:${month}`}
             month={month}
+            disabled={monthLoading}
           />
         </>
       )}

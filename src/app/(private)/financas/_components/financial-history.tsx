@@ -14,6 +14,7 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart";
 import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { formatCurrency } from "@/lib/utils";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
 
@@ -71,7 +72,9 @@ export function formatFinancialHistoryTick(month: string) {
 
 export function FinancialHistory({
   months,
+  loading = false,
 }: {
+  loading?: boolean;
   months: FinancialHistoryMonth[];
 }) {
   const reducedMotion = useReducedMotion();
@@ -101,7 +104,24 @@ export function FinancialHistory({
           </p>
         </div>
       </div>
-      {hasRecordedAmounts ? (
+      {loading ? (
+        <Card className="mb-4" aria-busy="true">
+          <CardContent className="p-4 sm:p-6">
+            <div
+              aria-hidden="true"
+              className="flex h-[240px] items-end justify-around gap-3 border-b border-l px-3 pb-2"
+            >
+              {[44, 68, 56, 83, 61, 75].map((height) => (
+                <Skeleton
+                  key={height}
+                  className="w-10 max-w-full rounded-b-none"
+                  style={{ height: `${height}%` }}
+                />
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      ) : hasRecordedAmounts ? (
         <Card className="mb-4">
           <CardContent className="p-4 sm:p-6">
             <ChartContainer

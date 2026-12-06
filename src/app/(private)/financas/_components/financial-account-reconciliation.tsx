@@ -20,9 +20,11 @@ import { formatCurrencyCents } from "@/lib/portfolio-money";
 export function FinancialAccountReconciliation({
   month,
   entries,
+  disabled = false,
 }: {
   month: string;
   entries: ReviewEntry[];
+  disabled?: boolean;
 }) {
   const accounts = accountKeys(entries);
   const firstDay = month + "-01";
@@ -50,6 +52,7 @@ export function FinancialAccountReconciliation({
           type="button"
           variant="ghost"
           className="min-h-11 justify-start px-2"
+          disabled={disabled}
         >
           Conferir saldo do extrato
         </Button>
