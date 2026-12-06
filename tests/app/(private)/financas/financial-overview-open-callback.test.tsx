@@ -22,7 +22,7 @@ vi.mock("@/lib/api-client", () => ({
 }));
 vi.mock("@/components/app-shell", () => ({ useAdminSupportView: () => false }));
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams("mes=2026-10"),
   useRouter: () => ({ replace: vi.fn() }),
 }));
 vi.mock("@/app/(private)/financas/_components/financial-entry-dialog", () => ({
@@ -131,6 +131,7 @@ const overview = {
 
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, "", "/financas");
   vi.clearAllMocks();
 });
 
@@ -177,6 +178,77 @@ describe("FinancialOverview controlled entry dialog callback", () => {
       await screen.findByRole("dialog", { name: "Novo lançamento" }),
     ).toBeTruthy();
   });
+
+  it.each([
+    ["2026-10-22", false],
+    ["2026-11-05", true],
+    [null, false],
+  ])(
+    "offers the server-confirmed payment month only on success for another month (%s)",
+    async (actualDate, hasDestination) => {
+      const user = userEvent.setup();
+      const fallback = api.request.getMockImplementation()!;
+      api.request.mockImplementation((url: string, options?: RequestInit) => {
+        if (url === "/api/financial-entries" && options?.method === "PATCH") {
+          return actualDate
+            ? Promise.resolve({ id: "entry-1", actualDate })
+            : Promise.reject(new Error("Pagamento recusado."));
+        }
+        return fallback(url, options);
+      });
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <FinancialOverview />
+        </QueryClientProvider>,
+      );
+      await user.click(
+        await screen.findByRole("button", { name: "Ações para Aluguel" }),
+      );
+      await user.click(
+        await screen.findByRole("menuitem", { name: "Registrar realizado" }),
+      );
+      await user.click(
+        screen.getByRole("button", { name: "Salvar realização" }),
+      );
+      if (!actualDate) {
+        await waitFor(() =>
+          expect(
+            api.request.mock.calls.some(
+              ([url]) => url === "/api/financial-entries",
+            ),
+          ).toBe(true),
+        );
+        expect(
+          screen.getByRole("dialog", { name: "Registrar realização" }),
+        ).toBeTruthy();
+      } else {
+        await waitFor(() =>
+          expect(
+            screen.queryByRole("dialog", { name: "Registrar realização" }),
+          ).toBeNull(),
+        );
+      }
+      expect(new URLSearchParams(window.location.search).has("mes")).toBe(
+        false,
+      );
+      if (!hasDestination) {
+        expect(
+          screen.queryByRole("button", { name: "Ver lançamento" }),
+        ).toBeNull();
+        return;
+      }
+      expect(
+        screen.getByText("Lançamento salvo em novembro de 2026."),
+      ).toBeTruthy();
+      await user.click(screen.getByRole("button", { name: "Ver lançamento" }));
+      expect(new URLSearchParams(window.location.search).get("mes")).toBe(
+        "2026-11",
+      );
+      expect(
+        new URLSearchParams(window.location.search).get("lancamento"),
+      ).toBe("entry-1");
+    },
+  );
 
   it("keeps the pending recurrence request when the sheet confirms it is open", async () => {
     const user = userEvent.setup();

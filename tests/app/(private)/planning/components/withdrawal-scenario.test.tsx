@@ -64,7 +64,7 @@ describe("withdrawal scenario calculator", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("shows temporary coverage only with separate inputs and clears it when hidden", () => {
+  it("preserves the coverage draft and keeps the independent target visible when hidden", () => {
     start();
     fireEvent.change(screen.getByLabelText("Quanto você precisa por mês?"), {
       target: { value: "3.000" },
@@ -100,7 +100,22 @@ describe("withdrawal scenario calculator", () => {
       ),
     ).toBeTruthy();
     fireEvent.click(toggle);
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByText("Patrimônio necessário no cenário")).toBeTruthy();
+    expect(screen.queryByText("Quanto tempo o saldo cobre")).toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.getByLabelText("Outra renda mensal líquida")).toHaveProperty(
+      "value",
+      "3000",
+    );
+    expect(screen.getByLabelText("Saldo separado para gastar")).toHaveProperty(
+      "value",
+      "9800",
+    );
+    submit();
+    expect(
+      screen.getByText(/A renda informada cobre o gasto mensal/),
+    ).toBeTruthy();
+    fireEvent.click(toggle);
     submit();
     expect(
       within(screen.getByRole("status")).queryByText(

@@ -80,17 +80,21 @@ export function FinancialEntrySearch({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const rawAmount = amount.trim();
-    if (rawAmount && !/^\d{1,12}(,\d{1,2})?$/.test(rawAmount)) {
+    const parsedAmount = rawAmount.match(
+      /^(?:R\$\s*)?(\d{1,12}|\d{1,3}(?:\.\d{3}){1,3})(?:,(\d{1,2}))?$/,
+    );
+    if (rawAmount && !parsedAmount) {
       setAmountInvalid(true);
       amountRef.current?.focus();
       return;
     }
     setAmountInvalid(false);
-    const [integer, fraction = ""] = rawAmount.split(",");
+    const integer = parsedAmount?.[1].replaceAll(".", "");
+    const fraction = parsedAmount?.[2] ?? "";
     const parameters = {
       term: term.trim(),
       categoryId: category || undefined,
-      amount: rawAmount ? `${integer}.${fraction.padEnd(2, "0")}` : undefined,
+      amount: integer ? `${integer}.${fraction.padEnd(2, "0")}` : undefined,
       page: 1,
     };
     if (submitted && JSON.stringify(parameters) === JSON.stringify(submitted)) {
@@ -217,7 +221,6 @@ export function FinancialEntrySearch({
                     amountInvalid ? "financial-search-amount-error" : undefined
                   }
                   placeholder="Ex.: 49,90"
-                  maxLength={15}
                 />
                 {amountInvalid && (
                   <p

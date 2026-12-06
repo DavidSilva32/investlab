@@ -94,19 +94,19 @@ export function FinancialMonthlyClose({
           <h3 className="text-sm font-medium">Realizado</h3>
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div className="min-w-0">
-              <dt className="text-xs text-muted-foreground">Entradas</dt>
+              <dt className="mobile-key-detail">Entradas</dt>
               <dd className="break-words font-medium tabular-nums">
                 {displayAmount(summary.realizedIncome)}
               </dd>
             </div>
             <div className="min-w-0">
-              <dt className="text-xs text-muted-foreground">Saídas</dt>
+              <dt className="mobile-key-detail">Saídas</dt>
               <dd className="break-words font-medium tabular-nums">
                 {displayAmount(summary.realizedExpenses)}
               </dd>
             </div>
             <div className="col-span-2 min-w-0 border-t pt-2 sm:col-span-1 sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0">
-              <dt className="text-xs text-muted-foreground">Saldo</dt>
+              <dt className="mobile-key-detail">Saldo</dt>
               <dd className="break-words text-xl font-semibold tabular-nums">
                 {displayAmount(summary.recordedBalance)}
               </dd>

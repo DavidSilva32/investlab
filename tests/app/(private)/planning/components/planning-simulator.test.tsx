@@ -160,6 +160,34 @@ describe("PlanningSimulator", () => {
     ).toBeTruthy();
   });
 
+  it("keeps the form mounted during a refresh and remounts on source change", async () => {
+    setQuery();
+    const { rerender } = render(
+      <PlanningSimulator initialObjectiveId={null} />,
+    );
+    const first = screen.getByLabelText("Formulário de planejamento");
+    state.queries.overview.data = {
+      positions: [
+        { ...position, estimatedValue: 2300, referenceDate: "2026-11-01" },
+      ],
+      insights: { totalValue: 2300, valuedPositions: 1, unvaluedPositions: 0 },
+    };
+    rerender(<PlanningSimulator initialObjectiveId={null} />);
+    expect(screen.getByLabelText("Formulário de planejamento")).toBe(first);
+    expect(
+      screen.getByText("Patrimônio total · portfolio · 2300 · complete"),
+    ).toBeTruthy();
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("combobox", { name: "Base da simulação" }),
+    );
+    await user.click(await screen.findByRole("option", { name: "Viagem" }));
+    expect(screen.getByLabelText("Formulário de planejamento")).not.toBe(first);
+    expect(
+      screen.getByText("Viagem · objective · 1200 · complete"),
+    ).toBeTruthy();
+  });
+
   it("uses the selected goal's reported balance and date without position assignments", () => {
     setQuery();
     render(<PlanningSimulator initialObjectiveId="goal-a" />);

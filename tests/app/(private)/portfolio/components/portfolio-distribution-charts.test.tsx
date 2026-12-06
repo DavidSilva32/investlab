@@ -51,6 +51,28 @@ const institutions = Array.from({ length: 5 }, (_, index) => ({
 
 describe("PortfolioDistributionCharts", () => {
   afterEach(cleanup);
+  it("keeps the failed class retry visible and disabled while waiting", () => {
+    const onRetryClass = vi.fn();
+    const props = {
+      institutionItems: institutions,
+      classItems: null,
+      unclassifiedValue: null,
+      unclassifiedPercentage: null,
+      loading: false,
+      onRetryClass,
+    };
+    const { rerender } = render(<PortfolioDistributionCharts {...props} />);
+    const button = screen.getByRole("button", { name: "Tentar novamente" });
+    expect(button).toHaveProperty("disabled", false);
+    button.click();
+    expect(onRetryClass).toHaveBeenCalledOnce();
+    rerender(<PortfolioDistributionCharts {...props} retryingClass />);
+    expect(
+      screen.getByRole("button", { name: "Tentando novamente…" }),
+    ).toHaveProperty("disabled", true);
+    expect(screen.getByText("Banco 1")).toBeTruthy();
+  });
+
   it("animates distributions only with multiple known categories", () => {
     const media = {
       matches: false,

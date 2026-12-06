@@ -145,7 +145,7 @@ it("refines, clears and retries a search without exposing the transport error", 
   expect(category.textContent).toBe("Mercado");
   expect(screen.queryByRole("listbox")).toBeNull();
   await user.type(term, "Mercado");
-  await user.type(amount, "49.900");
+  await user.type(amount, "49.90");
   await user.click(submit);
   expect(screen.getByText("Digite um valor como 49,90.")).toBeTruthy();
   expect(document.activeElement).toBe(amount);
@@ -186,6 +186,31 @@ it("refines, clears and retries a search without exposing the transport error", 
   expect(requestBody(3)).toEqual(requestBody(2));
   await user.keyboard("{Escape}");
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it.each([
+  ["1.234,56", "1234.56"],
+  ["R$ 1.234,56", "1234.56"],
+  ["R$\u00a049.900", "49900.00"],
+  ["R$ 999.999.999.999,99", "999999999999.99"],
+])("normalizes the pasted BRL amount %s", async (input, expected) => {
+  const user = userEvent.setup();
+  setup();
+  api.request.mockResolvedValueOnce(result);
+  await user.click(screen.getByRole("button", { name: "Buscar lançamento" }));
+  await user.type(screen.getByLabelText("Descrição"), "Mercado");
+  await user.click(screen.getByRole("button", { name: "Filtros" }));
+  const amount = screen.getByLabelText("Valor exato (R$)");
+  await user.click(amount);
+  await user.paste(input);
+  await user.click(screen.getByRole("button", { name: "Buscar" }));
+
+  await waitFor(() => expect(api.request).toHaveBeenCalledOnce());
+  expect(requestBody(0)).toEqual({
+    term: "Mercado",
+    amount: expected,
+    page: 1,
+  });
 });
 
 it("can clear an unsent value without making a search request", async () => {

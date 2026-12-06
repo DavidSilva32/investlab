@@ -117,16 +117,23 @@ const adminNavigation = [
   { href: "/apresentacao", label: "Landing page" },
 ];
 
-function Brand({ compact = false }: { compact?: boolean }) {
-  return (
+function Brand({
+  compact = false,
+  closeOnNavigate = false,
+}: {
+  compact?: boolean;
+  closeOnNavigate?: boolean;
+}) {
+  const link = (
     <Link
-      href="/"
+      href={closeOnNavigate ? "/dashboard" : "/"}
       aria-label="InvestLab, página inicial"
       className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <BrandLogo symbolOnly={compact} />
     </Link>
   );
+  return closeOnNavigate ? <SheetClose asChild>{link}</SheetClose> : link;
 }
 
 function RailTooltip({
@@ -424,7 +431,7 @@ export function AppShell({
                 <SheetDescription className="sr-only">
                   Acesse as áreas do InvestLab.
                 </SheetDescription>
-                <Brand />
+                <Brand closeOnNavigate />
                 <div className="mt-9">
                   <Navigation pathname={pathname} user={user} closeOnSelect />
                 </div>

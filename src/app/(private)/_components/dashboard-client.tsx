@@ -9,7 +9,7 @@ import {
   DashboardFinancesCard,
   useDashboardFinanceOverview,
 } from "@/app/(private)/_components/dashboard-finances-card";
-import { AppContentSkeleton } from "@/components/app-page-skeleton";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useAdminSupportView } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { LoaderCircle } from "lucide-react";
@@ -58,43 +58,15 @@ export function DashboardClient({
   const overview = overviewQuery.data;
 
   const error =
-    overviewQuery.error instanceof Error ? overviewQuery.error.message : null;
+    overviewQuery.error instanceof Error
+      ? overviewQuery.error.message
+      : "Não foi possível carregar o dashboard.";
   const supportCheckError = supportView === "error";
   const earlyFinanceAction = supportView === false && !openImportOnLoad;
-  if (overviewQuery.isError && !overview)
-    return (
-      <div className="space-y-4">
-        <DashboardFinancesCard
-          query={financeQuery}
-          offerFirstEntry={earlyFinanceAction}
-        />
-        <div role="alert" className="space-y-3 text-sm text-destructive">
-          <p>{error}</p>
-          <Button
-            type="button"
-            variant="link"
-            className="h-auto p-0 text-foreground"
-            onClick={() => void overviewQuery.refetch()}
-          >
-            Tentar novamente
-          </Button>
-        </div>
-      </div>
-    );
-  if (!overview)
-    return (
-      <div className="space-y-4">
-        <DashboardFinancesCard
-          query={financeQuery}
-          offerFirstEntry={earlyFinanceAction}
-        />
-        <AppContentSkeleton title="Dashboard" variant="dashboard" />
-      </div>
-    );
   const showGoalChooser =
     supportView === false &&
     !openImportOnLoad &&
-    overview.positions.length === 0 &&
+    overview?.positions.length === 0 &&
     objectivesQuery.isSuccess &&
     objectivesQuery.data.objectives?.every(
       (objective) =>
@@ -112,9 +84,12 @@ export function DashboardClient({
   return (
     <div className="space-y-4">
       {showGoalChooser && <DashboardGoalChooser />}
-      <DashboardFinancesCard query={financeQuery} />
+      <DashboardFinancesCard
+        query={financeQuery}
+        offerFirstEntry={!overview && earlyFinanceAction}
+      />
       {supportView === false && <DashboardBillsCard variant="summary" />}
-      {overviewQuery.isError && error && (
+      {overviewQuery.isError && (
         <div role="alert" className="space-y-2 text-sm text-destructive">
           <p>{error}</p>
           <Button
@@ -127,7 +102,17 @@ export function DashboardClient({
           </Button>
         </div>
       )}
-      {supportView === null && overview.positions.length > 0 && (
+      {!overview && !overviewQuery.isError && (
+        <div
+          role="status"
+          aria-label="Carregando carteira"
+          className="space-y-2 rounded-xl border p-4"
+        >
+          <Skeleton className="h-4 w-28" />
+          <Skeleton className="h-8 w-full" />
+        </div>
+      )}
+      {supportView === null && (overview?.positions.length ?? 0) > 0 && (
         <p
           className="flex items-center gap-2 text-sm text-muted-foreground"
           role="status"
@@ -137,58 +122,60 @@ export function DashboardClient({
           indisponíveis até a confirmação.
         </p>
       )}
-      <DashboardSummary
-        {...overview}
-        showGoalChooser={showGoalChooser}
-        manualPositions={overview.positions}
-        financeCompleteness={
-          financeQuery.isSuccess
-            ? financeQuery.data.summary.completeness
-            : undefined
-        }
-        objectivesOpen={objectivesNavigation.open}
-        objectivesNavigation={objectivesNavigation}
-        onObjectivesOpenChange={(open) =>
-          setObjectivesNavigation({
-            open,
-            objectiveId: null,
-            screen: null,
-          })
-        }
-        onObjectivesNavigationChange={(objectiveId, screen) =>
-          setObjectivesNavigation((current) => ({
-            ...current,
-            objectiveId,
-            screen: screen ?? null,
-          }))
-        }
-        onOpenReserve={() =>
-          setObjectivesNavigation({
-            open: true,
-            objectiveId: "reserve",
-            screen: null,
-          })
-        }
-        onOpenImport={() => setImportOpen(true)}
-        importOpen={effectiveImportOpen}
-        onImportOpenChange={(open) => {
-          if (!open && openImportOnLoad) setDeepLinkDismissed(true);
-          setImportOpen(open);
-        }}
-        supportReadOnly={supportView === true}
-        supportChecking={supportView === null}
-        supportCheckError={supportCheckError}
-        objectives={objectivesQuery.data?.objectives}
-        reserveObservation={
-          objectivesQuery.data?.objectives?.find(
-            (objective) => objective.kind === "RESERVE",
-          )?.balanceTracking
-        }
-        destinationsLoading={objectivesQuery.isPending}
-        destinationsUnavailable={objectivesQuery.isError}
-        onRetryDestinations={() => void objectivesQuery.refetch()}
-      />
-      {supportView === false && <DashboardLearningEntry />}
+      {overview && (
+        <DashboardSummary
+          {...overview}
+          showGoalChooser={showGoalChooser}
+          manualPositions={overview.positions}
+          financeCompleteness={
+            financeQuery.isSuccess
+              ? financeQuery.data.summary.completeness
+              : undefined
+          }
+          objectivesOpen={objectivesNavigation.open}
+          objectivesNavigation={objectivesNavigation}
+          onObjectivesOpenChange={(open) =>
+            setObjectivesNavigation({
+              open,
+              objectiveId: null,
+              screen: null,
+            })
+          }
+          onObjectivesNavigationChange={(objectiveId, screen) =>
+            setObjectivesNavigation((current) => ({
+              ...current,
+              objectiveId,
+              screen: screen ?? null,
+            }))
+          }
+          onOpenReserve={() =>
+            setObjectivesNavigation({
+              open: true,
+              objectiveId: "reserve",
+              screen: null,
+            })
+          }
+          onOpenImport={() => setImportOpen(true)}
+          importOpen={effectiveImportOpen}
+          onImportOpenChange={(open) => {
+            if (!open && openImportOnLoad) setDeepLinkDismissed(true);
+            setImportOpen(open);
+          }}
+          supportReadOnly={supportView === true}
+          supportChecking={supportView === null}
+          supportCheckError={supportCheckError}
+          objectives={objectivesQuery.data?.objectives}
+          reserveObservation={
+            objectivesQuery.data?.objectives?.find(
+              (objective) => objective.kind === "RESERVE",
+            )?.balanceTracking
+          }
+          destinationsLoading={objectivesQuery.isPending}
+          destinationsUnavailable={objectivesQuery.isError}
+          onRetryDestinations={() => void objectivesQuery.refetch()}
+        />
+      )}
+      {overview && supportView === false && <DashboardLearningEntry />}
     </div>
   );
 }

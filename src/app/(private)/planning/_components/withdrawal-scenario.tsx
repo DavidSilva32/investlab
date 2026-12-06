@@ -24,10 +24,14 @@ function AmountInput({
   id,
   label,
   optional,
+  value,
+  onChange,
 }: {
   id: string;
   label: string;
   optional?: boolean;
+  value?: string;
+  onChange?: (value: string) => void;
 }) {
   return (
     <div className="space-y-2">
@@ -48,6 +52,12 @@ function AmountInput({
           autoComplete="off"
           maxLength={19}
           required={!optional}
+          value={value}
+          onChange={
+            onChange
+              ? (event) => onChange(event.currentTarget.value)
+              : undefined
+          }
           className="pl-10"
         />
       </div>
@@ -59,6 +69,8 @@ export function WithdrawalScenarioCalculator() {
   const [annualRate, setAnnualRate] = useState("");
   const [result, setResult] = useState<WithdrawalScenario>();
   const [includeCoverage, setIncludeCoverage] = useState(false);
+  const [monthlyIncome, setMonthlyIncome] = useState("");
+  const [temporaryBalance, setTemporaryBalance] = useState("");
 
   function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -134,13 +146,7 @@ export function WithdrawalScenarioCalculator() {
               </div>
             </div>
           </div>
-          <Collapsible
-            open={includeCoverage}
-            onOpenChange={(open) => {
-              setIncludeCoverage(open);
-              setResult(undefined);
-            }}
-          >
+          <Collapsible open={includeCoverage} onOpenChange={setIncludeCoverage}>
             <CollapsibleTrigger asChild>
               <Button
                 type="button"
@@ -161,11 +167,15 @@ export function WithdrawalScenarioCalculator() {
                 <AmountInput
                   id="withdrawal-income"
                   label="Outra renda mensal líquida"
+                  value={monthlyIncome}
+                  onChange={setMonthlyIncome}
                   optional
                 />
                 <AmountInput
                   id="withdrawal-balance"
                   label="Saldo separado para gastar"
+                  value={temporaryBalance}
+                  onChange={setTemporaryBalance}
                   optional
                 />
               </div>

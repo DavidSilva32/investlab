@@ -774,13 +774,25 @@ describe("PortfolioClient", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("shows class distribution as unavailable in the rendered chart when allocation fails", async () => {
+  it("retries only the class distribution while preserving other wallet data", async () => {
+    const user = userEvent.setup();
+    let allocations = 0;
     const fetchMock = vi.fn((url: string) =>
       Promise.resolve(
         url.startsWith("/api/portfolio/monthly-review")
           ? { ok: true, json: async () => monthlyReview }
           : url === "/api/portfolio/allocation"
-            ? { ok: false, json: async () => ({}) }
+            ? allocations++ === 0
+              ? { ok: false, json: async () => ({}) }
+              : {
+                  ok: true,
+                  json: async () => ({
+                    classDistribution: getPortfolioConcentration(
+                      [],
+                      "assetClass",
+                    ),
+                  }),
+                }
             : { ok: true, json: async () => overview },
       ),
     );
@@ -791,6 +803,17 @@ describe("PortfolioClient", () => {
     expect(
       await screen.findByText("Não foi possível carregar esta distribuição."),
     ).toBeTruthy();
+    const institutions = screen.getByText("Onde está · por instituição");
+    await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(
+      await screen.findByText("Não há valores classificados disponíveis."),
+    ).toBeTruthy();
+    expect(screen.getByText("Onde está · por instituição")).toBe(institutions);
+    expect(screen.getByText("Valor conhecido da carteira")).toBeTruthy();
+    expect(
+      fetchMock.mock.calls.filter(([url]) => url === "/api/portfolio"),
+    ).toHaveLength(1);
+    expect(allocations).toBe(2);
   });
 
   it("shows an empty distribution when allocation succeeds without positions", async () => {

@@ -153,6 +153,67 @@ describe("PortfolioObjectiveProjection", () => {
     ).toThrow("unexpected");
   });
 
+  it("updates automatic balances while preserving edits on refresh", () => {
+    const initial = {
+      amount: 1_200,
+      referenceDate: "2026-10-01",
+      source: "portfolio",
+      completeness: "complete",
+    } as const;
+    const { rerender } = render(
+      <PortfolioObjectiveProjection
+        objective={objective}
+        startingBalance={initial}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Prazo em anos"), {
+      target: { value: "2" },
+    });
+    fireEvent.change(screen.getByLabelText("Rendimento anual (%)"), {
+      target: { value: "7" },
+    });
+    fireEvent.change(screen.getByLabelText("Aporte mensal"), {
+      target: { value: "25000" },
+    });
+    rerender(
+      <PortfolioObjectiveProjection
+        objective={{ ...objective, monthlyPlannedAmount: 350 }}
+        startingBalance={{ ...initial, amount: 1_500 }}
+      />,
+    );
+    expect(screen.getByLabelText("Saldo inicial")).toHaveProperty(
+      "value",
+      "1.500,00",
+    );
+    expect(screen.getByLabelText("Prazo em anos")).toHaveProperty("value", "2");
+    expect(screen.getByLabelText("Rendimento anual (%)")).toHaveProperty(
+      "value",
+      "7",
+    );
+    expect(screen.getByLabelText("Aporte mensal")).toHaveProperty(
+      "value",
+      "250,00",
+    );
+
+    fireEvent.change(screen.getByLabelText("Saldo inicial"), {
+      target: { value: "420000" },
+    });
+    rerender(
+      <PortfolioObjectiveProjection
+        objective={objective}
+        startingBalance={{
+          ...initial,
+          amount: 2_000,
+          referenceDate: "2026-11-01",
+        }}
+      />,
+    );
+    expect(screen.getByLabelText("Saldo inicial")).toHaveProperty(
+      "value",
+      "4.200,00",
+    );
+  });
+
   it("shows the sourced starting wealth and updates both purchasing-power paths as inputs change", async () => {
     const user = userEvent.setup();
     render(
