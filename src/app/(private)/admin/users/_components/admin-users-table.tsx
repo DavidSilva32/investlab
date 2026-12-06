@@ -41,6 +41,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { canExtendBetaAccess } from "@/lib/admin-access-attention";
 
 export type ManagedUser = {
   id: string;
@@ -344,7 +345,7 @@ export function AdminUsersTable({
                   )}
                   {isActive ? "Desativar conta" : "Ativar conta"}
                 </DropdownMenuItem>
-                {user.role === "USER" && user.accountStatus === "ACTIVE" && (
+                {canExtendBetaAccess(user) && (
                   <>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem

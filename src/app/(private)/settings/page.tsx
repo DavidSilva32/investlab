@@ -14,7 +14,7 @@ export default async function SettingsPage() {
   if (user.role !== "ADMIN") redirect("/");
   return (
     <AppShell title="Fontes de dados">
-      <div className="mx-auto w-full max-w-6xl space-y-5">
+      <div className="@container w-full min-w-0 space-y-5">
         <div className="flex flex-col justify-between gap-2 border-b pb-4 sm:flex-row sm:items-end">
           <div>
             <h2 className="text-2xl font-semibold tracking-tight">
@@ -26,8 +26,8 @@ export default async function SettingsPage() {
             </p>
           </div>
         </div>
-        <div className="space-y-5">
-          <DataSourceBatch />
+        <DataSourceBatch />
+        <div className="grid min-w-0 items-start gap-5 @min-[64rem]:grid-cols-2">
           <ScreenerDataSettings />
           <MarketDataSettings />
         </div>
