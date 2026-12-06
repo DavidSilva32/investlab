@@ -118,7 +118,38 @@ function BillGroup({
   );
 }
 
-export function DashboardBillsCard() {
+function BillCounts({ overdue, upcoming }: FinancialBills) {
+  return (
+    <>
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
+        <div className="min-w-0">
+          <dt className="text-xs text-muted-foreground">Vencidas</dt>
+          <dd className="text-lg font-semibold tabular-nums">
+            {overdue.length}
+          </dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-xs text-muted-foreground">
+            Hoje e próximos 7 dias
+          </dt>
+          <dd className="text-lg font-semibold tabular-nums">
+            {upcoming.length}
+          </dd>
+        </div>
+      </dl>
+      <Link
+        href="/financas#contas-a-pagar"
+        className="inline-flex min-h-11 items-center gap-2 rounded px-1 text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+      >
+        Ver contas a pagar <ArrowRight aria-hidden="true" className="size-4" />
+      </Link>
+    </>
+  );
+}
+
+export function DashboardBillsCard({
+  variant = "details",
+}: { variant?: "summary" | "details" } = {}) {
   const bills = useQuery({
     queryKey: [...queryKeys.finances.all, "upcoming-bills"],
     queryFn: () =>
@@ -129,8 +160,13 @@ export function DashboardBillsCard() {
       ),
   });
 
+  const detailAnchor =
+    variant === "details"
+      ? { id: "contas-a-pagar", tabIndex: -1, className: "scroll-mt-24" }
+      : {};
+
   return (
-    <section aria-labelledby="dashboard-bills-title">
+    <section aria-labelledby="dashboard-bills-title" {...detailAnchor}>
       <Card>
         <CardContent className="space-y-3 p-4 sm:p-5">
           <h2
@@ -161,14 +197,18 @@ export function DashboardBillsCard() {
             </div>
           ) : (
             <>
-              <p className="text-xs text-muted-foreground">
-                Vencidas desde {formatDate(bills.data.overdueSince)} · A vencer
-                até {formatDate(bills.data.through)}
-              </p>
+              {variant === "details" && (
+                <p className="text-xs text-muted-foreground">
+                  Vencidas desde {formatDate(bills.data.overdueSince)} · A
+                  vencer até {formatDate(bills.data.through)}
+                </p>
+              )}
               {!bills.data.overdue.length && !bills.data.upcoming.length ? (
                 <p className="text-sm text-muted-foreground">
                   Nenhuma conta pendente nesse período.
                 </p>
+              ) : variant === "summary" ? (
+                <BillCounts {...bills.data} />
               ) : (
                 <div
                   className={

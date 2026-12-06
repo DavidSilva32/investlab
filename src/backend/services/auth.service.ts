@@ -1,4 +1,4 @@
-import { classifyBetaDeadline } from "@/lib/admin-access-attention";
+import { classifyActionableBetaDeadline } from "@/lib/admin-access-attention";
 import { getAdminWeeklySignups } from "@/lib/admin-weekly-signups";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { authRepository } from "@/backend/repositories/auth.repository";
@@ -261,11 +261,11 @@ export class AuthService {
           .length,
         expiringTrials: users.filter(
           (user) =>
-            classifyBetaDeadline(user.betaExpiresAt, now) === "beta-a-vencer",
+            classifyActionableBetaDeadline(user, now) === "beta-a-vencer",
         ).length,
         expiredTrials: users.filter(
           (user) =>
-            classifyBetaDeadline(user.betaExpiresAt, now) === "beta-vencido",
+            classifyActionableBetaDeadline(user, now) === "beta-vencido",
         ).length,
         invitationsPending: invitations.filter(
           (invitation) =>

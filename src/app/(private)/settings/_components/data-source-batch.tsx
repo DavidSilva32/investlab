@@ -2,6 +2,8 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
+import { useRef } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { apiRequest } from "@/lib/api-client";
@@ -15,6 +17,33 @@ type Result =
       hasPending: boolean;
     }
   | { status: "limited" | "busy" | "unavailable" };
+
+type BatchResult = { cvm: Result; brapi: Result };
+const notification = {
+  id: "data-source-batch",
+  description: "Veja os detalhes por fonte na página.",
+};
+
+function notifyBatchResult({ cvm, brapi }: BatchResult) {
+  const sources = [cvm, brapi];
+  const checked = sources.filter((source) => source.status === "checked");
+
+  if (checked.length === sources.length) {
+    if (checked.some((source) => source.hasPending)) {
+      toast.info("Ainda há dados pendentes.", notification);
+    } else {
+      toast.success("Verificação concluída nas duas fontes.", notification);
+    }
+  } else if (checked.length > 0) {
+    toast.warning("Verificação parcial das fontes.", notification);
+  } else if (sources.every((source) => source.status === "unavailable")) {
+    toast.error("Não foi possível verificar as duas fontes.", notification);
+  } else if (sources.some((source) => source.status === "limited")) {
+    toast.warning("Há limite de consultas nas fontes.", notification);
+  } else {
+    toast.info("Já existe uma atualização em andamento.", notification);
+  }
+}
 
 function describe(result: Result) {
   switch (result.status) {
@@ -40,14 +69,18 @@ function describe(result: Result) {
 
 export function DataSourceBatch() {
   const queries = useQueryClient();
+  const inFlight = useRef(false);
   const request = useMutation({
     mutationFn: () =>
-      apiRequest<{ cvm: Result; brapi: Result }>(
+      apiRequest<BatchResult>(
         "/api/admin/data-sources/batch",
         { method: "POST" },
         "Não foi possível iniciar a atualização.",
       ),
+    onSuccess: notifyBatchResult,
+    onError: (error) => toast.error(error.message, notification),
     onSettled: () => {
+      inFlight.current = false;
       void queries.invalidateQueries({ queryKey: ["settings", "sources"] });
       void queries.invalidateQueries({
         queryKey: queryKeys.settings.marketData(),
@@ -57,6 +90,15 @@ export function DataSourceBatch() {
       });
     },
   });
+
+  function start() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    toast.loading("Verificando balanços e cotações…", {
+      id: notification.id,
+    });
+    request.mutate();
+  }
 
   return (
     <Card>
@@ -73,7 +115,7 @@ export function DataSourceBatch() {
             className="min-h-11 shrink-0"
             type="button"
             disabled={request.isPending}
-            onClick={() => request.mutate()}
+            onClick={start}
           >
             <RefreshCw aria-hidden="true" className="size-4" />
             Atualizar balanços e cotações
