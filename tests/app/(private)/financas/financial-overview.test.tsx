@@ -1773,6 +1773,33 @@ describe("FinancialOverview", () => {
     ).toBeNull();
   });
 
+  it("opens the existing bank-only importer from the chosen closure month and cancels in place", async () => {
+    const user = userEvent.setup();
+    state.searchParams = "mes=2026-11";
+    renderFinance();
+    const update = await screen.findByRole("button", {
+      name: "Atualizar este mês",
+    });
+    await user.click(update);
+    expect(screen.getByText("Fechamento do mês")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Extrato do banco" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Importar extrato",
+    });
+    expect(
+      within(dialog).getByLabelText("Selecionar extrato CSV, XLS ou XLSX"),
+    ).toBeTruthy();
+    await user.keyboard("{Escape}");
+    expect(
+      screen.queryByRole("dialog", { name: "Importar extrato" }),
+    ).toBeNull();
+    expect(update.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getAllByText(/novembro de 2026/).length).toBeGreaterThan(0);
+    expect(
+      api.request.mock.calls.filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(0);
+  });
+
   it("loads a past month without requiring a manual close action", async () => {
     const user = userEvent.setup();
     let overviewReads = 0;

@@ -369,6 +369,33 @@ describe("withApiRequestLogging", () => {
     });
   });
 
+  it("authenticates monthly import evidence, scopes it to the signed-in owner, and blocks support mode", async () => {
+    const route = "/api/financial-statement-import/month-evidence";
+    const resolver = vi.fn(async (_request: Request) =>
+      Response.json({ ownerId: getDataOwnerId() }),
+    );
+    const handler = withApiRequestLogging("GET", route, resolver);
+    const request = () =>
+      new Request("https://investlab.test" + route + "?month=2026-11");
+    authorization.user = null;
+    expect((await handler(request())).status).toBe(401);
+    expect(resolver).not.toHaveBeenCalled();
+
+    authorization.user = {
+      id: "owner-test",
+      role: "USER",
+      betaExpiresAt: null,
+    };
+    expect(await (await handler(request())).json()).toEqual({
+      ownerId: "owner-test",
+    });
+    authorization.user = { id: "admin", role: "ADMIN", betaExpiresAt: null };
+    support.token = "a".repeat(43);
+    support.active = { targetUserId: "other-owner" };
+    expect((await handler(request())).status).toBe(403);
+    expect(resolver).toHaveBeenCalledOnce();
+  });
+
   it("requires authentication for financial statement imports", async () => {
     authorization.user = null;
     const endpoint = vi.fn(async (_request: Request) =>

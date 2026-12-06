@@ -445,37 +445,54 @@ describe("PortfolioImport", () => {
     window.removeEventListener("proventos:updated", updated);
   });
 
-  it("uses singular success wording when importing one provento file", async () => {
-    const fetch = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => receivedProventosPreview,
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => receivedProventosPreview,
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ message: "Proventos importados." }),
+  it.each([false, true])(
+    "confirms a single file and keeps the guided B3 file chooser scoped (%s)",
+    async (singleFile) => {
+      const fetch = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => receivedProventosPreview,
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => receivedProventosPreview,
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({ message: "Proventos importados." }),
+        });
+      vi.stubGlobal("fetch", fetch);
+      const onConfirmed = vi.fn();
+      const { container } = render(
+        <PortfolioImport singleFile={singleFile} onConfirmed={onConfirmed} />,
+      );
+      expect(container.querySelector("input[type=file]")).toHaveProperty(
+        "multiple",
+        !singleFile,
+      );
+
+      fireEvent.change(container.querySelector('input[type="file"]')!, {
+        target: {
+          files: [
+            spreadsheet("proventos-recebidos.xlsx"),
+            ...(singleFile ? [spreadsheet("outro-arquivo.xlsx")] : []),
+          ],
+        },
       });
-    vi.stubGlobal("fetch", fetch);
-    const { container } = render(<PortfolioImport />);
 
-    fireEvent.change(container.querySelector('input[type="file"]')!, {
-      target: { files: [spreadsheet("proventos-recebidos.xlsx")] },
-    });
+      await screen.findByRole("table", { name: "Prévia de proventos" });
+      fireEvent.click(
+        screen.getByRole("button", { name: /Confirmar 1 arquivo/ }),
+      );
 
-    await screen.findByRole("table", { name: "Prévia de proventos" });
-    fireEvent.click(
-      screen.getByRole("button", { name: /Confirmar 1 arquivo/ }),
-    );
-
-    expect(
-      await screen.findByText(/1 arquivo de proventos processado/),
-    ).toBeTruthy();
-  });
+      expect(
+        await screen.findByText(/1 arquivo de proventos processado/),
+      ).toBeTruthy();
+      expect(onConfirmed).toHaveBeenCalledOnce();
+      expect(fetch).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it("shows upcoming proventos, duplicate file status, and plural totals", async () => {
     const fetch = vi.fn().mockResolvedValue({

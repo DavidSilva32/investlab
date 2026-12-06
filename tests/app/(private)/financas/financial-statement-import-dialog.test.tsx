@@ -809,120 +809,149 @@ describe("FinancialStatementImportDialog", () => {
     );
   });
 
-  it("maps an Inter-like statement, reviews categories, and confirms only after review", async () => {
-    const user = userEvent.setup();
-    const fetchMock = vi.fn().mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          hash: "a".repeat(64),
-          headers: ["Data Lançamento", "Descrição", "Valor", "Saldo"],
-          mapping: {
-            dateColumn: 0,
-            descriptionColumn: 1,
-            amountColumn: 2,
-            dateFormat: "DMY",
-            decimalSeparator: "COMMA",
-          },
-          rows: [
-            {
-              sourceRow: 7,
-              kind: "EXPENSE",
-              description: "Mercado",
-              actualDate: "2026-11-14",
-              amount: 10.5,
-              errors: [],
-              possibleDuplicate: false,
+  it.each([null, "2026-11", "2026-12"])(
+    "maps an Inter-like statement and keeps a guided review in %s",
+    async (keepReviewMonth) => {
+      const user = userEvent.setup();
+      const fetchMock = vi.fn().mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            hash: "a".repeat(64),
+            headers: ["Data Lançamento", "Descrição", "Valor", "Saldo"],
+            mapping: {
+              dateColumn: 0,
+              descriptionColumn: 1,
+              amountColumn: 2,
+              dateFormat: "DMY",
+              decimalSeparator: "COMMA",
             },
-          ],
-        }),
-        { status: 200 },
-      ),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    api.request.mockResolvedValue({
-      importedCount: 1,
-      alreadyImportedCount: 1,
-      duplicateCount: 2,
-      pendingReviewCount: 1,
-      entriesByMonth: { "2026-11": ["entry-1"] },
-    });
-    const onReview = vi.fn();
-    render(
-      <FinancialStatementImportDialog
-        open
-        onOpenChange={() => {}}
-        categories={categories}
-        onReview={onReview}
-        renderMonthSummary={(month) => <span>Resumo: {month}</span>}
-        onImported={() => {}}
-      />,
-    );
+            rows: [
+              {
+                sourceRow: 7,
+                kind: "EXPENSE",
+                description: "Mercado",
+                actualDate: "2026-11-14",
+                amount: 10.5,
+                errors: [],
+                possibleDuplicate: false,
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      api.request.mockResolvedValue({
+        importedCount: 1,
+        alreadyImportedCount: 1,
+        duplicateCount: 2,
+        pendingReviewCount: 1,
+        entriesByMonth: { "2026-11": ["entry-1"] },
+      });
+      const onReview = vi.fn();
+      const onOpenChange = vi.fn();
+      render(
+        <FinancialStatementImportDialog
+          open
+          onOpenChange={onOpenChange}
+          keepReviewMonth={keepReviewMonth}
+          categories={categories}
+          onReview={onReview}
+          renderMonthSummary={(month) => <span>Resumo: {month}</span>}
+          onImported={() => {}}
+        />,
+      );
 
-    const file = new File(["synthetic statement"], "extrato.csv", {
-      type: "text/csv",
-    });
-    fireEvent.change(
-      screen.getByLabelText("Selecionar extrato CSV, XLS ou XLSX"),
-      { target: { files: [file] } },
-    );
-    await screen.findAllByRole("textbox", { name: "Descrição da linha 7" });
-    expect(firstMatch(screen.getAllByDisplayValue("Mercado"))).toBeTruthy();
-    expect(firstMatch(screen.getAllByDisplayValue("14/11/2026"))).toBeTruthy();
-    expect(api.request).not.toHaveBeenCalled();
-    fireEvent.change(firstMatch(screen.getAllByLabelText("Data da linha 7")), {
-      target: { value: "15112026" },
-    });
-    expect(firstMatch(screen.getAllByDisplayValue("15/11/2026"))).toBeTruthy();
+      const file = new File(["synthetic statement"], "extrato.csv", {
+        type: "text/csv",
+      });
+      fireEvent.change(
+        screen.getByLabelText("Selecionar extrato CSV, XLS ou XLSX"),
+        { target: { files: [file] } },
+      );
+      await screen.findAllByRole("textbox", { name: "Descrição da linha 7" });
+      expect(firstMatch(screen.getAllByDisplayValue("Mercado"))).toBeTruthy();
+      expect(
+        firstMatch(screen.getAllByDisplayValue("14/11/2026")),
+      ).toBeTruthy();
+      expect(api.request).not.toHaveBeenCalled();
+      fireEvent.change(
+        firstMatch(screen.getAllByLabelText("Data da linha 7")),
+        {
+          target: { value: "15112026" },
+        },
+      );
+      expect(
+        firstMatch(screen.getAllByDisplayValue("15/11/2026")),
+      ).toBeTruthy();
 
-    await user.click(
-      firstMatch(
-        screen.getAllByRole("combobox", { name: "Categoria da linha 7" }),
-      ),
-    );
-    await user.click(
-      await screen.findByRole("option", { name: "Alimentação" }),
-    );
-    await user.click(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    );
+      await user.click(
+        firstMatch(
+          screen.getAllByRole("combobox", { name: "Categoria da linha 7" }),
+        ),
+      );
+      await user.click(
+        await screen.findByRole("option", { name: "Alimentação" }),
+      );
+      await user.click(
+        screen.getByRole("button", { name: "Confirmar importação" }),
+      );
 
-    await waitFor(() =>
-      expect(api.request).toHaveBeenCalledWith(
-        "/api/financial-statement-import/confirm",
-        expect.objectContaining({ method: "POST" }),
-        "Não foi possível confirmar o resultado da importação.",
-      ),
-    );
-    const confirmation = JSON.parse(api.request.mock.calls[0][1].body) as {
-      rows: Array<{ actualDate: string }>;
-    };
-    expect(confirmation.rows[0]?.actualDate).toBe("2026-11-15");
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const heading = await screen.findByRole("heading", {
-      name: "Importação concluída",
-    });
-    expect(document.activeElement).toBe(heading);
-    expect(screen.getByText("Resumo: 2026-11")).toBeTruthy();
-    expect(
-      screen.getByText("Já existiam ou foram associados").nextElementSibling
-        ?.textContent,
-    ).toBe("3");
-    expect(
-      screen.getByText("Dos novos, para revisar").nextElementSibling
-        ?.textContent,
-    ).toBe("1");
-    expect(
-      screen.queryByRole("button", { name: "Confirmar importação" }),
-    ).toBeNull();
-    await user.click(
-      screen.getByRole("button", { name: "Conferir lançamentos" }),
-    );
-    expect(onReview).toHaveBeenCalledWith({
-      month: "2026-11",
-      entriesByMonth: { "2026-11": ["entry-1"] },
-    });
-    expect(api.request).toHaveBeenCalledTimes(1);
-  });
+      await waitFor(() =>
+        expect(api.request).toHaveBeenCalledWith(
+          "/api/financial-statement-import/confirm",
+          expect.objectContaining({ method: "POST" }),
+          "Não foi possível confirmar o resultado da importação.",
+        ),
+      );
+      const confirmation = JSON.parse(api.request.mock.calls[0][1].body) as {
+        rows: Array<{ actualDate: string }>;
+      };
+      expect(confirmation.rows[0]?.actualDate).toBe("2026-11-15");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const heading = await screen.findByRole("heading", {
+        name: "Importação concluída",
+      });
+      expect(document.activeElement).toBe(heading);
+      if (keepReviewMonth) {
+        expect(screen.queryByText("Resumo: 2026-11")).toBeNull();
+        expect(
+          Boolean(
+            screen.queryByText(
+              "Este extrato não trouxe novos lançamentos para o mês em revisão.",
+            ),
+          ),
+        ).toBe(keepReviewMonth !== "2026-11");
+      } else expect(screen.getByText("Resumo: 2026-11")).toBeTruthy();
+      expect(
+        screen.getByText("Já existiam ou foram associados").nextElementSibling
+          ?.textContent,
+      ).toBe("3");
+      expect(
+        screen.getByText("Dos novos, para revisar").nextElementSibling
+          ?.textContent,
+      ).toBe("1");
+      expect(
+        screen.queryByRole("button", { name: "Confirmar importação" }),
+      ).toBeNull();
+      if (keepReviewMonth) {
+        await user.click(
+          screen.getByRole("button", { name: "Voltar ao fechamento" }),
+        );
+        expect(onReview).not.toHaveBeenCalled();
+        expect(onOpenChange).toHaveBeenCalledWith(false);
+      } else {
+        await user.click(
+          screen.getByRole("button", { name: "Conferir lançamentos" }),
+        );
+        expect(onReview).toHaveBeenCalledWith({
+          month: "2026-11",
+          entriesByMonth: { "2026-11": ["entry-1"] },
+        });
+      }
+      expect(api.request).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("ignores a duplicate only after matching the selected account", async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(
