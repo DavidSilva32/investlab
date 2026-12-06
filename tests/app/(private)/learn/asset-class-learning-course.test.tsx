@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -176,6 +177,12 @@ describe("AssetClassLearningCourse", () => {
         .getByRole("button", { name: "Próxima aula" })
         .hasAttribute("disabled"),
     ).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Ler resumo da aula" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ir para o exercício" }),
+    );
+    expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
 
     await answerCorrect(content.courseLessons[0].question);
     fireEvent.click(screen.getByRole("button", { name: "Próxima aula" }));
@@ -744,4 +751,35 @@ describe("AssetClassLearningCourse", () => {
       expect(await screen.findByText("Provas realizadas: 1.")).toBeTruthy();
     },
   );
+});
+
+it("keeps the course header and stage controls in place while the progress read is pending", async () => {
+  let finish: (response: Response) => void = () => {};
+  vi.mocked(fetch).mockImplementationOnce(
+    () =>
+      new Promise<Response>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const content = assetClassLearningContent.fiis;
+  render(<AssetClassLearningCourse selectedClass="fiis" content={content} />);
+  const title = screen.getByRole("heading", {
+    name: "Fundos imobiliários (FIIs)",
+  });
+  const firstStage = screen.getByRole("button", { name: /Etapa 1:/ });
+  expect(firstStage.hasAttribute("disabled")).toBe(true);
+  expect(
+    screen.getByText("Recuperando seu progresso…").closest("[aria-busy]"),
+  ).toBeTruthy();
+  expect(
+    screen.queryByRole("progressbar", { name: "Progresso do mini-curso" }),
+  ).toBeNull();
+  await act(async () => finish(Response.json({ courses: [] })));
+  expect(
+    screen.getByRole("heading", { name: "Fundos imobiliários (FIIs)" }),
+  ).toBe(title);
+  expect(firstStage.hasAttribute("disabled")).toBe(false);
+  expect(
+    screen.getByRole("progressbar", { name: "Progresso do mini-curso" }),
+  ).toBeTruthy();
 });

@@ -8,9 +8,6 @@ const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
 vi.mock("sonner", () => ({
   toast: { error: toastError },
 }));
-vi.mock("@/components/app-page-skeleton", () => ({
-  AppContentSkeleton: () => <p>Carregando carteira...</p>,
-}));
 vi.mock("@/components/reference-rates", () => ({
   ReferenceRates: () => <p>Taxas de referência</p>,
 }));
@@ -193,6 +190,9 @@ describe("PortfolioClient", () => {
 
     renderPortfolio(activeView);
 
+    await waitFor(() =>
+      expect(screen.queryByText("Carregando carteira")).toBeNull(),
+    );
     expect(await screen.findByText(text)).toBeTruthy();
     expect(fetch).toHaveBeenCalledWith("/api/portfolio");
     if (activeView === "overview") {

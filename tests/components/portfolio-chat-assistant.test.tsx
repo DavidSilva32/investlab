@@ -111,15 +111,20 @@ import { PortfolioChatAssistant } from "@/components/portfolio-chat-assistant";
 
 const ownerReserveId = "be4f311c-aaec-445c-8bcf-d528b166e174";
 
-function renderAssistant() {
+function renderAssistant(supportUrl?: string) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
-  return render(
+  const view = (url?: string) => (
     <QueryClientProvider client={queryClient}>
-      <PortfolioChatAssistant />
-    </QueryClientProvider>,
+      <PortfolioChatAssistant supportUrl={url} />
+    </QueryClientProvider>
   );
+  const rendered = render(view(supportUrl));
+  return {
+    ...rendered,
+    setSupportUrl: (url?: string) => rendered.rerender(view(url)),
+  };
 }
 
 function jsonResponse(body: unknown, ok = true) {
@@ -178,27 +183,85 @@ afterEach(() => {
 });
 
 describe("PortfolioChatAssistant", () => {
-  it("responds locally to explicit help and leaves an internal link instead of contacting WhatsApp", async () => {
+  it("guides explicit help back to the WhatsApp shortcut without opening it", async () => {
     const user = userEvent.setup();
     const fetchMock = vi
       .fn()
       .mockImplementation(() => jsonResponse({ objectives: [] }));
     vi.stubGlobal("fetch", fetchMock);
     const open = vi.spyOn(window, "open").mockImplementation(() => null);
-    renderAssistant();
-    await user.click(
-      screen.getByRole("button", { name: "Abrir assistente da carteira" }),
-    );
+    const supportLink = () =>
+      screen.queryByRole("link", { name: "Falar com suporte pelo WhatsApp" });
+    renderAssistant("https://wa.me/447700900123");
+    const chat = () =>
+      screen.queryByRole("button", { name: "Abrir assistente da carteira" });
+    expect(supportLink()?.getAttribute("target")).toBe("_blank");
+    expect(supportLink()?.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(supportLink()?.nextElementSibling).toBe(chat());
+    await user.tab();
+    expect(document.activeElement).toBe(supportLink());
+    await user.click(chat()!);
+    expect(supportLink()).toBeNull();
     await askQuestion(user, "Quero relatar um bug no app");
-    const link = await screen.findByRole("link", { name: "Ajuda e feedback" });
-    expect(link.getAttribute("href")).toBe("/ajuda");
+    const reveal = await screen.findByRole("button", {
+      name: "Mostrar atalho do WhatsApp",
+    });
     expect(screen.getByText(/Não envie senhas, tokens/)).toBeTruthy();
+    await user.click(reveal);
+    await waitFor(() => expect(document.activeElement).toBe(supportLink()));
+    expect(supportLink()?.getAttribute("href")).toBe(
+      "https://wa.me/447700900123",
+    );
+    expect(
+      screen.queryByRole("dialog", { name: "Assistente da carteira" }),
+    ).toBeNull();
     expect(open).not.toHaveBeenCalled();
     expect(
       fetchMock.mock.calls.every(
         ([url]) => url === "/api/portfolio/objectives",
       ),
     ).toBe(true);
+  });
+
+  it("returns focus normally if support is withdrawn while closing the chat", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(() => jsonResponse({ objectives: [] })),
+    );
+    const assistant = renderAssistant("https://wa.me/447700900123");
+    const launcher = () =>
+      screen.getByRole("button", { name: "Abrir assistente da carteira" });
+    await user.click(launcher());
+    await askQuestion(user, "Quero falar com o suporte");
+    const action = await screen.findByRole("button", {
+      name: "Mostrar atalho do WhatsApp",
+    });
+    fireEvent.click(action);
+    assistant.setSupportUrl();
+    await waitFor(() => expect(document.activeElement).toBe(launcher()));
+    expect(
+      screen.queryByRole("link", { name: "Falar com suporte pelo WhatsApp" }),
+    ).toBeNull();
+  });
+
+  it("does not offer a broken shortcut when help is unavailable", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(() => jsonResponse({ objectives: [] })),
+    );
+    renderAssistant();
+    await user.click(
+      screen.getByRole("button", { name: "Abrir assistente da carteira" }),
+    );
+    await askQuestion(user, "Quero reportar um bug no app");
+    expect(
+      await screen.findByText(/O atalho de suporte não está disponível/),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Mostrar atalho do WhatsApp" }),
+    ).toBeNull();
   });
 
   it.each([

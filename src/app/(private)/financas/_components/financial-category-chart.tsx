@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatCurrency } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export type FinancialCategoryAmount = {
   categoryId: string;
@@ -37,8 +38,10 @@ export function FinancialCategoryChart({
   income,
   expenses,
   onSelect,
+  loading = false,
 }: {
   income: FinancialCategoryAmount[];
+  loading?: boolean;
   expenses: FinancialCategoryAmount[];
   onSelect?: (selection: FinancialCategorySelection) => void;
 }) {
@@ -89,8 +92,25 @@ export function FinancialCategoryChart({
           </TabsList>
         </Tabs>
       </CardHeader>
-      <CardContent>
-        {chartData.length ? (
+      <CardContent aria-busy={loading}>
+        {loading ? (
+          <div
+            aria-hidden="true"
+            className="grid min-h-[220px] items-center gap-4 md:grid-cols-[minmax(180px,0.8fr)_1.2fr]"
+          >
+            <div className="flex h-[220px] items-center justify-center">
+              <Skeleton className="size-[184px] rounded-full border-[26px] border-primary/10 bg-transparent" />
+            </div>
+            <div className="space-y-3">
+              {[1, 2, 3].map((row) => (
+                <div key={row} className="flex justify-between gap-3">
+                  <Skeleton className="h-4 w-32 max-w-full" />
+                  <Skeleton className="h-4 w-16 shrink-0" />
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : chartData.length ? (
           <div className="grid items-center gap-4 md:grid-cols-[minmax(180px,0.8fr)_1.2fr]">
             <div className="relative">
               <ChartContainer

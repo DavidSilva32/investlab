@@ -167,6 +167,160 @@ async function revealRecurrence(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("FinancialOverview", () => {
+  it("keeps the real month structure before the summary and during the later portfolio request", async () => {
+    state.owner = "owner-a";
+    state.searchParams = "mes=2026-10";
+    const initial = deferredOverview();
+    const portfolio = new Promise<typeof noPortfolioHistory>(() => {});
+    api.request.mockImplementation((url: string) =>
+      url.startsWith("/api/finance-overview")
+        ? initial.promise
+        : url.startsWith("/api/portfolio/monthly-review")
+          ? portfolio
+          : Promise.resolve({}),
+    );
+    renderFinance();
+    expect(screen.getByRole("heading", { name: "Fluxo do mês" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Importar extrato" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: /Baixar CSV/ })
+        .disabled,
+    ).toBe(true);
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", {
+        name: "Conferir saldo do extrato",
+      }).disabled,
+    ).toBe(true);
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", {
+        name: "Simular mudança no mês",
+      }).disabled,
+    ).toBe(true);
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", {
+        name: "Ver detalhes do fechamento",
+      }).disabled,
+    ).toBe(true);
+    const entries = screen.getByRole("heading", {
+      name: "Lançamentos e vencimentos",
+    });
+    const close = screen.getByRole("heading", { name: "Fechamento do mês" });
+    const history = screen.getByRole("heading", {
+      name: "Histórico realizado",
+    });
+    const review = screen.getByText("Evolução da carteira");
+    const reviewStatus = screen.getByRole("status", {
+      name: "Carregando revisão mensal da carteira",
+    });
+    const amountLabel = screen.getByText("Entradas realizadas");
+    expect(screen.getByText("Carregando os dados deste mês…")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Saídas" })).toBeTruthy();
+    expect(
+      screen.queryByText(/Nenhum lançamento ou vencimento neste mês/),
+    ).toBeNull();
+    expect(screen.queryByText(/Ainda não há dados realizados/)).toBeNull();
+    expect(
+      api.request.mock.calls.some(([url]) =>
+        url.startsWith("/api/portfolio/monthly-review"),
+      ),
+    ).toBe(false);
+    await act(async () => initial.resolve(overview));
+    expect(
+      await screen.findByText("Nenhum lançamento ou vencimento neste mês."),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "Lançamentos e vencimentos" }),
+    ).toBe(entries);
+    expect(screen.getByRole("heading", { name: "Fechamento do mês" })).toBe(
+      close,
+    );
+    expect(screen.getByRole("heading", { name: "Histórico realizado" })).toBe(
+      history,
+    );
+    expect(screen.getByText("Evolução da carteira")).toBe(review);
+    expect(
+      screen.getByRole("status", {
+        name: "Carregando revisão mensal da carteira",
+      }),
+    ).toBe(reviewStatus);
+    expect(screen.getByText("Entradas realizadas")).toBe(amountLabel);
+    expect(screen.queryByText("Carregando os dados deste mês…")).toBeNull();
+  });
+
+  it("removes old numbers while changing months and leaves an actionable error without skeletons", async () => {
+    state.searchParams = "mes=2026-10";
+    const september = deferredOverview();
+    api.request.mockImplementation((url: string) => {
+      if (url.includes("month=2026-09")) return september.promise;
+      if (url.startsWith("/api/finance-overview"))
+        return Promise.resolve({
+          ...overview,
+          month: "2026-10",
+          summary: { ...overview.summary, realizedIncome: "123.77" },
+        });
+      return Promise.resolve(noPortfolioHistory);
+    });
+    renderFinance();
+    expect((await screen.findAllByText(/123,77/)).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Mês anterior" }));
+    expect(
+      await screen.findByText("Carregando os dados deste mês…"),
+    ).toBeTruthy();
+    expect(screen.queryAllByText(/123,77/)).toHaveLength(0);
+    expect(
+      screen.getByRole("heading", { name: "Lançamentos e vencimentos" }),
+    ).toBeTruthy();
+    await act(async () =>
+      september.reject(new ApiError("Setembro indisponível", 503)),
+    );
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Setembro indisponível",
+    );
+    expect(
+      screen.getByRole("button", { name: "Tentar novamente" }),
+    ).toBeTruthy();
+    expect(screen.queryByText("Carregando os dados deste mês…")).toBeNull();
+    expect(screen.queryAllByText(/123,77/)).toHaveLength(0);
+  });
+  it("does not show previous-owner amounts while the same month is loading for a new owner", async () => {
+    state.owner = "owner-a";
+    const newer = deferredOverview();
+    api.request.mockImplementation(
+      (url: string, init?: { headers?: Record<string, string> }) => {
+        if (!url.startsWith("/api/finance-overview"))
+          return Promise.resolve(noPortfolioHistory);
+        if (init?.headers?.["x-finance-expected-owner"] === "owner-b")
+          return newer.promise;
+        return Promise.resolve({
+          ...overview,
+          summary: { ...overview.summary, realizedIncome: "987.66" },
+        });
+      },
+    );
+    const view = renderFinance();
+    expect(
+      screen.getByRole("heading", { name: "Contas a pagar" }),
+    ).toBeTruthy();
+    expect((await screen.findAllByText(/987,66/)).length).toBeGreaterThan(0);
+    state.owner = "owner-b";
+    view.rerender(
+      <QueryClientProvider client={view.client}>
+        <FinancialOverview />
+      </QueryClientProvider>,
+    );
+    expect(
+      await screen.findByText("Carregando os dados deste mês…"),
+    ).toBeTruthy();
+    expect(screen.queryAllByText(/987,66/)).toHaveLength(0);
+    await act(async () => newer.resolve(overview));
+    expect(
+      await screen.findByText("Nenhum lançamento ou vencimento neste mês."),
+    ).toBeTruthy();
+    expect(screen.queryAllByText(/987,66/)).toHaveLength(0);
+  });
+
   it("keeps the chosen month in the URL and restores direct-link focus through browser history", async () => {
     state.searchParams = "mes=2027-01&lancamento=entry-1&origem=dashboard";
     api.request.mockImplementation((url: string) => {
@@ -492,7 +646,7 @@ describe("FinancialOverview", () => {
     const { client } = renderFinance();
     const close = () =>
       screen.queryByText("Fechamento do mês", { exact: true });
-    await waitFor(() => expect(close()).toBeTruthy());
+    await screen.findByText("Nenhum lançamento ou vencimento neste mês.");
     const key = [
       ...queryKeys.finances.overview("2026-10"),
       { owner: "owner-a" },
@@ -1393,7 +1547,7 @@ describe("FinancialOverview", () => {
 
     expect(await screen.findByText("Por categoria")).toBeTruthy();
     expect(
-      screen.getByText(/Ainda não há saídas realizadas neste mês/),
+      await screen.findByText(/Ainda não há saídas realizadas neste mês/),
     ).toBeTruthy();
   });
 
@@ -1554,10 +1708,11 @@ describe("FinancialOverview", () => {
     );
     renderFinance();
 
-    expect(
-      (await screen.findByText("Entradas realizadas")).parentElement
-        ?.parentElement?.textContent,
-    ).toContain("8.000,00");
+    await waitFor(() =>
+      expect(
+        screen.getByText("Entradas realizadas").parentElement?.textContent,
+      ).toContain("8.000,00"),
+    );
     expect(
       screen.queryByRole("heading", {
         name: "Distribuição pela estratégia",

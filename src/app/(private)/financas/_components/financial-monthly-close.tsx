@@ -8,6 +8,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type CategoryAmount = {
   categoryId: string;
@@ -45,7 +46,7 @@ export function FinancialMonthlyClose({
 }: {
   month: string;
   monthInProgress: boolean;
-  summary: {
+  summary?: {
     realizedIncome: string | null;
     realizedExpenses: string | null;
     recordedBalance: string | null;
@@ -60,6 +61,12 @@ export function FinancialMonthlyClose({
   declaredStatementPeriods?: Array<{ start: string; end: string }>;
   monthlyActions?: ReactNode;
 }) {
+  const renderActual = (amount: string | null | undefined) =>
+    summary ? (
+      displayAmount(amount ?? null)
+    ) : (
+      <Skeleton aria-hidden="true" className="h-[1lh] w-20 max-w-full" />
+    );
   const previousAmounts = new Map(
     previous?.expenses.map((row) => [
       row.categoryId,
@@ -94,25 +101,29 @@ export function FinancialMonthlyClose({
           </p>
         </header>
         {monthlyActions}
-        <section aria-label="Realizado" className="space-y-1">
+        <section
+          aria-label="Realizado"
+          className="space-y-1"
+          aria-busy={!summary}
+        >
           <h3 className="text-sm font-medium">Realizado</h3>
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div className="min-w-0">
               <dt className="mobile-key-detail">Entradas</dt>
               <dd className="break-words font-medium tabular-nums">
-                {displayAmount(summary.realizedIncome)}
+                {renderActual(summary?.realizedIncome)}
               </dd>
             </div>
             <div className="min-w-0">
               <dt className="mobile-key-detail">Saídas</dt>
               <dd className="break-words font-medium tabular-nums">
-                {displayAmount(summary.realizedExpenses)}
+                {renderActual(summary?.realizedExpenses)}
               </dd>
             </div>
             <div className="col-span-2 min-w-0 border-t pt-2 sm:col-span-1 sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0">
               <dt className="mobile-key-detail">Saldo</dt>
               <dd className="break-words text-xl font-semibold tabular-nums">
-                {displayAmount(summary.recordedBalance)}
+                {renderActual(summary?.recordedBalance)}
               </dd>
             </div>
           </dl>
@@ -123,6 +134,7 @@ export function FinancialMonthlyClose({
               type="button"
               variant="ghost"
               className="group min-h-11 w-full justify-between px-2 text-left text-sm font-medium"
+              disabled={!summary}
             >
               Ver detalhes do fechamento
               <ChevronDown
@@ -187,9 +199,9 @@ export function FinancialMonthlyClose({
               <h3 className="font-medium">Previsão registrada</h3>
               <dl className="mt-2 space-y-1.5">
                 {[
-                  ["Entradas", summary.expectedIncome],
-                  ["Saídas", summary.expectedExpenses],
-                  ["Diferença", summary.expectedBalance],
+                  ["Entradas", summary?.expectedIncome ?? null],
+                  ["Saídas", summary?.expectedExpenses ?? null],
+                  ["Diferença", summary?.expectedBalance ?? null],
                 ].map(([label, value]) => (
                   <div
                     key={label}

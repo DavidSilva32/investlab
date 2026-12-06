@@ -1,7 +1,9 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { getAuthenticatedUser } from "@/infrastructure/auth/authorization";
 import PrivateLayout from "@/app/(private)/layout";
+import { ValidatedPrivateLayout } from "@/app/(private)/_components/validated-private-layout";
+import { SessionCheckLoading } from "@/app/(private)/_components/session-check-loading";
 import { ShellUserProvider } from "@/components/app-shell";
 import { readAdminSupportViewToken } from "@/backend/services/admin-support-view.service";
 import { privacyCenterService } from "@/backend/services/privacy-center.service";
@@ -24,11 +26,18 @@ vi.mock("@/backend/services/privacy-center.service", () => ({
 }));
 
 describe("PrivateLayout", () => {
+  it("uses branding for the shared admission gate, not the route body", () => {
+    const result = PrivateLayout({ children: "private" });
+    expect(result.type).toBe(Suspense);
+    expect(result.props.fallback.type).toBe(SessionCheckLoading);
+    expect(result.props.children.type).toBe(ValidatedPrivateLayout);
+  });
+
   it("redirects when the Better Auth session has no user", async () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValueOnce(null);
 
     await expect(
-      PrivateLayout({ children: "private" as unknown as ReactNode }),
+      ValidatedPrivateLayout({ children: "private" as unknown as ReactNode }),
     ).rejects.toThrow("redirect:/entrar");
   });
 
@@ -44,7 +53,7 @@ describe("PrivateLayout", () => {
     } as never);
     const children = "private" as unknown as ReactNode;
 
-    const result = await PrivateLayout({ children });
+    const result = await ValidatedPrivateLayout({ children });
     expect(result.type).toBe(ShellUserProvider);
     expect(result.props.user).toEqual({
       id: "user-1",
@@ -54,7 +63,9 @@ describe("PrivateLayout", () => {
       phone: null,
       betaExpiresAt: null,
     });
-    expect(result.props.children).toBe(children);
+    expect(result.props.children.type).toBe(Suspense);
+    expect(result.props.children.props.fallback).toBeNull();
+    expect(result.props.children.props.children).toBe(children);
   });
 
   it("normalizes a missing profile name and preserves the ADMIN role for the shell", async () => {
@@ -69,7 +80,7 @@ describe("PrivateLayout", () => {
     } as never);
     const children = "private admin" as unknown as ReactNode;
 
-    const result = await PrivateLayout({ children });
+    const result = await ValidatedPrivateLayout({ children });
 
     expect(result.type).toBe(ShellUserProvider);
     expect(result.props.user).toEqual({
@@ -102,7 +113,9 @@ describe("PrivateLayout", () => {
         role: "ADMIN",
         twoFactorEnabled: true,
       } as never);
-      const result = await PrivateLayout({ children: "private admin" });
+      const result = await ValidatedPrivateLayout({
+        children: "private admin",
+      });
       expect(result.props.user.authenticatorEnabled).toBe(expected);
     },
   );
@@ -118,7 +131,7 @@ describe("PrivateLayout", () => {
       privacyCenterService.hasAcceptedCurrentTerms,
     ).mockResolvedValueOnce(false);
 
-    const result = await PrivateLayout({
+    const result = await ValidatedPrivateLayout({
       children: "private financial data" as unknown as ReactNode,
     });
 

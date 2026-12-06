@@ -9,7 +9,7 @@ import {
   useMonthlyPortfolioReview,
   usePortfolioOverview,
 } from "@/lib/queries/portfolio";
-import { AppContentSkeleton } from "@/components/app-page-skeleton";
+import { PortfolioDataSkeleton } from "./portfolio-data-skeleton";
 import { Button } from "@/components/ui/button";
 import { ReferenceRates } from "@/components/reference-rates";
 import { PortfolioObjectives } from "@/app/(private)/portfolio/_components/portfolio-objectives";
@@ -56,7 +56,7 @@ export function PortfolioClient({
   initialObjectiveScreen = null,
   selectedPositionId = null,
 }: {
-  activeView: PortfolioView;
+  activeView: Exclude<PortfolioView, "proventos">;
   initialObjectivesOpen?: boolean;
   initialClassificationOpen?: boolean;
   initialObjectiveId?: string | null;
@@ -182,8 +182,7 @@ export function PortfolioClient({
         </Button>
       </div>
     );
-  if (!overview)
-    return <AppContentSkeleton title="Carteira" variant="portfolio" />;
+  if (!overview) return <PortfolioDataSkeleton view={activeView} />;
   const selectedPosition = selectedPositionId
     ? overview.positions.find(({ id }) => id === selectedPositionId)
     : undefined;

@@ -16,28 +16,33 @@ import { QueryClientWrapper } from "../../../utils/query-client-wrapper";
 
 describe("PortfolioPage", () => {
   it.each([
-    [undefined, "Visão geral"],
-    ["positions", "Posições"],
-    ["movements", "Movimentações"],
-    ["other", "Visão geral"],
-  ])("selects %s as the matching portfolio view", async (view, label) => {
-    const html = renderToStaticMarkup(
-      <ShellUserProvider
-        user={{
-          name: "Test User",
-          email: "user@example.com",
-          role: "USER",
-        }}
-      >
-        <QueryClientWrapper>
-          {await PortfolioPage({ searchParams: Promise.resolve({ view }) })}
-        </QueryClientWrapper>
-      </ShellUserProvider>,
-    );
-    expect(html).toContain('aria-busy="true"');
-    expect(html).toContain('aria-live="polite"');
-    expect(html).toContain("Carregando carteira");
-    expect(html).toContain(label);
-    expect(html).not.toContain("importRepository");
-  });
+    [undefined, "Visão geral", "Valor conhecido da carteira"],
+    ["positions", "Posições", "Posições na carteira"],
+    ["movements", "Movimentações", "Histórico registrado da carteira"],
+    ["other", "Visão geral", "Valor conhecido da carteira"],
+  ])(
+    "selects %s as the matching portfolio view",
+    async (view, label, pendingSection) => {
+      const html = renderToStaticMarkup(
+        <ShellUserProvider
+          user={{
+            name: "Test User",
+            email: "user@example.com",
+            role: "USER",
+          }}
+        >
+          <QueryClientWrapper>
+            {await PortfolioPage({ searchParams: Promise.resolve({ view }) })}
+          </QueryClientWrapper>
+        </ShellUserProvider>,
+      );
+      expect(html).toContain('aria-busy="true"');
+      expect(html).toContain('aria-live="polite"');
+      expect(html).toContain("Carregando carteira");
+      expect(html).toContain(label);
+      expect(html).toContain(pendingSection);
+      expect(html.match(/Visões da carteira/g)).toHaveLength(1);
+      expect(html).not.toContain("importRepository");
+    },
+  );
 });

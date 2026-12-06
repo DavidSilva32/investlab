@@ -78,7 +78,7 @@ describe("UserProfileDialog", () => {
     expect(screen.getAllByText("david@example.com").length).toBeGreaterThan(0);
   });
 
-  it("keeps help and privacy as separate destinations in the account menu", async () => {
+  it("keeps the Privacy link and does not send users to a separate help page", async () => {
     const user = userEvent.setup();
     render(
       <UserProfileDialog
@@ -93,8 +93,9 @@ describe("UserProfileDialog", () => {
       screen.getByRole("button", { name: "Abrir menu da conta" }),
     );
 
-    const help = screen.getByRole("menuitem", { name: "Ajuda e feedback" });
-    expect(help.getAttribute("href")).toBe("/ajuda");
+    expect(
+      screen.queryByRole("menuitem", { name: "Ajuda e feedback" }),
+    ).toBeNull();
     const privacyLink = screen.getByRole("menuitem", { name: "Privacidade" });
     expect(privacyLink.getAttribute("href")).toBe("/privacidade-conta");
   });

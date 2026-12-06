@@ -59,10 +59,18 @@ beforeEach(() => {
 describe("PortfolioProventos", () => {
   it("shows a loading status while the proventos query is pending", () => {
     state.query.isPending = true;
+    state.query.data = undefined;
 
     render(<PortfolioProventos />);
 
     expect(screen.getByLabelText("Carregando proventos")).toBeTruthy();
+    expect(screen.getByText("Recebidos no arquivo mais recente")).toBeTruthy();
+    expect(
+      screen
+        .getByRole("region", { name: "Proventos recebidos" })
+        .getAttribute("aria-busy"),
+    ).toBe("true");
+    expect(screen.queryByText("Sem arquivo")).toBeNull();
   });
 
   it("offers retry on a query error and requests data again", () => {

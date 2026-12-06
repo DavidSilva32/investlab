@@ -569,3 +569,22 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* Keep fixed launchers out of the way while somebody is typing on a touch screen. */
+@media (max-width: 767px) and (pointer: coarse) {
+  body:has(
+      input:not(
+          [type="checkbox"],
+          [type="radio"],
+          [type="button"],
+          [type="submit"],
+          [type="range"],
+          [type="file"]
+        ):focus,
+      textarea:focus,
+      [contenteditable="true"]:focus
+    )
+    .app-assistant-launchers[data-chat-open="false"] {
+    visibility: hidden;
+  }
+}
