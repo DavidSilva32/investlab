@@ -83,7 +83,7 @@ type TableRow = {
   kind: Kind;
   description: string;
   categoryName: string;
-  due: string | null;
+  displayDate: string | null;
   amount: string | null;
   realAmount: string | null;
   realDate: string | null;
@@ -280,7 +280,8 @@ export function FinancialEntriesTable({
           source: entry.recurrenceId
             ? ("Recorrente" as const)
             : ("Avulso" as const),
-          due: entry.expectedDate ?? entry.actualDate,
+          displayDate:
+            entry.actualAmount === null ? entry.expectedDate : entry.actualDate,
           amount: entry.expectedAmount,
           realAmount: entry.actualAmount,
           realDate: entry.actualDate,
@@ -289,7 +290,9 @@ export function FinancialEntriesTable({
               ? ("Previsto" as const)
               : ("Realizado" as const),
         }))
-        .sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999")),
+        .sort((a, b) =>
+          (a.displayDate ?? "9999").localeCompare(b.displayDate ?? "9999"),
+        ),
     [entries],
   );
   const totalSelectedRows = rows.filter((row) =>
@@ -359,13 +362,13 @@ export function FinancialEntriesTable({
       ),
     },
     {
-      id: "due",
+      id: "date",
       mobileRole: "secondary",
       label: "Data",
       width: "110px",
-      value: (row) => row.due,
+      value: (row) => row.displayDate,
       filterType: "date",
-      render: (row) => dateLabel(row.due),
+      render: (row) => dateLabel(row.displayDate),
     },
     {
       id: "description",
@@ -448,7 +451,18 @@ export function FinancialEntriesTable({
       width: "130px",
       value: (row) => (row.amount === null ? null : Number(row.amount)),
       filterable: false,
-      render: (row) => money(row.amount),
+      render: (row) => (
+        <>
+          {money(row.amount)}
+          {row.state === "Realizado" &&
+            row.entry.expectedDate &&
+            row.entry.expectedDate !== row.realDate && (
+              <span className="block text-xs text-muted-foreground">
+                Vencimento: {dateLabel(row.entry.expectedDate)}
+              </span>
+            )}
+        </>
+      ),
     },
     {
       id: "state",
@@ -546,7 +560,7 @@ export function FinancialEntriesTable({
         columns={columns}
         rows={rows}
         emptyMessage="Nenhum lançamento ou vencimento neste mês."
-        initialSort={{ id: "due", direction: "asc" }}
+        initialSort={{ id: "date", direction: "asc" }}
         toolbar={
           !readOnly && rows.length > 0
             ? (visibleRows) => {
@@ -631,7 +645,9 @@ export function FinancialEntriesTable({
             <DialogTitle>Registrar realização</DialogTitle>
             <DialogDescription>
               {realizing?.description} · previsão{" "}
-              {dateLabel(realizing?.due ?? null)}
+              {dateLabel(
+                realizing?.entry.expectedDate ?? realizing?.realDate ?? null,
+              )}
             </DialogDescription>
           </DialogHeader>
           <form
