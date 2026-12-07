@@ -1,5 +1,6 @@
 "use client";
 
+import { notifyAchievementEvidenceUpdated } from "@/components/achievements/use-automatic-achievement-evaluation";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useShellAuthenticatedUserId } from "@/components/app-shell";
@@ -65,8 +66,10 @@ function StoredClassification({
         },
         "Não foi possível confirmar as despesas. Atualize a verificação e tente novamente.",
       ),
-    onSuccess: (next) =>
-      client.setQueryData(reviewKey(owner, evidence.month), next),
+    onSuccess: (next) => {
+      client.setQueryData(reviewKey(owner, evidence.month), next);
+      notifyAchievementEvidenceUpdated();
+    },
     onSettled: () => {
       persisting.current = false;
     },

@@ -193,6 +193,7 @@ describe("ImportController", () => {
 
     await expect(response.json()).resolves.toMatchObject({
       positionChangeSummary,
+      positionEvidenceChanged: true,
     });
   });
 
@@ -293,6 +294,7 @@ describe("ImportController", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
       enrichedPositionCount: 2,
+      positionEvidenceChanged: true,
       message:
         "2 posição(ões) existente(s) enriquecida(s). Nenhuma nova posição foi criada.",
     });
@@ -314,6 +316,7 @@ describe("ImportController", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
       enrichedPositionCount: 0,
+      positionEvidenceChanged: false,
       message:
         "Arquivo idêntico revisado. Não havia campos ausentes para enriquecer e nenhuma nova posição foi criada.",
     });
@@ -340,6 +343,7 @@ describe("ImportController", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
       enrichedPositionCount: 0,
+      positionEvidenceChanged: true,
       message:
         "Data exibida na B3 registrada no snapshot legado. Nenhuma posição precisou de enriquecimento.",
     });

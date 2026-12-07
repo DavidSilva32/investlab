@@ -34,7 +34,7 @@ const months = ["2026-09", "2026-10", "2026-11"] as const;
 const paymentCents = [3500, 4200, 4800];
 const money = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
 
-async function seed() {
+async function seed(coveredMonths: readonly string[] = months) {
   const owner = randomUUID();
   const category = randomUUID();
   const objective = randomUUID();
@@ -60,7 +60,7 @@ async function seed() {
       "CARD",
       "Cartão conhecido",
       "10.00",
-      "2026-08-14",
+      "2026-07-14",
     ],
   );
   const entries = new Map<
@@ -71,7 +71,7 @@ async function seed() {
       statement: { name: string; buffer: Buffer };
     }
   >();
-  for (const [index, month] of months.entries()) {
+  for (const [index, month] of coveredMonths.entries()) {
     const entry = randomUUID(),
       sourceId = randomUUID(),
       end = lastDayOfReviewMonth(month);
@@ -120,7 +120,7 @@ async function seed() {
   return {
     owner,
     asOwner,
-    async prove(month: (typeof months)[number]) {
+    async prove(month: string) {
       const { entry, closing, statement } = entries.get(month)!;
       await asOwner(async () => {
         await expect(
@@ -156,7 +156,11 @@ async function seed() {
       );
       return ref;
     },
-    async setGoal(expenses: string, targetMonths: number, changedAt: string) {
+    async setGoal(
+      expenses: string,
+      targetMonths: number | null,
+      changedAt: string,
+    ) {
       await pool.query(
         'INSERT INTO emergency_reserve_settings(id,"userId","monthlyExpenses","targetMonths","updatedAt") VALUES ($1,$1,$2,$3,$4) ON CONFLICT (id) DO UPDATE SET "monthlyExpenses"=EXCLUDED."monthlyExpenses","targetMonths"=EXCLUDED."targetMonths","updatedAt"=EXCLUDED."updatedAt"',
         [owner, expenses, targetMonths, changedAt],
@@ -258,6 +262,107 @@ describe.skipIf(!dbUrl)("Farol on isolated PostgreSQL", () => {
     await expect(current.verify()).resolves.toEqual({
       status: "crossing-unproven",
     });
+    await expect(current.verify()).resolves.toEqual({
+      status: "crossing-unproven",
+    });
+    expect(await current.awarded()).toEqual([]);
+  });
+  const historicalMonths = ["2026-08", "2026-09", "2026-10"] as const;
+
+  it("earns a first verification from its own historic observation and linked months, not from future or another owner's records", async () => {
+    const current = await seed(historicalMonths);
+    const other = await seed(historicalMonths);
+    const observed = await current.record(
+      12500,
+      "2026-11-14",
+      "2026-12-14T18:00:00Z",
+    );
+    await current.record(100000, "2026-12-16", "2026-12-14T18:10:00Z");
+    await Promise.all([
+      current.prove(historicalMonths[1]),
+      other.prove(historicalMonths[0]),
+    ]);
+    await current.prove(historicalMonths[2]);
+    await expect(current.verify()).resolves.toEqual({
+      status: "expenses-unverified",
+    });
+    await current.prove(historicalMonths[0]);
+
+    const statuses = (await Promise.all([current.verify(), current.verify()]))
+      .map(({ status }) => status)
+      .sort();
+    expect(statuses).toEqual(["already-earned", "earned"]);
+    expect(await current.awarded()).toEqual([
+      { recognition: "first-verified" },
+    ]);
+    expect(await other.awarded()).toEqual([]);
+    const evidence = await pool.query(
+      'SELECT "lastBalanceReferenceId" FROM reserve_achievement_verification_anchors WHERE "userId"=$1',
+      [current.owner],
+    );
+    expect(evidence.rows).toEqual([{ lastBalanceReferenceId: observed }]);
+    const preserved = await pool.query(
+      'SELECT FROM portfolio_objective_reference_batches WHERE "userId"=$1 AND "observedOn"=$2',
+      [current.owner, "2026-11-14"],
+    );
+    expect(preserved.rowCount).toBe(1);
+  });
+
+  it("does not anchor a historical shortfall, post-observation edit or identical post-edit balance", async () => {
+    const current = await seed(historicalMonths);
+    for (const month of historicalMonths) await current.prove(month);
+    await current.setGoal("55.00", 3, "2026-11-10T12:00:00Z");
+    await current.record(15000, "2026-11-14", "2026-11-14T12:00:00Z");
+    await expect(current.verify()).resolves.toEqual({
+      status: "below-threshold",
+    });
+
+    await current.setGoal("45.00", 3, "2026-11-16T12:00:00Z");
+    await expect(current.verify()).resolves.toEqual({
+      status: "crossing-unproven",
+    });
+    await current.record(15000, "2026-11-17", "2026-11-17T12:00:00Z");
+    await expect(current.verify()).resolves.toEqual({
+      status: "crossing-unproven",
+    });
+    expect(await current.awarded()).toEqual([]);
+    const evidence = await pool.query(
+      'SELECT FROM reserve_achievement_verification_anchors WHERE "userId"=$1',
+      [current.owner],
+    );
+    expect(evidence.rowCount).toBe(0);
+  });
+  it("grants once using only an explicitly saved, as-of positive expense baseline and an eligible dated balance", async () => {
+    const current = await seed([]);
+    await current.setGoal("50.00", null, "2026-11-13T12:00:00Z");
+    const observed = await current.record(
+      15000,
+      "2026-11-14",
+      "2026-12-14T18:00:00Z",
+    );
+    const statuses = (await Promise.all([current.verify(), current.verify()]))
+      .map(({ status }) => status)
+      .sort();
+    expect(statuses).toEqual(["already-earned", "earned"]);
+    expect(await current.awarded()).toEqual([
+      { recognition: "first-verified" },
+    ]);
+    const evidence = await pool.query(
+      'SELECT "lastBalanceReferenceId" FROM reserve_achievement_verification_anchors WHERE "userId"=$1',
+      [current.owner],
+    );
+    expect(evidence.rows).toEqual([{ lastBalanceReferenceId: observed }]);
+  });
+
+  it("does not use a lowered saved baseline and identical re-entered balance as evidence when no months were formally classified", async () => {
+    const current = await seed([]);
+    await current.setGoal("55.00", null, "2026-11-10T12:00:00Z");
+    await current.record(15000, "2026-11-14", "2026-11-14T12:00:00Z");
+    await expect(current.verify()).resolves.toEqual({
+      status: "below-threshold",
+    });
+    await current.setGoal("45.00", null, "2026-11-16T12:00:00Z");
+    await current.record(15000, "2026-11-17", "2026-11-17T12:00:00Z");
     await expect(current.verify()).resolves.toEqual({
       status: "crossing-unproven",
     });

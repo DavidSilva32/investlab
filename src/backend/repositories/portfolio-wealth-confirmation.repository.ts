@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { portfolioService } from "@/backend/services/portfolio.service";
 import type { AttestableWealthObservation } from "@/backend/services/wealth-observation-proof";
-import { requireDataOwnerId } from "@/infrastructure/auth/data-owner-context";
+import {
+  getDataOwnerId,
+  requireDataOwnerId,
+} from "@/infrastructure/auth/data-owner-context";
 import { getDatabaseClient } from "@/infrastructure/database/client";
 import {
   accountAchievements,
@@ -10,6 +13,7 @@ import {
 } from "@/infrastructure/database/schema";
 import {
   evaluateWealthMilestones,
+  evaluateRecordedWealthMilestones,
   type WealthCode,
 } from "@/lib/wealth-milestone-evidence";
 import { isEndedReviewMonth } from "@/lib/monthly-review-proof";
@@ -28,17 +32,19 @@ function isWealthCode(value: string): value is WealthCode {
 
 async function observed(
   owner: string,
-  month: string,
+  month: string | null,
   requestId?: string,
   tx?: Transaction,
+  recordedScope?: true,
 ) {
   let result: AttestableWealthObservation | null = null;
   const review = await portfolioService.getMonthlyReview(
     month,
     requestId,
-    true,
+    !recordedScope,
     {
       owner,
+      ...(recordedScope ? { recordedScope } : {}),
       capture: (proof) => {
         result = proof;
       },
@@ -171,6 +177,10 @@ export async function confirmWealthReview(
       },
       { isolationLevel: "repeatable read" },
     );
+  return retryWealthWrite(write);
+}
+
+async function retryWealthWrite<T>(write: () => Promise<T>): Promise<T> {
   try {
     return await write();
   } catch (error) {
@@ -191,4 +201,65 @@ export async function confirmWealthReview(
     // snapshot waited for the lock. Re-read the exact proof once.
     return write();
   }
+}
+
+/** Reconcile documented InvestLab holdings without attestations or scope writes. */
+export async function reconcileExistingWealthReviewForAchievements(
+  owner: string,
+  requestId?: string,
+): Promise<{ earned: boolean }> {
+  if (!owner || getDataOwnerId() !== owner) return { earned: false };
+  const today = todayInSaoPaulo();
+  return retryWealthWrite(() =>
+    getDatabaseClient().transaction(
+      async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtext(${owner}),hashtext('achievement-wealth'))`,
+        );
+        const { review, proof } = await observed(
+          owner,
+          null,
+          requestId,
+          tx,
+          true,
+        );
+        if (!proof || proof.observation.referenceDate > today)
+          return { earned: false };
+        const previousPeriod = review.availablePeriods[1];
+        const preceding =
+          previousPeriod && review.valuationMethodCoverage === "equivalent"
+            ? (await observed(owner, previousPeriod, requestId, tx, true)).proof
+            : null;
+        const earned = await tx
+          .select({ code: accountAchievements.code })
+          .from(accountAchievements)
+          .where(eq(accountAchievements.userId, owner));
+        const awards = evaluateRecordedWealthMilestones({
+          owner,
+          current: { ...proof.observation, coverage: "verified-recorded" },
+          previous: preceding
+            ? { ...preceding.observation, coverage: "verified-recorded" }
+            : null,
+          earned: earned.map(({ code }) => code).filter(isWealthCode),
+          evaluatedOn: today,
+        });
+        if (!awards.length) return { earned: false };
+
+        const inserted = await tx
+          .insert(accountAchievements)
+          .values(
+            awards.map(({ code, recognition }) => ({
+              userId: owner,
+              code,
+              recognition,
+              deliveryKey: code === awards.at(-1)!.code ? null : randomUUID(),
+            })),
+          )
+          .onConflictDoNothing()
+          .returning({ code: accountAchievements.code });
+        return { earned: inserted.length > 0 };
+      },
+      { isolationLevel: "repeatable read" },
+    ),
+  );
 }

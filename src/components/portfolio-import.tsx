@@ -1,5 +1,6 @@
 "use client";
 
+import { notifyAchievementEvidenceUpdated } from "@/components/achievements/use-automatic-achievement-evaluation";
 import { useRef, useState } from "react";
 import Image from "next/image";
 import {
@@ -185,6 +186,7 @@ type Item = {
 };
 type MutationResponse = {
   message?: string;
+  positionEvidenceChanged?: boolean;
   positionChangeSummary?: B3PositionSnapshotComparison;
 };
 type ConfirmationItem = Item & { preview: Preview };
@@ -197,6 +199,7 @@ type ConfirmationResult =
       status: "success";
       item: ConfirmationItem;
       message: string;
+      positionEvidenceChanged?: boolean;
       positionChangeSummary?: B3PositionSnapshotComparison;
     }
   | {
@@ -410,6 +413,7 @@ export function PortfolioImport({
           status: "success" as const,
           item,
           message: getApiMessage(response, "Arquivo importado com sucesso."),
+          positionEvidenceChanged: response.positionEvidenceChanged,
           ...(response.positionChangeSummary
             ? { positionChangeSummary: response.positionChangeSummary }
             : {}),
@@ -522,6 +526,12 @@ export function PortfolioImport({
         toast.warning("Atualização parcial. Veja os detalhes abaixo.");
       else toast.success("Atualização concluída.");
       window.dispatchEvent(new Event("portfolio:updated"));
+      if (
+        importedByType.positions.some(
+          ({ positionEvidenceChanged }) => positionEvidenceChanged === true,
+        )
+      )
+        notifyAchievementEvidenceUpdated();
       onConfirmed?.();
       if (importedByType.proventos.length)
         window.dispatchEvent(new Event("proventos:updated"));

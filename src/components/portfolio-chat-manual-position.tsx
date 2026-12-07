@@ -1,5 +1,6 @@
 "use client";
 
+import { notifyAchievementEvidenceUpdated } from "@/components/achievements/use-automatic-achievement-evaluation";
 import { useRef, useState, type FormEvent } from "react";
 import { Check, LoaderCircle, Send, X } from "lucide-react";
 import { toast } from "sonner";
@@ -385,6 +386,7 @@ export function PortfolioChatManualPosition({
       }
       toast.success(getApiMessage(body, "Posição adicionada."));
       window.dispatchEvent(new Event("portfolio:updated"));
+      notifyAchievementEvidenceUpdated();
       setStep("submitted");
       addLine(
         "assistant",

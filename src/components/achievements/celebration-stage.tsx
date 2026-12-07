@@ -40,7 +40,7 @@ export function CelebrationStage({
   } = achievementCatalog[achievement];
   const title =
     achievement === "reserve-lighthouse" && recognition === "first-verified"
-      ? "Você já conquistou sua reserva"
+      ? "Sua reserva já atingiu a meta registrada"
       : publicTitle;
   const [phase, setPhase] = useState<"opening" | "revealed" | "final">(
     "opening",

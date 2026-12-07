@@ -1351,6 +1351,8 @@ export class ImportRepository {
         const existing = positionsBySnapshot.get(position.snapshotId) ?? [];
         existing.push({
           label: position.assetCode?.trim() || position.product.trim(),
+          product: position.product,
+          assetCode: position.assetCode,
           reconciliationAssetKey: getEmergencyReserveAssetKey(position),
           identity: position.assetCode?.trim()
             ? JSON.stringify([

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   evaluateWealthMilestones,
+  evaluateRecordedWealthMilestones,
   type WealthObservation,
 } from "@/lib/wealth-milestone-evidence";
 
@@ -184,5 +185,73 @@ describe("verified wealth shadow contract", () => {
         previous: { kind: "prior", observation: { ...older, ...change } },
       }),
     ).toEqual({ status: "blocked", reason: "incomparable" });
+  });
+});
+
+describe("recorded InvestLab scope", () => {
+  const scoped: WealthObservation = {
+    ...current,
+    coverage: "verified-recorded",
+  };
+  it("rejects unverified, invalid-date and future observations", () => {
+    for (const [observation, evaluatedOn] of [
+      [current, "2026-12-06"],
+      [scoped, "not-a-date"],
+      [scoped, "2026-11-29"],
+    ] as const) {
+      expect(
+        evaluateRecordedWealthMilestones({
+          owner: scoped.owner,
+          current: observation,
+          previous: null,
+          evaluatedOn,
+          earned: [],
+        }),
+      ).toEqual([]);
+    }
+  });
+
+  it("distinguishes a proved crossing from known thresholds already reached", () => {
+    const previous: WealthObservation = {
+      ...older,
+      coverage: "verified-recorded",
+      expectedPositions: 1,
+      displayedValueCents: 2_000_000n,
+      positions: [
+        {
+          ...scoped.positions[0]!,
+          valueCents: 2_000_000n,
+          valuationDate: olderDate,
+        },
+      ],
+    };
+    expect(
+      evaluateRecordedWealthMilestones({
+        owner: scoped.owner,
+        current: scoped,
+        previous,
+        evaluatedOn: "2026-12-06",
+        earned: [],
+      }),
+    ).toEqual([
+      { code: "wealth-10000", recognition: "first-verified" },
+      { code: "wealth-50000", recognition: "crossing" },
+      { code: "wealth-100000", recognition: "crossing" },
+    ]);
+    for (const uncomparable of [
+      { ...previous, coverage: "unknown" as const },
+      { ...previous, scopeVersion: "changed" },
+      { ...previous, observationId: scoped.observationId },
+    ]) {
+      expect(
+        evaluateRecordedWealthMilestones({
+          owner: scoped.owner,
+          current: scoped,
+          previous: uncomparable,
+          evaluatedOn: "2026-12-06",
+          earned: ["wealth-10000", "wealth-50000"],
+        }),
+      ).toEqual([{ code: "wealth-100000", recognition: "first-verified" }]);
+    }
   });
 });

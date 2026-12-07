@@ -132,6 +132,8 @@ describe("import repository position snapshot history", () => {
         positions: [
           {
             label: "CDB123",
+            product: "CDB",
+            assetCode: "CDB123",
             reconciliationAssetKey: expect.stringMatching(/^v1:[a-f0-9]{64}$/),
             identity: '["CDB123","CDB","BANCO A","EMISSOR A"]',
             totalValue: "12.34",
@@ -139,6 +141,8 @@ describe("import repository position snapshot history", () => {
           },
           {
             label: "DEB123",
+            product: "Debênture",
+            assetCode: "DEB123",
             reconciliationAssetKey: expect.stringMatching(/^v1:[a-f0-9]{64}$/),
             identity: '["DEB123","DEBÊNTURE",null,null]',
             totalValue: "15.00",
@@ -146,6 +150,8 @@ describe("import repository position snapshot history", () => {
           },
           {
             label: "LCI",
+            product: "LCI",
+            assetCode: null,
             reconciliationAssetKey: expect.stringMatching(/^v1:[a-f0-9]{64}$/),
             identity:
               '["LCI","BANCO B","EMISSOR B",null,null,"2025-02-01","2027-02-01"]',
@@ -154,6 +160,8 @@ describe("import repository position snapshot history", () => {
           },
           {
             label: "LCI CDI",
+            product: "LCI CDI",
+            assetCode: null,
             reconciliationAssetKey: expect.stringMatching(/^v1:[a-f0-9]{64}$/),
             identity:
               '["LCI CDI","BANCO C","EMISSOR C","CDI","POS","2025-03-01","2027-03-01"]',
@@ -162,6 +170,8 @@ describe("import repository position snapshot history", () => {
           },
           {
             label: "Produto sem identidade",
+            product: "Produto sem identidade",
+            assetCode: null,
             reconciliationAssetKey: expect.stringMatching(/^v1:[a-f0-9]{64}$/),
             identity: null,
             totalValue: null,
