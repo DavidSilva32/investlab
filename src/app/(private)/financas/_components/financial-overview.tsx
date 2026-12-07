@@ -648,10 +648,8 @@ export function FinancialOverview() {
                           <span className="invisible">—</span>
                           <Skeleton className="absolute inset-x-0 top-1/2 h-4 -translate-y-1/2" />
                         </div>
-                      ) : value == null ? (
-                        "Sem registro"
                       ) : (
-                        money(value)
+                        money(value ?? null)
                       )}
                     </div>
                   </CardContent>
