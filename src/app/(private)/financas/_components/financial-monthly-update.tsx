@@ -152,7 +152,7 @@ export function FinancialMonthlyUpdate({
               className="mx-4 mb-4 min-h-11 shrink-0 sm:self-end"
               onClick={() => setB3Open(false)}
             >
-              Voltar ao fechamento
+              Voltar ao mês
             </Button>
           </SheetContent>
         </Sheet>

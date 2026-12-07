@@ -3,7 +3,7 @@
   "buildCommand": "node scripts/vercel-build.mjs",
   "git": {
     "deploymentEnabled": {
-      "fix/financas-detalhes-fechamento": false
+      "fix/financas-resumo-pagamentos": false
     }
   },
   "crons": [

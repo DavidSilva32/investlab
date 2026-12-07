@@ -1,7 +1,12 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, CalendarClock, ChevronDown } from "lucide-react";
+import {
+  ArrowRight,
+  CalendarClock,
+  ChevronDown,
+  CircleAlert,
+} from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,8 +21,10 @@ import {
   type FinancialBill,
   type FinancialBills,
 } from "@/lib/financial-bills";
+import { decimalToCents, formatCurrencyCents } from "@/lib/portfolio-money";
 import { queryKeys } from "@/lib/query-keys";
-import { formatCurrency } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const dayLabel = new Intl.DateTimeFormat("pt-BR", {
   dateStyle: "short",
@@ -29,7 +36,7 @@ const previewCount = 3;
 
 function BillRows({ bills }: { bills: FinancialBill[] }) {
   return (
-    <ul className="divide-y">
+    <ul className="divide-y divide-border/60">
       {bills.map((bill) => (
         <li key={`${bill.source}:${bill.id}:${bill.dueDate}`}>
           <Link
@@ -41,14 +48,14 @@ function BillRows({ bills }: { bills: FinancialBill[] }) {
                 {bill.description}
               </span>
               <span className="text-xs text-muted-foreground">
-                {formatDate(bill.dueDate)}
+                Vencimento: {formatDate(bill.dueDate)}
                 {bill.source === "recurrence" ? " · Recorrência prevista" : ""}
               </span>
             </span>
             <span className="shrink-0 text-right tabular-nums">
               {bill.amount === null
                 ? "Sem valor"
-                : formatCurrency(Number(bill.amount))}
+                : formatCurrencyCents(decimalToCents(bill.amount))}
             </span>
             <ArrowRight
               aria-hidden="true"
@@ -61,14 +68,85 @@ function BillRows({ bills }: { bills: FinancialBill[] }) {
   );
 }
 
+function BillMetric({
+  title,
+  bills,
+  overdue,
+  limit,
+  heading = false,
+}: {
+  title: string;
+  bills: FinancialBill[];
+  overdue: boolean;
+  limit: string;
+  heading?: boolean;
+}) {
+  const amounts = bills.map((bill) => decimalToCents(bill.amount));
+  const known = amounts.filter((amount) => amount !== null);
+  const missing = amounts.length - known.length;
+  const total = known.reduce((sum, amount) => sum + amount, 0n);
+  const isOverdue = overdue && bills.length > 0;
+  const hasPredictions = bills.some((bill) => bill.source === "recurrence");
+  const Icon = overdue ? CircleAlert : CalendarClock;
+  const Title = heading ? "h3" : "span";
+  return (
+    <div
+      className={cn(
+        "min-w-0 rounded-xl border bg-muted/25 px-3 py-2.5",
+        isOverdue && "border-status-danger/30 bg-status-danger/5",
+      )}
+    >
+      <Title className="flex items-center gap-2 text-sm font-semibold">
+        <Icon
+          aria-hidden="true"
+          className={cn(
+            "size-4 shrink-0",
+            isOverdue ? "text-status-danger" : "text-primary",
+          )}
+        />
+        {title}
+      </Title>
+      <p className="mt-1 break-words text-xl leading-tight font-semibold tabular-nums">
+        {bills.length === 0
+          ? "Nenhuma conta"
+          : known.length === 0
+            ? "Sem valor informado"
+            : formatCurrencyCents(total)}
+      </p>
+      <p className="mt-0.5 text-xs text-muted-foreground">
+        {bills.length > 0 && (
+          <>
+            {bills.length} {bills.length === 1 ? "conta" : "contas"} ·{" "}
+          </>
+        )}
+        {overdue ? "Desde" : "Até"} {formatDate(limit)}
+      </p>
+      {hasPredictions && (
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          Inclui recorrências previstas
+        </p>
+      )}
+      {missing > 0 && known.length > 0 && (
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          Subtotal informado · {missing} sem valor
+        </p>
+      )}
+    </div>
+  );
+}
+
 function BillGroup({
   title,
   bills,
   wide,
+  overdue,
+  limit,
 }: {
   title: string;
   bills: FinancialBill[];
   wide: boolean;
+  overdue: boolean;
+  limit: string;
 }) {
   if (!bills.length) return null;
   const hiddenCount = bills.length - previewCount;
@@ -81,15 +159,15 @@ function BillGroup({
           : "min-w-0"
       }
     >
-      <h3
-        className={
-          twoColumns
-            ? "text-sm font-semibold xl:col-span-2"
-            : "text-sm font-semibold"
-        }
-      >
-        {title}
-      </h3>
+      <div className={cn("mb-1.5", twoColumns && "xl:col-span-2")}>
+        <BillMetric
+          title={title}
+          bills={bills}
+          overdue={overdue}
+          limit={limit}
+          heading
+        />
+      </div>
       <BillRows bills={bills.slice(0, previewCount)} />
       {hiddenCount > 0 && (
         <>
@@ -118,29 +196,34 @@ function BillGroup({
   );
 }
 
-function BillCounts({ overdue, upcoming }: FinancialBills) {
+function BillCounts({
+  overdue,
+  upcoming,
+  overdueSince,
+  through,
+}: FinancialBills) {
   return (
     <>
-      <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
-        <div className="min-w-0">
-          <dt className="mobile-key-detail">Vencidas</dt>
-          <dd className="text-lg font-semibold tabular-nums">
-            {overdue.length}
-          </dd>
-        </div>
-        <div className="min-w-0">
-          <dt className="mobile-key-detail">Hoje e próximos 7 dias</dt>
-          <dd className="text-lg font-semibold tabular-nums">
-            {upcoming.length}
-          </dd>
-        </div>
-      </dl>
-      <Link
-        href="/financas#contas-a-pagar"
-        className="inline-flex min-h-11 items-center gap-2 rounded px-1 text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
-      >
-        Ver contas a pagar <ArrowRight aria-hidden="true" className="size-4" />
-      </Link>
+      <div className="grid grid-cols-2 gap-2">
+        <BillMetric
+          title="Vencidas"
+          bills={overdue}
+          overdue
+          limit={overdueSince}
+        />
+        <BillMetric
+          title="Hoje e próximos 7 dias"
+          bills={upcoming}
+          overdue={false}
+          limit={through}
+        />
+      </div>
+      <Button asChild size="sm" variant="outline" className="min-h-11">
+        <Link href="/financas#contas-a-pagar">
+          Ver contas a pagar{" "}
+          <ArrowRight aria-hidden="true" className="size-4" />
+        </Link>
+      </Button>
     </>
   );
 }
@@ -165,7 +248,7 @@ export function DashboardBillsCard({
 
   return (
     <section aria-labelledby="dashboard-bills-title" {...detailAnchor}>
-      <Card>
+      <Card className="border-primary/20 bg-gradient-to-br from-primary/5 via-card to-card">
         <CardContent className="space-y-3 p-4 sm:p-5">
           <h2
             id="dashboard-bills-title"
@@ -175,9 +258,11 @@ export function DashboardBillsCard({
             Contas a pagar
           </h2>
           {bills.isPending ? (
-            <p role="status" className="text-sm text-muted-foreground">
-              Carregando contas…
-            </p>
+            <div role="status" className="grid grid-cols-2 gap-2">
+              <span className="sr-only">Carregando contas…</span>
+              <Skeleton aria-hidden="true" className="h-16" />
+              <Skeleton aria-hidden="true" className="h-16" />
+            </div>
           ) : bills.isError ? (
             <div className="flex flex-wrap items-center gap-2">
               <p role="alert" className="text-sm text-destructive">
@@ -195,12 +280,6 @@ export function DashboardBillsCard({
             </div>
           ) : (
             <>
-              {variant === "details" && (
-                <p className="text-xs text-muted-foreground">
-                  Vencidas desde {formatDate(bills.data.overdueSince)} · A
-                  vencer até {formatDate(bills.data.through)}
-                </p>
-              )}
               {!bills.data.overdue.length && !bills.data.upcoming.length ? (
                 <p className="text-sm text-muted-foreground">
                   Nenhuma conta pendente nesse período.
@@ -219,11 +298,15 @@ export function DashboardBillsCard({
                     title="Vencidas"
                     bills={bills.data.overdue}
                     wide={!bills.data.upcoming.length}
+                    overdue
+                    limit={bills.data.overdueSince}
                   />
                   <BillGroup
                     title="Hoje e próximos 7 dias"
                     bills={bills.data.upcoming}
                     wide={!bills.data.overdue.length}
+                    overdue={false}
+                    limit={bills.data.through}
                   />
                 </div>
               )}

@@ -107,7 +107,7 @@ async function page() {
     </QueryClientProvider>,
   );
   const disclosure = screen.getByRole<HTMLButtonElement>("button", {
-    name: "Detalhes da conferência",
+    name: "Conferir extratos",
   });
   await waitFor(() => expect(disclosure.disabled).toBe(false));
   expect(scope.bank).toBeUndefined();
@@ -157,6 +157,9 @@ describe("same-session validated bank proof handoff", () => {
 
     const old = receipt("2026-09");
     act(() => scope.importer?.onReview(review, old));
+    act(() => scope.importer?.onOpenChange(false));
+    fireEvent.click(screen.getByRole("button", { name: "Conferir extratos" }));
+    await waitFor(() => expect(scope.bank?.confirmation).toBeDefined());
     expect(read()).toBeNull();
     act(() => scope.bank?.confirmation?.onFirstConfirmed?.(old.account));
     expect(read()).toBeNull();

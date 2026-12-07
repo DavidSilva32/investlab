@@ -6,7 +6,6 @@ import {
   type FinancialEntryDraft,
 } from "@/app/(private)/financas/_components/financial-entry-dialog";
 import { FinancialEntriesTable } from "@/app/(private)/financas/_components/financial-entries-table";
-import { latestRecordedEntryDate } from "@/lib/financial-close-evidence";
 import type { ImportedReviewStatement } from "./financial-review-reuse";
 import { FinancialMonthlyUpdate } from "./financial-monthly-update";
 import { sourceScopeKey } from "@/lib/financial-source-scope";
@@ -17,7 +16,14 @@ import {
   notifyAchievementsUpdated,
   useAchievementExperience,
 } from "@/components/achievements/achievement-host";
-import { FinancialMonthlyClose } from "@/app/(private)/financas/_components/financial-monthly-close";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { DashboardBillsCard } from "@/app/(private)/_components/dashboard-bills-card";
 import { FinancialHistory } from "@/app/(private)/financas/_components/financial-history";
 import {
@@ -41,6 +47,7 @@ import {
   CalendarClock,
   Download,
   FileSpreadsheet,
+  ListChecks,
   Plus,
   X,
 } from "lucide-react";
@@ -333,6 +340,7 @@ export function FinancialOverview() {
     searchParams.get("gerenciar") === "recorrencias",
   );
   const [statementImportOpen, setStatementImportOpen] = useState(false);
+  const [statementReviewOpen, setStatementReviewOpen] = useState(false);
   const [reviewImportMonth, setReviewImportMonth] = useState<string | null>(
     null,
   );
@@ -594,50 +602,181 @@ export function FinancialOverview() {
           <p role="status" className="sr-only">
             {monthLoading ? "Carregando os dados deste mês…" : ""}
           </p>
-          <div
-            className="grid grid-cols-1 gap-3 sm:grid-cols-3"
-            aria-busy={monthLoading}
+          <section
+            aria-labelledby="finance-month-summary"
+            className="space-y-3"
           >
-            {[
-              {
-                label: "Entradas realizadas",
-                value: data?.summary.realizedIncome,
-                tone: "text-status-success border-l-status-success",
-              },
-              {
-                label: "Saídas realizadas",
-                value: data?.summary.realizedExpenses,
-                tone: "text-status-danger border-l-status-danger",
-              },
-              {
-                label: "Resultado do período",
-                value: data?.summary.recordedBalance,
-                tone:
-                  Number(data?.summary.recordedBalance) < 0
-                    ? "text-status-danger border-l-status-danger"
-                    : "text-foreground border-l-border",
-              },
-            ].map(({ label, value, tone }) => (
-              <Card key={label} className={`border-l-2 ${tone}`}>
-                <CardContent className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-3 py-2.5 sm:block sm:p-4">
-                  <p className="text-sm opacity-85">{label}</p>
-                  <div className="text-lg font-semibold tabular-nums sm:mt-2 sm:text-2xl">
-                    {monthLoading ? (
-                      <div
-                        aria-hidden="true"
-                        className="relative w-24 max-w-full"
-                      >
-                        <span className="invisible">—</span>
-                        <Skeleton className="absolute inset-x-0 top-1/2 h-4 -translate-y-1/2" />
-                      </div>
-                    ) : (
-                      money(value as string | null)
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+            <h3 id="finance-month-summary" className="text-base font-semibold">
+              Resumo do mês
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              Lançamentos registrados, não saldo bancário.
+            </p>
+            <div
+              className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+              aria-busy={monthLoading}
+            >
+              {[
+                {
+                  label: "Entradas realizadas",
+                  value: data?.summary.realizedIncome,
+                  tone: "text-status-success border-l-status-success",
+                },
+                {
+                  label: "Saídas realizadas",
+                  value: data?.summary.realizedExpenses,
+                  tone: "text-status-danger border-l-status-danger",
+                },
+                {
+                  label: "Resultado do período",
+                  value: data?.summary.recordedBalance,
+                  tone:
+                    Number(data?.summary.recordedBalance) < 0
+                      ? "text-status-danger border-l-status-danger"
+                      : "text-foreground border-l-border",
+                },
+              ].map(({ label, value, tone }) => (
+                <Card key={label} className={`border-l-2 ${tone}`}>
+                  <CardContent className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-3 py-2.5 sm:block sm:p-4">
+                    <p className="text-sm opacity-85">{label}</p>
+                    <div className="text-lg font-semibold tabular-nums sm:mt-2 sm:text-2xl">
+                      {monthLoading ? (
+                        <div
+                          aria-hidden="true"
+                          className="relative w-24 max-w-full"
+                        >
+                          <span className="invisible">—</span>
+                          <Skeleton className="absolute inset-x-0 top-1/2 h-4 -translate-y-1/2" />
+                        </div>
+                      ) : (
+                        money(value ?? null)
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+            {canEdit && (
+              <div className="flex flex-wrap items-center gap-2">
+                <FinancialMonthlyUpdate
+                  month={month}
+                  onBankImport={() => {
+                    setReviewImportMonth(month);
+                    setStatementImportOpen(true);
+                  }}
+                />
+                <Dialog
+                  open={statementReviewOpen}
+                  onOpenChange={setStatementReviewOpen}
+                >
+                  <DialogTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="min-h-11"
+                      disabled={monthLoading}
+                    >
+                      <ListChecks aria-hidden="true" />
+                      Conferir extratos
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
+                    <DialogHeader>
+                      <DialogTitle>Conferir extratos</DialogTitle>
+                      <DialogDescription>
+                        {monthLabel(month)} · confira o que está registrado.
+                      </DialogDescription>
+                    </DialogHeader>
+                    <FinancialAccountReconciliation
+                      key={JSON.stringify([
+                        "bank-reconciliation",
+                        ownScope,
+                        month,
+                      ])}
+                      month={month}
+                      disabled={monthLoading}
+                      entries={allEntries}
+                      confirmation={
+                        ownScope &&
+                        achievements &&
+                        overview.isSuccess &&
+                        data?.month === month
+                          ? {
+                              ownerScope: ownScope,
+                              importedStatement:
+                                importedStatement?.owner === ownScope &&
+                                importedStatement.month === month
+                                  ? importedStatement
+                                  : null,
+                              onDiscardImportedStatement: () =>
+                                setImportedStatement(null),
+                              onFirstConfirmed: (account) => {
+                                setImportedStatement((previous) =>
+                                  previous?.owner === ownScope &&
+                                  previous.month === month &&
+                                  previous.account
+                                    .trim()
+                                    .toLocaleLowerCase("pt-BR") ===
+                                    account.trim().toLocaleLowerCase("pt-BR")
+                                    ? null
+                                    : previous,
+                                );
+                                notifyAchievementsUpdated();
+                                void client.invalidateQueries({
+                                  queryKey: sourceScopeKey(ownScope, month),
+                                });
+                              },
+                              monthInProgress: month >= monthNow(),
+                              onBankImport: () => {
+                                setStatementReviewOpen(false);
+                                setReviewImportMonth(month);
+                                setStatementImportOpen(true);
+                              },
+                            }
+                          : undefined
+                      }
+                    />
+                    {ownScope &&
+                      achievements &&
+                      overview.isSuccess &&
+                      data?.month === month &&
+                      month < monthNow() && (
+                        <FinancialSourceScopePanel
+                          key={JSON.stringify([
+                            "financial-source-scope",
+                            ownScope,
+                            month,
+                          ])}
+                          month={month}
+                          owner={ownScope}
+                        />
+                      )}
+                    {ownScope &&
+                      achievements &&
+                      overview.isSuccess &&
+                      data?.month === month &&
+                      month < monthNow() &&
+                      data.categoryContributions && (
+                        <FinancialPaidEssentialReview
+                          key={JSON.stringify([
+                            "paid-essential-review",
+                            ownScope,
+                            month,
+                          ])}
+                          month={month}
+                          expenses={data.categoryContributions.expenses}
+                          realizedEntries={allEntries}
+                          pendingReconciliation={Boolean(
+                            data.transferCandidates?.length ||
+                            data.reversalReviews?.length,
+                          )}
+                        />
+                      )}
+                  </DialogContent>
+                </Dialog>
+              </div>
+            )}
+          </section>
           {canEdit && month === monthNow() && (data || ownScope) && (
             <DashboardBillsCard />
           )}
@@ -940,120 +1079,6 @@ export function FinancialOverview() {
               />
             )}
           </section>
-          <FinancialMonthlyClose
-            key={`close:${month}`}
-            month={month}
-            monthInProgress={month >= monthNow()}
-            summary={data?.summary}
-            expenses={data?.categoryBreakdown?.expenses ?? []}
-            previous={data?.previousExpenseBreakdown}
-            lastRegisteredOn={latestRecordedEntryDate(month, allEntries)}
-            declaredStatementPeriods={data?.declaredStatementPeriods}
-            updateAction={
-              canEdit && (
-                <FinancialMonthlyUpdate
-                  month={month}
-                  onBankImport={() => {
-                    setReviewImportMonth(month);
-                    setStatementImportOpen(true);
-                  }}
-                />
-              )
-            }
-            reviewActions={
-              canEdit && (
-                <>
-                  <FinancialAccountReconciliation
-                    key={JSON.stringify([
-                      "bank-reconciliation",
-                      ownScope,
-                      month,
-                    ])}
-                    month={month}
-                    disabled={monthLoading}
-                    entries={allEntries}
-                    confirmation={
-                      ownScope &&
-                      achievements &&
-                      overview.isSuccess &&
-                      data?.month === month
-                        ? {
-                            ownerScope: ownScope,
-                            importedStatement:
-                              importedStatement?.owner === ownScope &&
-                              importedStatement.month === month
-                                ? importedStatement
-                                : null,
-                            onDiscardImportedStatement: () =>
-                              setImportedStatement(null),
-                            onFirstConfirmed: (account) => {
-                              setImportedStatement((previous) =>
-                                previous?.owner === ownScope &&
-                                previous.month === month &&
-                                previous.account
-                                  .trim()
-                                  .toLocaleLowerCase("pt-BR") ===
-                                  account.trim().toLocaleLowerCase("pt-BR")
-                                  ? null
-                                  : previous,
-                              );
-                              notifyAchievementsUpdated();
-                              void client.invalidateQueries({
-                                queryKey: sourceScopeKey(ownScope, month),
-                              });
-                            },
-                            monthInProgress: month >= monthNow(),
-                            onBankImport: () => {
-                              setReviewImportMonth(month);
-                              setStatementImportOpen(true);
-                            },
-                          }
-                        : undefined
-                    }
-                  />
-                  {ownScope &&
-                    achievements &&
-                    overview.isSuccess &&
-                    data?.month === month &&
-                    month < monthNow() && (
-                      <FinancialSourceScopePanel
-                        key={JSON.stringify([
-                          "financial-source-scope",
-                          ownScope,
-                          month,
-                        ])}
-                        month={month}
-                        owner={ownScope}
-                      />
-                    )}
-                  {ownScope &&
-                    achievements &&
-                    overview.isSuccess &&
-                    data?.month === month &&
-                    month < monthNow() &&
-                    data.categoryContributions && (
-                      <FinancialPaidEssentialReview
-                        key={JSON.stringify([
-                          "paid-essential-review",
-                          ownScope,
-                          month,
-                        ])}
-                        month={month}
-                        expenses={data.categoryContributions.expenses}
-                        realizedEntries={allEntries}
-                        pendingReconciliation={Boolean(
-                          data.transferCandidates?.length ||
-                          data.reversalReviews?.length,
-                        )}
-                      />
-                    )}
-                </>
-              )
-            }
-            hasReviewItems={Boolean(
-              data?.transferCandidates?.length || data?.reversalReviews?.length,
-            )}
-          />
           <FinancialMonthlyPortfolioReview
             month={month}
             loadingOverview={monthLoading}
