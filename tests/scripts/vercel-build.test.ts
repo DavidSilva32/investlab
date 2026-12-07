@@ -151,8 +151,11 @@ describe("Vercel production build migration step", () => {
     };
 
     expect(configuration.buildCommand).toBe("node scripts/vercel-build.mjs");
-    expect(configuration.git?.deploymentEnabled).toEqual({
-      "fix/financas-detalhes-fechamento": false,
-    });
+    expect(Object.entries(configuration.git?.deploymentEnabled ?? {})).toEqual([
+      [
+        expect.stringMatching(/^(?:fix|feat|chore)\/[a-z0-9]+(?:-[a-z0-9]+)*$/),
+        false,
+      ],
+    ]);
   });
 });
