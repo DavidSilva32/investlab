@@ -5,6 +5,7 @@ import {
   confirmWealthReview,
   getWealthReview,
   reconcileExistingWealthReviewForAchievements,
+  readRecordedWealthProgress,
 } from "@/backend/repositories/portfolio-wealth-confirmation.repository";
 import { manualPortfolioPositionService } from "@/backend/services/manual-portfolio-position.service";
 import { reserveAchievementRepository } from "@/backend/repositories/reserve-achievement.repository";
@@ -90,7 +91,7 @@ describe.skipIf(!db)("wealth confirmation in isolated PostgreSQL", () => {
     const a = await seed();
     const unrelated = await seed();
     const today = todayInSaoPaulo();
-    await importClose(a.owner, today.slice(0, 7), "60000", "FECHAMENTO", today);
+    await importClose(a.owner, monthBefore(today, 1), "60000", "INFORMADO");
     await a.asOwner(() =>
       manualPortfolioPositionService.create({
         product: "Posição manual fictícia",
@@ -107,6 +108,9 @@ describe.skipIf(!db)("wealth confirmation in isolated PostgreSQL", () => {
         reconcileExistingWealthReviewForAchievements(a.owner),
       ),
     ).toEqual({ earned: false });
+    expect(await a.asOwner(() => readRecordedWealthProgress(a.owner))).toBe(
+      8_000_000n,
+    );
     const reconcile = () =>
       a.asOwner(() => reconcileExistingWealthReviewForAchievements(a.owner));
     const results = await Promise.all([reconcile(), reconcile()]);
@@ -124,15 +128,30 @@ describe.skipIf(!db)("wealth confirmation in isolated PostgreSQL", () => {
       "wealth-10000",
       "wealth-50000",
     ]);
+    const claims = [];
+    for (let index = 0; index < 2; index++) {
+      claims.push(
+        await a.asOwner(() => reserveAchievementRepository.claim(randomUUID())),
+      );
+    }
     expect(
-      await a.asOwner(() => reserveAchievementRepository.claim(randomUUID())),
-    ).toEqual({ achievement: "wealth-50000", recognition: "first-verified" });
+      claims.every(
+        (claim) =>
+          "recognition" in claim && claim.recognition === "first-verified",
+      ),
+    ).toBe(true);
+    expect(claims.map(({ achievement }) => achievement)).toEqual([
+      "wealth-50000",
+      "wealth-10000",
+    ]);
+    expect(claims[0]).toMatchObject({ morePending: true });
+    expect(claims[1]).not.toHaveProperty("morePending");
     expect(
       await a.asOwner(() => reserveAchievementRepository.claim(randomUUID())),
     ).toEqual({ achievement: null });
   });
 
-  it("keeps a direct high first verification idempotent and queues only the biggest scene", async () => {
+  it("keeps a direct high first verification idempotent and queues every new level", async () => {
     const a = await seed();
     const unrelated = await seed();
     await importClose(a.owner, period, "125000");
@@ -157,9 +176,23 @@ describe.skipIf(!db)("wealth confirmation in isolated PostgreSQL", () => {
       "wealth-100000",
       "wealth-50000",
     ]);
+    const claims = [];
+    for (let index = 0; index < 3; index++) {
+      claims.push(
+        await a.asOwner(() => reserveAchievementRepository.claim(randomUUID())),
+      );
+    }
     expect(
-      await a.asOwner(() => reserveAchievementRepository.claim(randomUUID())),
-    ).toEqual({ achievement: "wealth-100000", recognition: "first-verified" });
+      claims.every(
+        (claim) =>
+          "recognition" in claim && claim.recognition === "first-verified",
+      ),
+    ).toBe(true);
+    expect(claims.map(({ achievement }) => achievement)).toEqual([
+      "wealth-100000",
+      "wealth-50000",
+      "wealth-10000",
+    ]);
     expect(
       await a.asOwner(() => reserveAchievementRepository.claim(randomUUID())),
     ).toEqual({ achievement: null });

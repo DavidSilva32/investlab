@@ -1,5 +1,6 @@
 import {
   buildAttestableWealthObservation,
+  buildAssembledWealthObservation,
   type AttestableWealthObservation,
 } from "./wealth-observation-proof";
 import {
@@ -543,12 +544,25 @@ export function calculateMonthlyPortfolioReview(
   proof?: {
     owner: string;
     recordedScope?: boolean;
+    assembleAsOf?: string;
     capture: (proof: AttestableWealthObservation | null) => void;
   },
 ): MonthlyPortfolioReview {
   const datedSnapshots = snapshots.filter((snapshot) =>
     validReferenceDate(snapshot.referenceDate),
   );
+  if (proof?.assembleAsOf) {
+    proof.capture(
+      buildAssembledWealthObservation({
+        owner: proof.owner,
+        today: proof.assembleAsOf,
+        snapshot:
+          [...datedSnapshots].sort(latestFirst)[0] ?? snapshots[0] ?? null,
+        manual: currentManualPositions,
+        events: reconciliationEvents,
+      }),
+    );
+  }
   const validManualObservations = manualObservations.filter((observation) =>
     Number.isFinite(timestamp(observation.recordedAt)),
   );
@@ -648,7 +662,7 @@ export function calculateMonthlyPortfolioReview(
         ),
       }
     : {};
-  if (proof) {
+  if (proof && !proof.assembleAsOf) {
     const effectiveDate =
       currentSnapshot?.referenceDate ?? current.referenceDate;
     const imported = currentSnapshot?.positions ?? [];

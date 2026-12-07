@@ -6,6 +6,7 @@ import {
   Compass,
   Layers,
   Lightbulb,
+  LockKeyhole,
   Play,
   Sparkles,
 } from "lucide-react";
@@ -13,10 +14,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import type { AchievementProgress } from "@/lib/achievement-progress";
 
 const badges = {
   "reserve-lighthouse": {
     name: "Farol da Reserva",
+    requirement: "Atingir a meta da reserva",
     description: "Seu saldo observado atingiu a meta registrada da reserva.",
     icon: Lightbulb,
     colors:
@@ -24,6 +27,7 @@ const badges = {
   },
   "first-month-reviewed": {
     name: "Primeiro mês conferido",
+    requirement: "Conferir um mês",
     description: "Você concluiu sua primeira conferência mensal.",
     icon: CalendarCheck,
     colors:
@@ -31,24 +35,24 @@ const badges = {
   },
   "wealth-10000": {
     name: "Primeira base",
-    description:
-      "Seu patrimônio registrado no InvestLab chegou ao primeiro marco.",
+    requirement: "R$ 10 mil",
+    description: "R$ 10 mil de patrimônio registrado.",
     icon: Layers,
     colors:
       "border-teal-800/20 bg-teal-500/15 text-teal-900 dark:border-teal-300/25 dark:text-teal-200",
   },
   "wealth-50000": {
     name: "Novos horizontes",
-    description:
-      "Seu patrimônio registrado no InvestLab chegou ao segundo marco.",
+    requirement: "R$ 50 mil",
+    description: "R$ 50 mil de patrimônio registrado.",
     icon: Compass,
     colors:
       "border-blue-800/20 bg-blue-500/15 text-blue-900 dark:border-blue-300/25 dark:text-blue-200",
   },
   "wealth-100000": {
     name: "A constelação",
-    description:
-      "Seu patrimônio registrado no InvestLab chegou ao terceiro marco.",
+    requirement: "R$ 100 mil",
+    description: "R$ 100 mil de patrimônio registrado.",
     icon: Sparkles,
     colors:
       "border-indigo-800/20 bg-indigo-500/15 text-indigo-900 dark:border-indigo-300/25 dark:text-indigo-200",
@@ -75,7 +79,7 @@ export type PrivateAchievementCollectionProps = (
       framePending?: boolean;
       frameError?: boolean;
     }
-) & { headingId?: string };
+) & { headingId?: string; progress?: AchievementProgress };
 
 const dateInSaoPaulo = new Intl.DateTimeFormat("pt-BR", {
   dateStyle: "long",
@@ -110,6 +114,72 @@ function CollectionEmpty() {
   );
 }
 
+function LockedAchievements({
+  codes,
+  progress,
+}: {
+  codes: readonly PrivateAchievementCode[];
+  progress?: AchievementProgress;
+}) {
+  return (
+    <section aria-label="Próximas conquistas" className="space-y-3">
+      <h3 className="font-semibold">Próximas conquistas</h3>
+      <ul className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {codes.map((code) => {
+          const badge = badges[code];
+          const value = progress?.[code];
+          const known =
+            typeof value === "number" &&
+            Number.isInteger(value) &&
+            value >= 0 &&
+            value <= 100;
+          return (
+            <li
+              key={code}
+              className="min-w-0 space-y-3 rounded-xl border bg-card p-4"
+            >
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+                  <LockKeyhole size={18} aria-hidden="true" />
+                </span>
+                <div className="min-w-0 space-y-1">
+                  <h4 className="font-medium [overflow-wrap:anywhere]">
+                    {badge.name}
+                  </h4>
+                  <p className="text-xs text-muted-foreground">
+                    {badge.requirement} · Bloqueada
+                  </p>
+                </div>
+              </div>
+              {known ? (
+                <>
+                  <progress
+                    aria-label={`Progresso: ${badge.name}`}
+                    className="block h-2 w-full accent-primary"
+                    max={100}
+                    value={value}
+                  />
+                  <p className="text-sm text-muted-foreground">
+                    {value === 100
+                      ? "Meta atingida nos registros"
+                      : `Faltam ${100 - value}%`}
+                  </p>
+                </>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  {code === "first-month-reviewed"
+                    ? "Conclua a conferência de um mês."
+                    : "Progresso indisponível com os dados atuais."}
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 export function PrivateAchievementCollection(
   props: PrivateAchievementCollectionProps,
 ) {
@@ -120,6 +190,9 @@ export function PrivateAchievementCollection(
     props.state === "ready"
       ? [...new Map(props.items.map((item) => [item.code, item])).values()]
       : [];
+  const locked = (Object.keys(badges) as PrivateAchievementCode[]).filter(
+    (code) => !unlocked.some((item) => item.code === code),
+  );
 
   return (
     <section aria-labelledby={titleId} className="space-y-4">
@@ -169,7 +242,10 @@ export function PrivateAchievementCollection(
         </div>
       )}
       {props.state === "ready" && unlocked.length > 0 && (
-        <ul className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <ul
+          aria-label="Conquistas desbloqueadas"
+          className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
+        >
           {unlocked.map((item) => {
             const badge = badges[item.code];
             const Icon = badge.icon;
@@ -255,6 +331,10 @@ export function PrivateAchievementCollection(
           })}
         </ul>
       )}
+      {(props.state === "ready" || props.state === "empty") &&
+        locked.length > 0 && (
+          <LockedAchievements codes={locked} progress={props.progress} />
+        )}
     </section>
   );
 }

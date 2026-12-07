@@ -4,8 +4,10 @@ import styles from "./celebration-stage.module.css";
 export function FarolScene({
   id,
   phase,
+  still,
 }: {
   id: string;
+  still?: boolean;
   phase: "opening" | "revealed" | "final";
 }) {
   const paint = (name: string) => `url(#${id}-${name})`;
@@ -13,6 +15,7 @@ export function FarolScene({
     <div
       className={styles.illustration}
       data-phase={phase}
+      data-still={still || undefined}
       data-testid="reserve-lighthouse-art"
       aria-hidden="true"
     >
@@ -38,8 +41,8 @@ export function FarolScene({
             gradientUnits="userSpaceOnUse"
           >
             <stop stopColor="#FFF1BA" stopOpacity=".88" />
-            <stop offset=".4" stopColor="#FFD170" stopOpacity=".19" />
-            <stop offset="1" stopColor="#FFD170" stopOpacity=".04" />
+            <stop offset=".4" stopColor="#F8B952" stopOpacity=".34" />
+            <stop offset="1" stopColor="#F8B952" stopOpacity=".06" />
           </linearGradient>
           <linearGradient id={`${id}-beam-core`} x2="1" y2="0">
             <stop stopColor="#FFF4D1" stopOpacity=".88" />
@@ -86,26 +89,28 @@ export function FarolScene({
           ry="21"
           fill={paint("halo")}
         />
-        <g className={styles.beam}>
+        <g className={styles.beamLight}>
           <ellipse cx="132" cy="55" rx="51" ry="40" fill={paint("halo")} />
-          <path d="M134 52 392 9v104L134 62Z" fill={paint("beam")} />
-          <path
-            d="M134 54 374 27v61L134 62Z"
-            fill={paint("beam")}
-            opacity=".46"
-          />
-          <path
-            d="M134 55 365 44v26L134 60Z"
-            fill={paint("beam-core")}
-            opacity=".6"
-          />
-          <path
-            d="m138 57 210 3"
-            stroke="#FFEABE"
-            strokeOpacity=".6"
-            strokeDasharray="2 11"
-            strokeLinecap="round"
-          />
+          <g className={styles.rotatingBeam}>
+            <path d="M134 52 392 9v104L134 62Z" fill={paint("beam")} />
+            <path
+              d="M134 54 374 27v61L134 62Z"
+              fill={paint("beam")}
+              opacity=".46"
+            />
+            <path
+              d="M134 55 365 44v26L134 60Z"
+              fill={paint("beam-core")}
+              opacity=".6"
+            />
+            <path
+              d="m138 57 210 3"
+              stroke="#FFEABE"
+              strokeOpacity=".6"
+              strokeDasharray="2 11"
+              strokeLinecap="round"
+            />
+          </g>
         </g>
         <ellipse cx="133" cy="151" rx="52" ry="12" fill={paint("shadow")} />
         <path

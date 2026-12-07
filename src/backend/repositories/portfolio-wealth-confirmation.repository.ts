@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { portfolioService } from "@/backend/services/portfolio.service";
 import type { AttestableWealthObservation } from "@/backend/services/wealth-observation-proof";
@@ -14,6 +13,7 @@ import {
 import {
   evaluateWealthMilestones,
   evaluateRecordedWealthMilestones,
+  recordedWealthTotal,
   type WealthCode,
 } from "@/lib/wealth-milestone-evidence";
 import { isEndedReviewMonth } from "@/lib/monthly-review-proof";
@@ -36,6 +36,7 @@ async function observed(
   requestId?: string,
   tx?: Transaction,
   recordedScope?: true,
+  assembleAsOf?: string,
 ) {
   let result: AttestableWealthObservation | null = null;
   const review = await portfolioService.getMonthlyReview(
@@ -45,6 +46,7 @@ async function observed(
     {
       owner,
       ...(recordedScope ? { recordedScope } : {}),
+      ...(assembleAsOf ? { assembleAsOf } : {}),
       capture: (proof) => {
         result = proof;
       },
@@ -167,8 +169,7 @@ export async function confirmWealthReview(
                 userId: owner,
                 code,
                 recognition: decision.recognition,
-                deliveryKey:
-                  code === decision.celebration ? null : randomUUID(),
+                deliveryKey: null,
               })),
             )
             .onConflictDoNothing();
@@ -203,6 +204,19 @@ async function retryWealthWrite<T>(write: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Read the authenticated owner's documented InvestLab value without awarding. */
+export async function readRecordedWealthProgress(
+  owner: string,
+): Promise<bigint | null> {
+  if (!owner || getDataOwnerId() !== owner) return null;
+  const today = todayInSaoPaulo();
+  const { proof } = await getDatabaseClient().transaction(
+    (tx) => observed(owner, null, undefined, tx, true, today),
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
+  return proof ? recordedWealthTotal(owner, proof.observation, today) : null;
+}
+
 /** Reconcile documented InvestLab holdings without attestations or scope writes. */
 export async function reconcileExistingWealthReviewForAchievements(
   owner: string,
@@ -222,6 +236,7 @@ export async function reconcileExistingWealthReviewForAchievements(
           requestId,
           tx,
           true,
+          today,
         );
         if (!proof || proof.observation.referenceDate > today)
           return { earned: false };
@@ -252,7 +267,7 @@ export async function reconcileExistingWealthReviewForAchievements(
               userId: owner,
               code,
               recognition,
-              deliveryKey: code === awards.at(-1)!.code ? null : randomUUID(),
+              deliveryKey: null,
             })),
           )
           .onConflictDoNothing()

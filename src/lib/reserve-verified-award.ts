@@ -71,3 +71,13 @@ export function decideReserveVerifiedAward(input: {
   // Previous < threshold <= current also proves a strict increase.
   return "crossing";
 }
+
+export function reserveProgressPercentage(
+  balanceCents: bigint,
+  thresholdCents: bigint,
+) {
+  if (balanceCents <= 0n) return 0;
+  if (balanceCents >= thresholdCents) return 100;
+  // Round down once to whole points, without converting raw cents to Number.
+  return Number((balanceCents * 100n) / thresholdCents);
+}

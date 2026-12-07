@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
+import type { AchievementProgress } from "@/lib/achievement-progress";
 import type { ReserveRecognition } from "@/lib/achievement-recognition";
 import { useAchievementExperience } from "./achievement-host";
 import {
@@ -19,6 +19,7 @@ export function AchievementCollectionClient() {
   const allowed = experience !== null;
   const [items, setItems] = useState<CollectionItem[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [progress, setProgress] = useState<AchievementProgress>({});
   const [replayPending, setReplayPending] = useState(false);
   const [replayFailed, setReplayFailed] = useState(false);
   const [framePending, setFramePending] = useState(false);
@@ -34,8 +35,14 @@ export function AchievementCollectionClient() {
     })
       .then(async (response) => {
         if (!response.ok) throw new Error("Collection unavailable");
-        const data = (await response.json()) as { items: CollectionItem[] };
-        if (!controller.signal.aborted) setItems(data.items);
+        const data = (await response.json()) as {
+          items: CollectionItem[];
+          progress?: AchievementProgress;
+        };
+        if (!controller.signal.aborted) {
+          setItems(data.items);
+          setProgress(data.progress ?? {});
+        }
       })
       .catch(() => {
         if (!controller.signal.aborted) setFailed(true);
@@ -44,8 +51,7 @@ export function AchievementCollectionClient() {
   }, [allowed, refresh]);
 
   if (!experience) return <p>Conquistas indisponíveis nesta sessão.</p>;
-  const { replay, setFrame, soundEnabled, setSoundEnabled, playExample } =
-    experience;
+  const { replay, setFrame } = experience;
   async function selectScene(code: PrivateAchievementCode) {
     const item = items?.find((badge) => badge.code === code);
     if (!item || replayPending) return;
@@ -96,12 +102,14 @@ export function AchievementCollectionClient() {
         <PrivateAchievementCollection
           headingId="conquistas-title"
           state="empty"
+          progress={progress}
         />
       ) : (
         <PrivateAchievementCollection
           headingId="conquistas-title"
           state="ready"
           items={items}
+          progress={progress}
           onReplay={(code) => void selectScene(code)}
           replayPending={replayPending}
           onFrameChange={(value) => void changeFrame(value)}
@@ -114,37 +122,6 @@ export function AchievementCollectionClient() {
           Não foi possível rever a celebração agora. Tente novamente.
         </p>
       )}
-      <section
-        aria-labelledby="conquistas-som-title"
-        className="space-y-2 rounded-xl border p-4"
-      >
-        <h3 id="conquistas-som-title" className="font-semibold">
-          Som das conquistas
-        </h3>
-        <p className="text-sm text-muted-foreground">
-          Desligado por padrão. A preferência vale para sua conta neste
-          navegador.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            className="min-h-11"
-            variant="outline"
-            aria-pressed={soundEnabled}
-            onClick={() => setSoundEnabled(!soundEnabled)}
-          >
-            {soundEnabled ? "Som ativado" : "Som desativado"}
-          </Button>
-          <Button
-            type="button"
-            className="min-h-11"
-            variant="ghost"
-            onClick={playExample}
-          >
-            Ouvir exemplo
-          </Button>
-        </div>
-      </section>
     </div>
   );
 }

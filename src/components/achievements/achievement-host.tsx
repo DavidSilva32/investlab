@@ -78,9 +78,6 @@ type AchievementExperience = {
     code: AchievementCode,
     recognition?: ReserveRecognition,
   ) => Promise<boolean>;
-  soundEnabled: boolean;
-  setSoundEnabled: (value: boolean) => void;
-  playExample: () => void;
   setFrame: (enabled: boolean) => Promise<void>;
 };
 const ExperienceContext = createContext<AchievementExperience | null>(null);
@@ -166,6 +163,7 @@ export function AchievementHost({
   const [blocked, setBlocked] = useState(true);
   const [wake, setWake] = useState(0);
   const [readyToClaim, setReadyToClaim] = useState(false);
+  const [moreQueued, setMoreQueued] = useState(false);
   const [retryAfterWake, setRetryAfterWake] = useState(-1);
   const [connectionReady, setConnectionReady] = useState(false);
   const dirtyForms = useRef(new Set<HTMLFormElement>());
@@ -279,6 +277,7 @@ export function AchievementHost({
       !enabled ||
       !connectionReady ||
       !readyToClaim ||
+      moreQueued ||
       Scene ||
       mobileMenuOpen ||
       blocked ||
@@ -307,9 +306,11 @@ export function AchievementHost({
           const body = (await response.json()) as {
             achievement: string | null;
             recognition?: ReserveRecognition;
+            morePending?: boolean;
           };
           if (signal.aborted) return;
           setReadyToClaim(false);
+          setMoreQueued(body.morePending === true);
           if (
             typeof body.achievement === "string" &&
             isAchievementCode(body.achievement)
@@ -336,11 +337,22 @@ export function AchievementHost({
     deliveryRef,
     enabled,
     mobileMenuOpen,
+    moreQueued,
     readyToClaim,
     retryAfterWake,
     Scene,
     wake,
   ]);
+
+  useEffect(() => {
+    if (!enabled || !moreQueued || Scene) return;
+    // Let the normal page settle before another independently earned scene.
+    const timeout = window.setTimeout(() => {
+      setMoreQueued(false);
+      setReadyToClaim(true);
+    }, 900);
+    return () => window.clearTimeout(timeout);
+  }, [enabled, moreQueued, Scene]);
 
   const visible = enabled && !blocked && !mobileMenuOpen;
   useEffect(() => {
@@ -433,9 +445,6 @@ export function AchievementHost({
           enabled
             ? {
                 replay,
-                soundEnabled: audio.soundEnabled,
-                setSoundEnabled: audio.setSoundEnabled,
-                playExample: () => audio.play("reserve-lighthouse", true),
                 setFrame,
               }
             : null

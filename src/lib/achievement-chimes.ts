@@ -128,12 +128,43 @@ function canHearChime() {
 }
 
 /**
- * Create a silent, independent player for a single host. Play is an explicit
- * command: the host must opt in and call it on the actual reveal or an example
- * button. Stop on dismissal, preference changes, account switch and unmount.
+ * Create a silent, independent player. A native gesture can prime the audio
+ * device; only play() at the reveal makes a sound. Dispose on account change.
  */
 export function createAchievementChimePlayer() {
   let stopCurrent: (() => void) | null = null;
+  let primed: AudioContext | null = null;
+  let priming: Promise<void> | null = null;
+
+  function prime() {
+    if (
+      !canHearChime() ||
+      window.navigator.userActivation?.isActive === false
+    ) {
+      return;
+    }
+    try {
+      const context = (primed ??= new window.AudioContext());
+      if (context.state !== "running" && !priming) {
+        const pending = context
+          .resume()
+          .catch(() => undefined)
+          .finally(() => {
+            if (priming === pending) priming = null;
+          });
+        priming = pending;
+      }
+    } catch {
+      // Browsers with no Web Audio still display the whole celebration.
+    }
+  }
+
+  function dispose() {
+    stop();
+    void primed?.close().catch(() => undefined);
+    primed = null;
+    priming = null;
+  }
 
   function stop() {
     stopCurrent?.();
@@ -144,8 +175,9 @@ export function createAchievementChimePlayer() {
     if (typeof window === "undefined" || !canHearChime()) return;
 
     let context: AudioContext;
+    const readyContext = primed?.state === "running" ? primed : null;
     try {
-      context = new window.AudioContext();
+      context = readyContext ?? new window.AudioContext();
     } catch {
       return;
     }
@@ -163,7 +195,7 @@ export function createAchievementChimePlayer() {
         source.onended = null;
         source.disconnect();
       }
-      void context.close().catch(() => undefined);
+      if (!readyContext) void context.close().catch(() => undefined);
     }
 
     function cancel() {
@@ -226,5 +258,5 @@ export function createAchievementChimePlayer() {
     }
   }
 
-  return { play, stop };
+  return { play, stop, prime, dispose };
 }

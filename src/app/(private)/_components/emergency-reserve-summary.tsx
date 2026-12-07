@@ -1,3 +1,5 @@
+import { reserveFrameProps } from "@/components/achievements/reserve-frame";
+import { useReserveAchievementFrame } from "@/components/achievements/achievement-host";
 import { ArrowRight, ChevronDown, Shield, Upload } from "lucide-react";
 import {
   Collapsible,
@@ -34,6 +36,7 @@ export function EmergencyReserveSummary({
   onOpenImport?: () => void;
   readOnly?: boolean;
 }) {
+  const frameEnabled = useReserveAchievementFrame();
   const goalCalculation =
     calculation && reserveObservation
       ? {
@@ -64,7 +67,7 @@ export function EmergencyReserveSummary({
     ) ?? [];
 
   return (
-    <Card>
+    <Card {...reserveFrameProps(frameEnabled && !readOnly)}>
       <CardContent className="p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-3">

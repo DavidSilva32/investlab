@@ -34,19 +34,23 @@ export function CelebrationStage({
   const id = useId();
   const {
     title: publicTitle,
-    badge,
     revealMs,
     durationMs,
   } = achievementCatalog[achievement];
   const title =
-    achievement === "reserve-lighthouse" && recognition === "first-verified"
-      ? "Sua reserva já atingiu a meta registrada"
+    achievement === "reserve-lighthouse"
+      ? "Reserva de emergência concluída"
       : publicTitle;
+  const announcement =
+    achievement === "reserve-lighthouse" && recognition === "first-verified"
+      ? "Conquista desbloqueada: sua reserva de emergência já atingiu a meta registrada."
+      : `Conquista desbloqueada: ${title}.`;
   const [phase, setPhase] = useState<"opening" | "revealed" | "final">(
     "opening",
   );
   const action = useRef<HTMLButtonElement>(null);
   const revealHandled = useRef(false);
+  const [skipped, setSkipped] = useState(false);
   useEffect(() => {
     if (phase !== "opening" && !revealHandled.current) {
       revealHandled.current = true;
@@ -91,6 +95,7 @@ export function CelebrationStage({
   function skip() {
     revealHandled.current = true;
     onSkip?.();
+    setSkipped(true);
     setPhase("final");
     // Move focus only on explicit activation; nothing takes focus on entry.
     // The button is already mounted so reduced-motion and keyboard paths agree.
@@ -128,7 +133,7 @@ export function CelebrationStage({
         </button>
       </div>
       {achievement === "reserve-lighthouse" ? (
-        <FarolScene id={id} phase={phase} />
+        <FarolScene id={id} phase={phase} still={skipped} />
       ) : (
         <div
           className={styles.illustration}
@@ -142,26 +147,18 @@ export function CelebrationStage({
         </div>
       )}
       <div className={styles.copy} aria-hidden={!revealed}>
-        {badge !== title && (
-          <p className={styles.badge}>
-            <span aria-hidden="true">✦</span>
-            {badge}
-          </p>
-        )}
         <h2>{title}</h2>
       </div>
       <span className={styles.onlyReader} role="status" aria-live="polite">
-        {revealed
-          ? `Conquista desbloqueada: ${badge}.${badge === title ? "" : ` ${title}.`}`
-          : ""}
+        {revealed ? announcement : ""}
       </span>
       <button
         ref={action}
         type="button"
         className={styles.action}
         onClick={onViewAchievements}
-        disabled={!revealed}
-        aria-hidden={!revealed}
+        disabled={!finished}
+        aria-hidden={!finished}
       >
         Ver minhas conquistas
         <ArrowUpRight aria-hidden="true" />

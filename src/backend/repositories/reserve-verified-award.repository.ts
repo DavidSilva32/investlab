@@ -20,6 +20,7 @@ import {
   canUseHistoricalReserveSettings,
   decideReserveVerifiedAward,
   lastThreeClosedMonths,
+  reserveProgressPercentage,
 } from "@/lib/reserve-verified-award";
 import { isValidValuationDate, todayInSaoPaulo } from "@/lib/valuation-date";
 
@@ -79,12 +80,142 @@ function ownedBalances(
     .limit(1);
 }
 
+async function loadRecordedReserve(
+  tx: Tx,
+  owner: string,
+  today: string,
+  locking: boolean,
+) {
+  const objectiveQuery = tx
+    .select({ id: portfolioObjectives.id })
+    .from(portfolioObjectives)
+    .where(
+      and(
+        eq(portfolioObjectives.userId, owner),
+        eq(portfolioObjectives.kind, "RESERVE"),
+      ),
+    );
+  // Writes use the same objective row lock as explicit balance edits.
+  const [objective] = await (locking
+    ? objectiveQuery.for("update")
+    : objectiveQuery);
+  if (!objective) return null;
+  const [current] = await ownedBalances(tx, owner, objective.id, {
+    observedThrough: today,
+  });
+  if (
+    !current ||
+    !isValidValuationDate(current.observedOn) ||
+    current.observedOn > today
+  )
+    return null;
+
+  const currentMonths = lastThreeClosedMonths(today);
+  const historical =
+    current.observedOn < lastDayOfReviewMonth(currentMonths[2]);
+  const months = historical
+    ? lastThreeClosedMonths(current.observedOn)
+    : currentMonths;
+  return { objective, current, historical, months };
+}
+
+async function loadReserveEvidence(
+  tx: Tx,
+  owner: string,
+  today: string,
+  {
+    current,
+    historical,
+    months,
+  }: NonNullable<Awaited<ReturnType<typeof loadRecordedReserve>>>,
+  locking: boolean,
+) {
+  // The award caller holds the owner finance lock before the objective lock,
+  // serializing participating proof writers before these month locks. The
+  // progress reader instead uses one consistent read-only snapshot.
+  if (locking)
+    await financialMonthCloseRepository.acquireMonthLocks(tx, owner, months);
+  const settingQuery = tx
+    .select({
+      monthlyExpenses: emergencyReserveSettings.monthlyExpenses,
+      targetMonths: emergencyReserveSettings.targetMonths,
+      updatedAt: emergencyReserveSettings.updatedAt,
+    })
+    .from(emergencyReserveSettings)
+    .where(
+      and(
+        eq(emergencyReserveSettings.userId, owner),
+        eq(emergencyReserveSettings.id, owner),
+      ),
+    );
+  const [settings] = await (locking ? settingQuery.for("share") : settingQuery);
+  if (
+    historical &&
+    !canUseHistoricalReserveSettings(current, settings?.updatedAt)
+  )
+    return { status: "crossing-unproven" } as const;
+
+  const evidence = [];
+  for (const month of months) {
+    const proof = await loadConfirmedPaidEssentialMonth(
+      tx,
+      owner,
+      month,
+      today,
+    );
+    if (!proof || proof.amountCents <= 0n) break;
+    evidence.push({ month, ...proof });
+  }
+  // Saved expenses are positive, entered by the owner; the six-month
+  // default shown in the calculator is never used as a configured goal.
+  const monthly = decimalToCents(settings?.monthlyExpenses);
+  const recordedFloor = monthly !== null && monthly > 0n ? monthly * 3n : 0n;
+  const hasAllPaidMonths = evidence.length === months.length;
+  if (!hasAllPaidMonths && recordedFloor === 0n)
+    return { status: "expenses-unverified" } as const;
+  const paidFloor = hasAllPaidMonths
+    ? evidence.reduce((sum, proof) => sum + proof.amountCents, 0n)
+    : 0n;
+  const configured =
+    settings?.targetMonths && settings.targetMonths > 0 && monthly !== null
+      ? monthly * BigInt(settings.targetMonths)
+      : 0n;
+  const floor = paidFloor > recordedFloor ? paidFloor : recordedFloor;
+  const thresholdCents = configured > floor ? configured : floor;
+  const revisions = hasAllPaidMonths
+    ? evidence.map(({ month, revision }) => [month, revision])
+    : [];
+  return { status: "proven", thresholdCents, revisions, settings } as const;
+}
+
 export const reserveVerifiedAwardRepository = {
+  async readProgress(): Promise<number | null> {
+    const owner = requireDataOwnerId();
+    return getDatabaseClient().transaction(
+      async (tx) => {
+        const today = todayInSaoPaulo();
+        const recorded = await loadRecordedReserve(tx, owner, today, false);
+        if (!recorded) return null;
+        const evidence = await loadReserveEvidence(
+          tx,
+          owner,
+          today,
+          recorded,
+          false,
+        );
+        if (evidence.status !== "proven") return null;
+        return reserveProgressPercentage(
+          BigInt(recorded.current.amountCents),
+          evidence.thresholdCents,
+        );
+      },
+      { accessMode: "read only", isolationLevel: "repeatable read" },
+    );
+  },
   async verify() {
     const owner = requireDataOwnerId();
     return getDatabaseClient().transaction(async (tx) => {
       const today = todayInSaoPaulo();
-      const currentMonths = lastThreeClosedMonths(today);
       // Financial data and its review markers are read under the locks used
       // by writes, imports and corrections to the same months.
       await financialMonthCloseRepository.acquireFinancialWriteLock(tx, owner);
@@ -100,102 +231,34 @@ export const reserveVerifiedAwardRepository = {
         );
       if (existing) return { status: "already-earned" } as const;
 
-      // Same objective row lock as explicit writes of recorded balances.
-      const [objective] = await tx
-        .select({ id: portfolioObjectives.id })
-        .from(portfolioObjectives)
-        .where(
-          and(
-            eq(portfolioObjectives.userId, owner),
-            eq(portfolioObjectives.kind, "RESERVE"),
-          ),
-        )
-        .for("update");
-      const [current] = objective
-        ? await ownedBalances(tx, owner, objective.id, {
-            observedThrough: today,
-          })
-        : [];
-      if (
-        !objective ||
-        !current ||
-        !isValidValuationDate(current.observedOn) ||
-        current.observedOn > today
-      )
-        return { status: "balance-unavailable" } as const;
+      const recorded = await loadRecordedReserve(tx, owner, today, true);
+      if (!recorded) return { status: "balance-unavailable" } as const;
+      const { objective, current, historical } = recorded;
 
       const [anchor] = await tx
         .select()
         .from(reserveAchievementVerificationAnchors)
         .where(eq(reserveAchievementVerificationAnchors.userId, owner));
 
-      const historical =
-        current.observedOn < lastDayOfReviewMonth(currentMonths[2]);
       // An older observation may establish first verified recognition, but
       // cannot start or continue tracking a contemporary balance crossing.
       if (historical && anchor)
         return { status: "balance-unavailable" } as const;
-      const months = historical
-        ? lastThreeClosedMonths(current.observedOn)
-        : currentMonths;
-      // The owner finance lock was acquired before the objective lock and
-      // serializes all participating proof writers before these month locks.
-      await financialMonthCloseRepository.acquireMonthLocks(tx, owner, months);
-      const [settings] = await tx
-        .select({
-          monthlyExpenses: emergencyReserveSettings.monthlyExpenses,
-          targetMonths: emergencyReserveSettings.targetMonths,
-          updatedAt: emergencyReserveSettings.updatedAt,
-        })
-        .from(emergencyReserveSettings)
-        .where(
-          and(
-            eq(emergencyReserveSettings.userId, owner),
-            eq(emergencyReserveSettings.id, owner),
-          ),
-        )
-        .for("share");
-      if (
-        historical &&
-        !canUseHistoricalReserveSettings(current, settings?.updatedAt)
-      )
-        return { status: "crossing-unproven" } as const;
 
-      const evidence = [];
-      for (const month of months) {
-        const proof = await loadConfirmedPaidEssentialMonth(
-          tx,
-          owner,
-          month,
-          today,
-        );
-        if (!proof || proof.amountCents <= 0n) break;
-        evidence.push({ month, ...proof });
-      }
-      // Saved expenses are positive, entered by the owner; the six-month
-      // default shown in the calculator is never used as a configured goal.
-      const monthly = decimalToCents(settings?.monthlyExpenses);
-      const recordedFloor =
-        monthly !== null && monthly > 0n ? monthly * 3n : 0n;
-      const hasAllPaidMonths = evidence.length === months.length;
-      if (!hasAllPaidMonths && recordedFloor === 0n)
-        return { status: "expenses-unverified" } as const;
-      const paidFloor = hasAllPaidMonths
-        ? evidence.reduce((sum, proof) => sum + proof.amountCents, 0n)
-        : 0n;
-      const configured =
-        settings?.targetMonths && settings.targetMonths > 0 && monthly !== null
-          ? monthly * BigInt(settings.targetMonths)
-          : 0n;
-      const floor = paidFloor > recordedFloor ? paidFloor : recordedFloor;
-      const thresholdCents = configured > floor ? configured : floor;
+      const evidence = await loadReserveEvidence(
+        tx,
+        owner,
+        today,
+        recorded,
+        true,
+      );
+      if (evidence.status !== "proven") return evidence;
+      const { settings, thresholdCents, revisions } = evidence;
       const proofDigest = createHash("sha256")
         .update(
           JSON.stringify({
             version: 1,
-            evidence: hasAllPaidMonths
-              ? evidence.map(({ month, revision }) => [month, revision])
-              : [],
+            evidence: revisions,
             threshold: thresholdCents.toString(),
           }),
         )

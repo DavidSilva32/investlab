@@ -15,6 +15,7 @@ import {
   confirmWealthReview,
   getWealthReview,
   reconcileExistingWealthReviewForAchievements,
+  readRecordedWealthProgress,
 } from "@/backend/repositories/portfolio-wealth-confirmation.repository";
 import {
   getDataOwnerId,
@@ -219,7 +220,7 @@ describe("private wealth monthly review", () => {
 });
 
 describe("private wealth confirmation writes", () => {
-  it("records ownership and opaque proof only, queues the largest first celebration, and ignores unrelated badges", async () => {
+  it("records ownership and opaque proof only, queues all new levels, and ignores unrelated badges", async () => {
     badges.push({ code: "reserve-lighthouse" });
     await expect(
       asOwner(() => confirmWealthReview(currentMonth, revision, "write-1")),
@@ -253,13 +254,13 @@ describe("private wealth confirmation writes", () => {
         userId: "owner-1",
         code: "wealth-10000",
         recognition: "first-verified",
-        deliveryKey: expect.any(String),
+        deliveryKey: null,
       },
       {
         userId: "owner-1",
         code: "wealth-50000",
         recognition: "first-verified",
-        deliveryKey: expect.any(String),
+        deliveryKey: null,
       },
       {
         userId: "owner-1",
@@ -419,7 +420,7 @@ describe("automatic wealth based on recorded InvestLab positions", () => {
   const importedKey = importedReconciliationKey(ticker);
   const snapshot = (
     day: string,
-    totalValue: string,
+    totalValue: string | null,
     valuationSource = "FECHAMENTO",
   ): MonthlyPortfolioSnapshot => ({
     id: "import-" + day,
@@ -491,7 +492,7 @@ describe("automatic wealth based on recorded InvestLab positions", () => {
         userId: "owner-1",
         code: "wealth-10000",
         recognition: "first-verified",
-        deliveryKey: expect.any(String),
+        deliveryKey: null,
       },
       {
         userId: "owner-1",
@@ -507,6 +508,38 @@ describe("automatic wealth based on recorded InvestLab positions", () => {
           table === accountAchievements && params[0] === "owner-1",
       ),
     ).toBe(true);
+  });
+
+  it("uses the latest B3 and manual observations across month boundaries and returns the same read-only progress", async () => {
+    establishSource(
+      [snapshot("2026-11-30", "60000.00")],
+      [manual(date, "20000.00")],
+    );
+    await expect(readRecordedWealthProgress("owner-1")).resolves.toBeNull();
+    await expect(
+      asOwner(() => readRecordedWealthProgress("owner-2")),
+    ).resolves.toBeNull();
+    await expect(
+      asOwner(() => readRecordedWealthProgress("owner-1")),
+    ).resolves.toBe(8_000_000n);
+    expect(mocks.transaction).toHaveBeenCalledExactlyOnceWith(
+      expect.any(Function),
+      { accessMode: "read only", isolationLevel: "repeatable read" },
+    );
+    expect(insert).not.toHaveBeenCalled();
+    await expect(reconcile()).resolves.toEqual({ earned: true });
+    expect(saveBadges).toHaveBeenCalledWith([
+      expect.objectContaining({
+        code: "wealth-10000",
+        recognition: "first-verified",
+      }),
+      expect.objectContaining({
+        code: "wealth-50000",
+        recognition: "first-verified",
+        deliveryKey: null,
+      }),
+    ]);
+    expect(saveConfirmation).not.toHaveBeenCalled();
   });
 
   it("never observes or writes for a different owner or without an owner", async () => {
@@ -536,7 +569,10 @@ describe("automatic wealth based on recorded InvestLab positions", () => {
     "does not count incomplete, future, estimated or overlapping evidence: %s",
     async (reason) => {
       const source = snapshot(date, "60000.00");
-      const outsideDate = manual("2026-12-06", "20000.00");
+      const outsideDate = {
+        ...manual("2026-12-06", "20000.00"),
+        positionDate: "",
+      };
       const current = manual(date, "20000.00");
       switch (reason) {
         case "no-records":
@@ -555,10 +591,15 @@ describe("automatic wealth based on recorded InvestLab positions", () => {
           establishSource([source], [manual(date, "40000.00", true)]);
           break;
         case "missing-known":
-          establishSource([snapshot("2026-11-30", "60000.00")], [current]);
+          establishSource([snapshot("2026-11-30", null)], [current]);
           break;
         case "untracked":
-          establishSource([source], [], [], [current]);
+          establishSource(
+            [source],
+            [],
+            [],
+            [{ ...current, totalValue: null } as typeof current],
+          );
           break;
         case "unknown-import-key":
           source.positions[0]!.reconciliationAssetKey = undefined;
@@ -570,6 +611,9 @@ describe("automatic wealth based on recorded InvestLab positions", () => {
       }
       await expect(reconcile()).resolves.toEqual({ earned: false });
       expect(insert).not.toHaveBeenCalled();
+      await expect(
+        asOwner(() => readRecordedWealthProgress("owner-1")),
+      ).resolves.toBeNull();
     },
   );
 
@@ -651,5 +695,89 @@ describe("automatic wealth based on recorded InvestLab positions", () => {
         deliveryKey: null,
       },
     ]);
+  });
+});
+
+describe("historical recorded review still guards reconciliation", () => {
+  const date = "2026-11-30";
+  const snapshot = {
+    id: "synthetic",
+    referenceDate: date,
+    createdAt: date,
+    importedAt: date,
+    source: "B3",
+    positions: [
+      {
+        identity: "one",
+        product: "Fundo fictício",
+        assetCode: "FICT3",
+        totalValue: "1000",
+        valuationSource: "FECHAMENTO",
+        reconciliationAssetKey: "original",
+      },
+    ],
+  };
+  const manual: ManualPortfolioObservation = {
+    assetKey: "manual",
+    product: "Fundo fictício",
+    assetCode: "FICT3",
+    currency: "BRL",
+    totalValue: "2000",
+    convertedValueBrl: null,
+    positionDate: date,
+    conversionDate: null,
+    status: "ACTIVE",
+    recordedAt: date,
+  };
+  const link = {
+    id: "test-link",
+    importedAssetKey: "original",
+    manualAssetKey: "manual",
+    status: "SEPARATE" as const,
+    effectiveFrom: date,
+    recordedAt: date,
+  };
+  it("uses the dated historical duplicate resolver independently of current assembly", () => {
+    for (const mode of ["separate", "unknown-key", "overlap"] as const) {
+      const capture = vi.fn();
+      const source =
+        mode === "unknown-key"
+          ? {
+              ...snapshot,
+              positions: [
+                {
+                  ...snapshot.positions[0]!,
+                  reconciliationAssetKey: undefined,
+                },
+              ],
+            }
+          : snapshot;
+      const events: ReconciliationEvent[] =
+        mode === "overlap"
+          ? [
+              { ...link, status: "LINK" },
+              {
+                ...link,
+                id: "second",
+                status: "LINK",
+                manualAssetKey: "other",
+              },
+            ]
+          : [link];
+      calculateMonthlyPortfolioReview(
+        [source],
+        date.slice(0, 7),
+        [manual],
+        [manual],
+        events,
+        false,
+        { owner: "owner-1", recordedScope: true, capture },
+      );
+      if (mode === "separate")
+        expect(
+          capture.mock.calls[0]?.[0]?.observation.displayedValueCents,
+        ).toBe(300_000n);
+      else expect(capture).toHaveBeenCalledExactlyOnceWith(null);
+    }
   });
 });

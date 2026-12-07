@@ -12,7 +12,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const { push, chime, stageGate } = vi.hoisted(() => ({
   push: vi.fn(),
-  chime: { play: vi.fn(), stop: vi.fn() },
+  chime: { play: vi.fn(), stop: vi.fn(), prime: vi.fn(), dispose: vi.fn() },
   stageGate: { pending: undefined as Promise<void> | undefined },
 }));
 vi.mock("@/lib/achievement-chimes", () => ({
@@ -53,6 +53,7 @@ import {
   useAchievementExperience,
 } from "@/components/achievements/achievement-host";
 
+import { EmergencyReserveSummary } from "@/app/(private)/_components/emergency-reserve-summary";
 import { PortfolioObjectiveDetail } from "@/app/(private)/portfolio/_components/portfolio-objective-detail";
 
 const status = (earned: boolean, pending: boolean, frameEnabled = false) =>
@@ -121,6 +122,31 @@ function ExperienceProbe({
   onExperience(useAchievementExperience());
   return null;
 }
+
+it("puts the earned frame on the real Dashboard reserve card, not the read-only example", async () => {
+  request.mockImplementation(async () => status(true, false, true));
+  render(
+    layout({
+      children: (
+        <>
+          <EmergencyReserveSummary />
+          <EmergencyReserveSummary readOnly />
+        </>
+      ),
+    }),
+  );
+  const titles = screen.getAllByRole("heading", {
+    name: "Reserva de emergência",
+  });
+  await waitFor(() =>
+    expect(
+      titles[0]
+        .closest("[data-reserve-frame]")
+        ?.getAttribute("data-reserve-frame"),
+    ).toBe("farol"),
+  );
+  expect(titles[1].closest("[data-reserve-frame]")).toBeNull();
+});
 
 it("ignores replay when an in-progress lazy scene loses its authenticated scope", async () => {
   let experience: ReturnType<typeof useAchievementExperience> = null;
@@ -197,17 +223,12 @@ it("keeps replay private, waits on overlays, and focuses the existing collection
     }),
   );
   await act(async () => {
-    initial().setSoundEnabled(true);
-    initial().playExample();
-  });
-  expect(chime.play).toHaveBeenCalledExactlyOnceWith("reserve-lighthouse");
-  await act(async () => {
     expect(await initial().replay("wealth-10000")).toBe(true);
   });
   const reveal = await screen.findByText("Revelar selo");
   expect(await initial().replay("wealth-10000")).toBe(false);
   fireEvent.click(reveal);
-  expect(chime.play).toHaveBeenLastCalledWith("wealth-10000");
+  expect(chime.play).toHaveBeenCalledExactlyOnceWith("wealth-10000");
   view.rerender(
     layout({
       children: (
@@ -225,7 +246,7 @@ it("keeps replay private, waits on overlays, and focuses the existing collection
     expect(screen.queryByRole("button", { name: "Revelar selo" })).toBeNull(),
   );
   fireEvent.click(reveal);
-  expect(chime.play).toHaveBeenCalledTimes(2);
+  expect(chime.play).toHaveBeenCalledTimes(1);
   view.rerender(
     layout({
       children: (
@@ -757,4 +778,30 @@ it("ignores a completed balance form after navigation removed that form", async 
   expect(
     screen.queryByRole("complementary", { name: "Cena de teste" }),
   ).toBeNull();
+});
+
+it("continues from a Farol scene to a different waiting wealth scene without a focus or route change", async () => {
+  const claims: string[] = [];
+  request.mockImplementation(async (_input, init) => {
+    if (init.method !== "POST") return status(true, true);
+    claims.push(JSON.parse(init.body).deliveryKey);
+    return claims.length === 1
+      ? Response.json({ achievement: "reserve-lighthouse", morePending: true })
+      : Response.json({ achievement: "wealth-50000" });
+  });
+  render(layout());
+  const close = await screen.findByRole("button", {
+    name: "Fechar celebração",
+  });
+  expect(claims).toHaveLength(1);
+  await userEvent.click(close);
+  expect(claims).toHaveLength(1);
+  await waitFor(() => expect(claims).toHaveLength(2), { timeout: 2500 });
+  const second = await screen.findByRole("button", {
+    name: "Fechar celebração",
+  });
+  expect(claims[0]).not.toBe(claims[1]);
+  await userEvent.click(second);
+  expect(request.mock.calls.filter(([, init]) => !init.method)).toHaveLength(1);
+  expect(claims).toHaveLength(2);
 });

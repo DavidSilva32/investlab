@@ -3,6 +3,7 @@ import {
   canRecognizeFirstVerifiedReserve,
   decideReserveVerifiedAward,
   lastThreeClosedMonths,
+  reserveProgressPercentage,
 } from "@/lib/reserve-verified-award";
 
 const current = {
@@ -127,4 +128,15 @@ it("does not let a goal edit make an old or repeatedly entered balance look like
       thresholdCents: 25_000n,
     }),
   ).toBe(false);
+});
+
+it("calculates bounded whole reserve progress without floating-point rounding on cents", () => {
+  expect(reserveProgressPercentage(0n, 300n)).toBe(0);
+  expect(reserveProgressPercentage(-1n, 300n)).toBe(0);
+  expect(reserveProgressPercentage(100n, 300n)).toBe(33);
+  expect(reserveProgressPercentage(299n, 300n)).toBe(99);
+  expect(reserveProgressPercentage(301n, 300n)).toBe(100);
+  expect(
+    reserveProgressPercentage(999999999999999999n, 1000000000000000000n),
+  ).toBe(99);
 });
