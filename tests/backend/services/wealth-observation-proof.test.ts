@@ -375,6 +375,35 @@ describe("assembled holdings from source evidence", () => {
       );
     },
   );
+  it("includes the as-of curve from the confirmed B3 file, not a contradictory later projection", () => {
+    const snapshot = {
+      ...base.snapshot!,
+      positions: [
+        {
+          ...position,
+          valuationSource: "CURVA",
+          curveTotalValue: "60000.00",
+        },
+      ],
+    };
+    expect(
+      buildAssembledWealthObservation({
+        ...base,
+        snapshot,
+        manual: [manual],
+      })?.observation.displayedValueCents,
+    ).toBe(8_000_000n);
+    expect(
+      buildAssembledWealthObservation({
+        ...base,
+        snapshot: {
+          ...snapshot,
+          positions: [{ ...snapshot.positions[0], totalValue: "63000" }],
+        },
+        manual: [manual],
+      }),
+    ).toBeNull();
+  });
   it("blocks broken/overlapping links and ambiguous manual source identity", () => {
     const link = {
       id: "link",

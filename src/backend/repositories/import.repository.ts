@@ -1332,6 +1332,7 @@ export class ImportRepository {
           maturityAt: positionItems.maturityAt,
           totalValue: positionItems.totalValue,
           valuationSource: positionItems.valuationSource,
+          curveTotalValue: positionItems.curveTotalValue,
         })
         .from(positionItems)
         .where(
@@ -1378,6 +1379,7 @@ export class ImportRepository {
               : null,
           totalValue: position.totalValue,
           valuationSource: position.valuationSource,
+          curveTotalValue: position.curveTotalValue,
         });
         positionsBySnapshot.set(position.snapshotId, existing);
       }
