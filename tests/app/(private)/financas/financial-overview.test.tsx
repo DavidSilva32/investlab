@@ -175,6 +175,41 @@ async function revealRecurrence(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("FinancialOverview", () => {
+  it("shows one recorded summary and distinguishes a real zero from missing values", async () => {
+    state.searchParams = "mes=2026-10";
+    api.request.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.startsWith("/api/finance-overview")
+          ? {
+              ...overview,
+              month: "2026-10",
+              summary: {
+                ...overview.summary,
+                realizedIncome: "0.00",
+                completeness: "recorded_only",
+              },
+            }
+          : noPortfolioHistory,
+      ),
+    );
+    renderFinance();
+    const summary = within(
+      screen.getByRole("region", { name: "Resumo do mês" }),
+    );
+    expect(await summary.findByText(/R\$\s0,00/)).toBeTruthy();
+    expect(summary.getAllByText("Sem registro")).toHaveLength(2);
+    expect(
+      screen.getAllByRole("heading", { name: "Resumo do mês" }),
+    ).toHaveLength(1);
+    expect(
+      screen.queryByRole("heading", { name: "Fechamento do mês" }),
+    ).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(
+      summary.getByText("Lançamentos registrados, não saldo bancário."),
+    ).toBeTruthy();
+  });
+
   it("keeps the real month structure before the summary and during the later portfolio request", async () => {
     state.owner = "owner-a";
     state.searchParams = "mes=2026-10";
@@ -206,13 +241,13 @@ describe("FinancialOverview", () => {
     ).toBe(true);
     expect(
       screen.getByRole<HTMLButtonElement>("button", {
-        name: "Detalhes da conferência",
+        name: "Conferir extratos",
       }).disabled,
     ).toBe(true);
     const entries = screen.getByRole("heading", {
       name: "Lançamentos e vencimentos",
     });
-    const close = screen.getByRole("heading", { name: "Fechamento do mês" });
+    const close = screen.getByRole("heading", { name: "Resumo do mês" });
     const history = screen.getByRole("heading", {
       name: "Histórico realizado",
     });
@@ -239,9 +274,7 @@ describe("FinancialOverview", () => {
     expect(
       screen.getByRole("heading", { name: "Lançamentos e vencimentos" }),
     ).toBe(entries);
-    expect(screen.getByRole("heading", { name: "Fechamento do mês" })).toBe(
-      close,
-    );
+    expect(screen.getByRole("heading", { name: "Resumo do mês" })).toBe(close);
     expect(screen.getByRole("heading", { name: "Histórico realizado" })).toBe(
       history,
     );
@@ -650,8 +683,7 @@ describe("FinancialOverview", () => {
       return Promise.resolve({ ...overview, month: "2026-10" });
     });
     const { client } = renderFinance();
-    const close = () =>
-      screen.queryByText("Fechamento do mês", { exact: true });
+    const close = () => screen.queryByText("Resumo do mês", { exact: true });
     await screen.findByText("Nenhum lançamento ou vencimento neste mês.");
     const key = [
       ...queryKeys.finances.overview("2026-10"),
@@ -2002,7 +2034,7 @@ describe("FinancialOverview", () => {
       name: "Atualizar este mês",
     });
     await user.click(update);
-    expect(screen.getByText("Fechamento do mês")).toBeTruthy();
+    expect(screen.getByText("Resumo do mês")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Extrato do banco" }));
     const dialog = await screen.findByRole("dialog", {
       name: "Importar extrato",
@@ -2481,7 +2513,7 @@ describe("local paid essential expense review through Finanças", () => {
     scenario();
     const user = userEvent.setup();
     await user.click(
-      await screen.findByRole("button", { name: "Detalhes da conferência" }),
+      await screen.findByRole("button", { name: "Conferir extratos" }),
     );
     await user.click(
       await screen.findByRole("button", {
@@ -2517,7 +2549,7 @@ describe("local paid essential expense review through Finanças", () => {
     scenario();
     const user = userEvent.setup();
     await user.click(
-      await screen.findByRole("button", { name: "Detalhes da conferência" }),
+      await screen.findByRole("button", { name: "Conferir extratos" }),
     );
     const button = await screen.findByRole("button", {
       name: "Ver contas e cartões do mês",
@@ -2566,7 +2598,7 @@ describe("local paid essential expense review through Finanças", () => {
     scenario({ pending: true });
     const user = userEvent.setup();
     await user.click(
-      await screen.findByRole("button", { name: "Detalhes da conferência" }),
+      await screen.findByRole("button", { name: "Conferir extratos" }),
     );
     await user.click(
       await screen.findByRole("button", {
@@ -2588,7 +2620,7 @@ describe("local paid essential expense review through Finanças", () => {
     scenario({ duplicate: true });
     const user = userEvent.setup();
     await user.click(
-      await screen.findByRole("button", { name: "Detalhes da conferência" }),
+      await screen.findByRole("button", { name: "Conferir extratos" }),
     );
     await user.click(
       await screen.findByRole("button", {
@@ -2612,7 +2644,7 @@ describe("local paid essential expense review through Finanças", () => {
       ),
     );
     await userEvent.click(
-      await screen.findByRole("button", { name: "Detalhes da conferência" }),
+      await screen.findByRole("button", { name: "Conferir extratos" }),
     );
     expect(
       screen.queryByRole("button", {

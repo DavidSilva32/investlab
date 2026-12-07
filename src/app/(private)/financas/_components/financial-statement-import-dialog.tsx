@@ -721,7 +721,7 @@ export function FinancialStatementImportDialog({
                 className="min-h-11"
                 onClick={() => handleOpenChange(false)}
               >
-                {keepReviewMonth ? "Voltar ao fechamento" : "Fechar"}
+                {keepReviewMonth ? "Voltar ao mês" : "Fechar"}
               </Button>
             )}
           </DialogFooter>

@@ -1045,9 +1045,7 @@ describe("FinancialStatementImportDialog", () => {
         screen.queryByRole("button", { name: "Confirmar importação" }),
       ).toBeNull();
       if (keepReviewMonth) {
-        await user.click(
-          screen.getByRole("button", { name: "Voltar ao fechamento" }),
-        );
+        await user.click(screen.getByRole("button", { name: "Voltar ao mês" }));
         expect(onReview).not.toHaveBeenCalled();
         expect(onOpenChange).toHaveBeenCalledWith(false);
       } else {

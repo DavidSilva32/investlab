@@ -78,7 +78,7 @@ describe("monthly source actions", () => {
       within(dialog).getByRole("button", { name: "Confirmar B3 (um arquivo)" }),
     );
     await user.click(
-      within(dialog).getByRole("button", { name: "Voltar ao fechamento" }),
+      within(dialog).getByRole("button", { name: "Voltar ao mês" }),
     );
     expect(await screen.findAllByText("22/11/2026")).toHaveLength(2);
     expect(screen.queryByText("Próxima ação, se precisar.")).toBeNull();
@@ -94,7 +94,7 @@ describe("monthly source actions", () => {
     await user.click(screen.getByRole("button", { name: "Arquivo da B3" }));
     await user.click(
       within(await screen.findByRole("dialog")).getByRole("button", {
-        name: "Voltar ao fechamento",
+        name: "Voltar ao mês",
       }),
     );
     expect(screen.getAllByText("22/11/2026")).toHaveLength(1);

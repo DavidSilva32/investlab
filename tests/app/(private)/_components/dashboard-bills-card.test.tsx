@@ -134,8 +134,12 @@ it("uses the right column for the extra bills when only one group has items", as
   const heading = await screen.findByRole("heading", {
     name: "Hoje e próximos 7 dias",
   });
-  expect(heading.className).toContain("xl:col-span-2");
-  expect(heading.parentElement?.className).toContain("xl:grid-cols-2");
+  expect(heading.parentElement?.parentElement?.className).toContain(
+    "xl:col-span-2",
+  );
+  expect(heading.closest("[data-state]")?.className).toContain(
+    "xl:grid-cols-2",
+  );
 
   const button = screen.getByRole("button", { name: "Ver mais (1)" });
   expect(button.getAttribute("aria-expanded")).toBe("false");
@@ -164,14 +168,16 @@ it("summarizes bill counts without exposing rows and links to the keyboard-focus
   show("summary");
   const link = await screen.findByRole("link", { name: "Ver contas a pagar" });
   expect(link.getAttribute("href")).toBe("/financas#contas-a-pagar");
-  expect(screen.getByText("Vencidas").nextElementSibling?.textContent).toBe(
-    "2",
+  expect(screen.getByText("Vencidas").nextElementSibling?.textContent).toMatch(
+    /79,80/,
   );
   expect(
     screen.getByText("Hoje e próximos 7 dias").nextElementSibling?.textContent,
-  ).toBe("1");
+  ).toMatch(/39,90/);
+  expect(screen.getByText(/2 contas · Desde/)).toBeTruthy();
+  expect(screen.getByText(/1 conta · Até/)).toBeTruthy();
   expect(screen.queryByText("Conta de exemplo")).toBeNull();
-  expect(screen.queryByText(/39,90/)).toBeNull();
+
   expect(screen.queryByText(/Vencidas desde/)).toBeNull();
   await user.tab();
   expect(document.activeElement).toBe(link);
@@ -190,4 +196,26 @@ it("does not add a details link to an empty home summary", async () => {
     await screen.findByText("Nenhuma conta pendente nesse período."),
   ).toBeTruthy();
   expect(screen.queryByRole("link", { name: "Ver contas a pagar" })).toBeNull();
+});
+
+it("keeps a real zero as currency, marks a partial subtotal and identifies recurrence estimates", async () => {
+  const upcoming: FinancialBill = {
+    id: "future",
+    source: "recurrence",
+    description: "Recorrência",
+    dueDate: "2027-01-04",
+    amount: "0",
+  };
+  request.mockResolvedValue({
+    overdueSince: "2026-01-01",
+    through: "2027-01-07",
+    overdue: [],
+    upcoming: [upcoming, { ...upcoming, id: "missing", amount: null }],
+  });
+  show("summary");
+  await screen.findByRole("link", { name: "Ver contas a pagar" });
+  expect(screen.getByText("Nenhuma conta")).toBeTruthy();
+  expect(screen.getByText(/0,00/)).toBeTruthy();
+  expect(screen.getByText("Subtotal informado · 1 sem valor")).toBeTruthy();
+  expect(screen.getByText("Inclui recorrências previstas")).toBeTruthy();
 });
