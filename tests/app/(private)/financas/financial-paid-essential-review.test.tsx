@@ -36,6 +36,15 @@ function renderReview() {
     { wrapper: QueryClientWrapper },
   );
 }
+async function chooseClassification(
+  user: ReturnType<typeof userEvent.setup>,
+  control: HTMLElement,
+  label: string,
+) {
+  await user.click(control);
+  await user.click(await screen.findByRole("option", { name: label }));
+}
+
 const row = {
   entryId: "one",
   description: "Mercado fictício",
@@ -67,9 +76,10 @@ it("requests coverage only inside the panel and persists each exact classificati
     name: "Confirmar classificação das despesas",
   });
   expect(confirm).toHaveProperty("disabled", true);
-  await userEvent.selectOptions(
+  await chooseClassification(
+    userEvent.setup(),
     screen.getByRole("combobox", { name: /Mercado fictício/ }),
-    "essential",
+    "Essencial",
   );
   expect(req).toHaveBeenCalledTimes(1);
   await userEvent.click(confirm);
@@ -131,10 +141,10 @@ it("restores confirmed choices, undoes a draft, and guards a pending save", asyn
   const confirm = screen.getByRole("button", {
     name: "Confirmar classificação das despesas",
   });
-  expect(select).toHaveProperty("value", "essential");
-  await user.selectOptions(select, "");
+  expect(select.textContent).toBe("Essencial");
+  await chooseClassification(user, select, "A classificar");
   expect(confirm).toHaveProperty("disabled", true);
-  await user.selectOptions(select, "not-essential");
+  await chooseClassification(user, select, "Não essencial");
   act(() => {
     fireEvent.click(confirm);
     fireEvent.click(confirm);

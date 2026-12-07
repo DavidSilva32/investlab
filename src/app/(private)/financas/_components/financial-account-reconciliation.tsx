@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { useId, useState } from "react";
 import type { ImportedReviewStatement } from "./financial-review-reuse";
 import { FinancialMonthReviewConfirmation } from "./financial-month-review-confirmation";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,7 @@ export function FinancialAccountReconciliation({
     onDiscardImportedStatement?: () => void;
   };
 }) {
+  const comparisonLimit = useId();
   const monthEntries = entries.filter(
     (entry) => entry.actualDate?.slice(0, 7) === month,
   );
@@ -70,7 +72,7 @@ export function FinancialAccountReconciliation({
 
   return (
     <Collapsible
-      className="space-y-2 border-t pt-2"
+      className="min-w-0 rounded-lg border border-border bg-background"
       onOpenChange={(open) => {
         if (!open) confirmation?.onDiscardImportedStatement?.();
       }}
@@ -79,16 +81,19 @@ export function FinancialAccountReconciliation({
         <Button
           type="button"
           variant="ghost"
-          className="min-h-11 justify-start px-2"
+          className="group min-h-11 w-full justify-between px-3 text-left"
           disabled={disabled}
         >
           Conferir saldo do extrato
+          <ChevronDown
+            aria-hidden="true"
+            className="text-muted-foreground group-data-[state=open]:rotate-180 motion-safe:transition-transform"
+          />
         </Button>
       </CollapsibleTrigger>
-      <CollapsibleContent className="space-y-3">
+      <CollapsibleContent className="space-y-4 border-t px-3 py-4 sm:px-4">
         <p className="text-sm text-muted-foreground">
-          Compare os saldos em reais com os movimentos registrados nesta conta.
-          Os valores informados não são salvos.
+          Compare o extrato com os lançamentos. Os saldos não são salvos.
         </p>
         {accounts.length === 0 ? (
           <p className="text-sm">
@@ -104,7 +109,7 @@ export function FinancialAccountReconciliation({
                 <Label htmlFor="review-account">Conta</Label>
                 <select
                   id="review-account"
-                  className="min-h-11 w-full rounded-md border bg-background px-3 text-sm"
+                  className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-base focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring md:text-sm"
                   value={accountId}
                   onChange={(e) => {
                     setAccountId(e.currentTarget.value);
@@ -175,43 +180,52 @@ export function FinancialAccountReconciliation({
               </div>
             </div>
             {result ? (
-              <div className="min-w-0 space-y-2 rounded-lg border p-3">
-                <dl className="grid gap-2 sm:grid-cols-3">
+              <div className="min-w-0 space-y-3 rounded-lg border border-border bg-muted/40 p-3">
+                <dl className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3">
                   <div>
-                    <dt className="text-sm">
-                      Saldo esperado pelos lançamentos
-                    </dt>
-                    <dd className="break-words font-semibold">
+                    <dt className="text-sm">Saldo esperado</dt>
+                    <dd className="break-words font-semibold tabular-nums">
                       {formatCurrencyCents(result.expected)}
                     </dd>
                   </div>
                   <div>
                     <dt className="text-sm">Saldo informado</dt>
-                    <dd className="break-words font-semibold">
+                    <dd className="break-words font-semibold tabular-nums">
                       {formatCurrencyCents(result.reported)}
                     </dd>
                   </div>
-                  <div>
+                  <div className="col-span-2 sm:col-span-1">
                     <dt className="text-sm">
                       Diferença (informado − esperado)
                     </dt>
-                    <dd className="break-words font-semibold">
+                    <dd className="break-words font-semibold tabular-nums">
                       {result.difference > 0n && "+"}
                       {formatCurrencyCents(result.difference)}
                     </dd>
                   </div>
                 </dl>
-                <p role="status" className="text-sm">
-                  {result.difference === 0n
-                    ? "Os valores batem."
-                    : "Os valores não batem."}{" "}
-                  A comparação não confirma que todos os movimentos do extrato
-                  foram registrados.
-                </p>
+                <div className="space-y-1 border-t pt-2">
+                  <p
+                    role="status"
+                    aria-describedby={comparisonLimit}
+                    className="text-sm font-medium"
+                  >
+                    {result.difference === 0n
+                      ? "Os valores batem."
+                      : "Os valores não batem."}
+                  </p>
+                  <p
+                    id={comparisonLimit}
+                    className="text-sm text-muted-foreground"
+                  >
+                    Bater o saldo não comprova que todos os movimentos foram
+                    registrados.
+                  </p>
+                </div>
                 <Button
                   type="button"
                   variant="outline"
-                  className="min-h-11"
+                  className="min-h-11 w-full sm:w-auto"
                   aria-expanded={showRows}
                   aria-controls="review-account-entries"
                   onClick={() => setShowRows((x) => !x)}
@@ -261,8 +275,7 @@ export function FinancialAccountReconciliation({
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Escolha a conta, um intervalo deste mês e informe os dois
-                saldos.
+                Escolha a conta e preencha o período e os saldos.
               </p>
             )}
           </>

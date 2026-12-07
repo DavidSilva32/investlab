@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
 import type { ComponentProps } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FinancialAccountReconciliation } from "@/app/(private)/financas/_components/financial-account-reconciliation";
 import type { FinancialStatementImportDialog } from "@/app/(private)/financas/_components/financial-statement-import-dialog";
@@ -99,6 +106,12 @@ async function page() {
       <FinancialOverview />
     </QueryClientProvider>,
   );
+  const disclosure = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Detalhes da conferência",
+  });
+  await waitFor(() => expect(disclosure.disabled).toBe(false));
+  expect(scope.bank).toBeUndefined();
+  fireEvent.click(disclosure);
   await waitFor(() => expect(scope.bank?.confirmation).toBeDefined());
   return root;
 }

@@ -1,6 +1,16 @@
 "use client";
 
 import { notifyAchievementEvidenceUpdated } from "@/components/achievements/use-automatic-achievement-evaluation";
+import { ChevronDown, CircleCheck, Info, LoaderCircle } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useShellAuthenticatedUserId } from "@/components/app-shell";
@@ -89,22 +99,22 @@ function StoredClassification({
       data-achievement-blocker={confirmation.isPending || undefined}
     >
       <p className="text-muted-foreground">
-        Classifique as despesas pagas comprovadas no escopo que você declarou e
-        conferiu. Não inclui gastos de fontes sem prova.
+        Classifique só as despesas pagas no escopo conferido.
       </p>
       <ul className="space-y-3">
         {evidence.rows.map(({ entryId, description, netPaidCents }) => (
           <li key={entryId} className="border-t pt-2">
-            <label className="flex w-full flex-wrap items-center justify-between gap-2">
-              <span className="min-w-0 break-words">
-                {description} · {formatCurrencyCents(BigInt(netPaidCents))}
-              </span>
-              <select
-                className="min-h-11 max-w-full rounded-md border bg-background px-2"
-                value={choices[entryId] ?? ""}
+            <div className="grid min-w-0 items-center gap-1.5 sm:grid-cols-[minmax(0,1fr)_9.5rem] sm:gap-3">
+              <div className="min-w-0 break-words">
+                <p className="font-medium">{description}</p>
+                <p className="text-muted-foreground tabular-nums">
+                  {formatCurrencyCents(BigInt(netPaidCents))}
+                </p>
+              </div>
+              <Select
+                value={choices[entryId] ?? "unclassified"}
                 disabled={confirmation.isPending}
-                onChange={(event) => {
-                  const value = event.currentTarget.value;
+                onValueChange={(value) => {
                   setChoices((previous) => {
                     const next = { ...previous };
                     if (value === "essential" || value === "not-essential")
@@ -114,18 +124,36 @@ function StoredClassification({
                   });
                 }}
               >
-                <option value="">A classificar</option>
-                <option value="essential">Essencial</option>
-                <option value="not-essential">Não essencial</option>
-              </select>
-            </label>
+                <SelectTrigger
+                  aria-label={`Classificar ${description}`}
+                  className="min-h-11 w-full"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="unclassified">A classificar</SelectItem>
+                  <SelectItem value="essential">Essencial</SelectItem>
+                  <SelectItem value="not-essential">Não essencial</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </li>
         ))}
       </ul>
-      <p aria-live="polite">
-        {reviewed} de {evidence.rows.length} revisadas
-        {sameAsConfirmed ? " · Classificação confirmada" : ""}
-      </p>
+      <div aria-live="polite" className="flex flex-wrap items-center gap-2">
+        <span>
+          {reviewed} de {evidence.rows.length} revisadas
+        </span>
+        {sameAsConfirmed && (
+          <Badge
+            variant="outline"
+            className="gap-1.5 border-emerald-600/30 text-emerald-800 dark:text-emerald-300"
+          >
+            <CircleCheck aria-hidden="true" className="size-3.5" />
+            Classificação confirmada
+          </Badge>
+        )}
+      </div>
       <Button
         type="button"
         variant="outline"
@@ -238,14 +266,22 @@ export function FinancialPaidEssentialReview({
       aria-label="Despesas essenciais pagas"
       className="space-y-2 rounded-md border p-3 text-sm"
     >
-      <button
+      <Button
         type="button"
-        className="min-h-11 font-medium underline-offset-4 hover:underline"
+        variant="ghost"
+        className="min-h-11 w-full justify-between whitespace-normal px-1 text-left"
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
       >
         Revisar despesas essenciais pagas
-      </button>
+        <ChevronDown
+          aria-hidden="true"
+          className={cn(
+            "size-4 shrink-0 motion-safe:transition-transform",
+            expanded && "rotate-180",
+          )}
+        />
+      </Button>
       {expanded && owner && coverage.data?.status === "reviewable" && (
         <StoredClassification
           key={coverage.data.revision}
@@ -257,7 +293,14 @@ export function FinancialPaidEssentialReview({
       {expanded && owner && (
         <>
           {coverage.isPending && (
-            <p role="status" className="text-muted-foreground">
+            <p
+              role="status"
+              className="flex items-center gap-2 text-muted-foreground"
+            >
+              <LoaderCircle
+                aria-hidden="true"
+                className="size-4 motion-safe:animate-spin"
+              />
               Verificando despesas e cobertura…
             </p>
           )}
@@ -282,22 +325,20 @@ export function FinancialPaidEssentialReview({
       )}
       {expanded && coverage.data?.status !== "reviewable" && (
         <>
-          <p className="text-muted-foreground">
-            Cobertura não comprovada. Revise apenas as despesas pagas
-            registradas neste mês. Isso não confirma todas as contas ou cartões
-            nem libera o Farol.
-          </p>
-          <p className="text-muted-foreground">As marcações não são salvas.</p>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+            <Badge variant="outline" className="gap-1.5 text-muted-foreground">
+              <Info aria-hidden="true" className="size-3.5" />
+              Cobertura não comprovada
+            </Badge>
+            <p>As marcações não são salvas.</p>
+          </div>
           {pendingReconciliation && (
-            <p>
-              Resolva as pendências de conciliação antes de usar estes registros
-              como evidência.
-            </p>
+            <p>Resolva as pendências de conciliação antes de confirmar.</p>
           )}
           {ambiguous && (
             <p>
-              Há lançamentos duplicados nesta leitura. Não foi possível listar
-              as despesas com segurança.
+              Há lançamentos duplicados nesta leitura. A revisão não está
+              disponível.
             </p>
           )}
           {!ambiguous && rows.length === 0 && (
@@ -314,7 +355,7 @@ export function FinancialPaidEssentialReview({
                     {entry.description} · {formatCurrencyCents(cents)}
                   </span>
                   <select
-                    className="min-h-11 max-w-full rounded-md border bg-background px-2"
+                    className="h-11 min-w-0 w-full rounded-md border border-input bg-background px-3 shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:w-auto"
                     value={choices[key] ?? ""}
                     onChange={(event) => {
                       const value = event.currentTarget.value;

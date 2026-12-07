@@ -197,10 +197,8 @@ describe("FinancialOverview", () => {
         .disabled,
     ).toBe(true);
     expect(
-      screen.getByRole<HTMLButtonElement>("button", {
-        name: "Conferir saldo do extrato",
-      }).disabled,
-    ).toBe(true);
+      screen.queryByRole("button", { name: "Conferir saldo do extrato" }),
+    ).toBeNull();
     expect(
       screen.getByRole<HTMLButtonElement>("button", {
         name: "Simular mudança no mês",
@@ -208,7 +206,7 @@ describe("FinancialOverview", () => {
     ).toBe(true);
     expect(
       screen.getByRole<HTMLButtonElement>("button", {
-        name: "Ver detalhes do fechamento",
+        name: "Detalhes da conferência",
       }).disabled,
     ).toBe(true);
     const entries = screen.getByRole("heading", {
@@ -2483,6 +2481,9 @@ describe("local paid essential expense review through Finanças", () => {
     scenario();
     const user = userEvent.setup();
     await user.click(
+      await screen.findByRole("button", { name: "Detalhes da conferência" }),
+    );
+    await user.click(
       await screen.findByRole("button", {
         name: "Revisar despesas essenciais pagas",
       }),
@@ -2515,6 +2516,9 @@ describe("local paid essential expense review through Finanças", () => {
   it("keeps all known sources and records the declaration only on explicit save", async () => {
     scenario();
     const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Detalhes da conferência" }),
+    );
     const button = await screen.findByRole("button", {
       name: "Ver contas e cartões do mês",
     });
@@ -2526,14 +2530,10 @@ describe("local paid essential expense review through Finanças", () => {
       screen.getByRole("region", { name: "Fontes do fechamento" }),
     );
     expect(
-      await scope.findByText(
-        "1 de 3 fontes conhecidas com conferência registrada.",
-      ),
+      await scope.findByText("Conferências registradas: 1 de 3"),
     ).toBeTruthy();
     expect(scope.getByText("Falta extrato completo deste mês")).toBeTruthy();
-    expect(
-      scope.getByText("Sem conferência de cartão disponível"),
-    ).toBeTruthy();
+    expect(scope.getByText("Sem conferência de cartão")).toBeTruthy();
     await user.selectOptions(
       scope.getByRole("combobox", { name: "Outras fontes neste mês" }),
       "reported",
@@ -2546,7 +2546,7 @@ describe("local paid essential expense review through Finanças", () => {
     await user.click(
       scope.getByRole("button", { name: "Salvar declaração do mês" }),
     );
-    await scope.findByText("Declaração registrada, cobertura não comprovada.");
+    await scope.findByText("Declaração registrada.");
     expect(scope.getAllByRole("listitem")).toHaveLength(3);
     expect(api.request).toHaveBeenCalledWith(
       "/api/finance-review/source-scope",
@@ -2566,6 +2566,9 @@ describe("local paid essential expense review through Finanças", () => {
     scenario({ pending: true });
     const user = userEvent.setup();
     await user.click(
+      await screen.findByRole("button", { name: "Detalhes da conferência" }),
+    );
+    await user.click(
       await screen.findByRole("button", {
         name: "Revisar despesas essenciais pagas",
       }),
@@ -2583,7 +2586,11 @@ describe("local paid essential expense review through Finanças", () => {
 
   it("fails closed on duplicate expense observations", async () => {
     scenario({ duplicate: true });
-    await userEvent.setup().click(
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Detalhes da conferência" }),
+    );
+    await user.click(
       await screen.findByRole("button", {
         name: "Revisar despesas essenciais pagas",
       }),
@@ -2603,6 +2610,9 @@ describe("local paid essential expense review through Finanças", () => {
         expect.anything(),
         expect.anything(),
       ),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Detalhes da conferência" }),
     );
     expect(
       screen.queryByRole("button", {

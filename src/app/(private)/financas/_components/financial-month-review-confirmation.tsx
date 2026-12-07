@@ -1,5 +1,6 @@
 "use client";
 
+import { CheckCircle2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -145,15 +146,15 @@ export function FinancialMonthReviewConfirmation({
       data-achievement-blocker={
         selectedFile !== null || confirmation.isPending || undefined
       }
-      className="space-y-2 rounded-lg border p-3"
+      className="min-w-0 space-y-3 border-t pt-4"
     >
-      <h3 id={heading} className="text-sm font-medium">
+      <h3 id={heading} className="text-sm font-semibold">
         Conferência do mês nesta conta
       </h3>
       <p className="text-sm text-muted-foreground">
-        Vale só para a conta escolhida, com extrato de todo o mês e saldo
-        conciliado. O período vem do arquivo e não é validado com o banco. Não
-        inclui outras contas nem a B3.
+        Só vale para esta conta, com extrato do mês inteiro e saldos
+        conciliados. O período do arquivo não é validado pelo banco. Não inclui
+        outras contas nem a B3.
       </p>
       {monthInProgress ? (
         <p className="text-sm text-muted-foreground">
@@ -175,7 +176,7 @@ export function FinancialMonthReviewConfirmation({
           <Button
             type="button"
             variant="outline"
-            className="min-h-11"
+            className="min-h-11 w-full sm:w-auto"
             disabled={status.isFetching}
             onClick={() => void status.refetch()}
           >
@@ -191,37 +192,42 @@ export function FinancialMonthReviewConfirmation({
           <Button
             type="button"
             variant="outline"
-            className="min-h-11"
+            className="min-h-11 w-full sm:w-auto"
             onClick={onBankImport}
           >
             Importar extrato do Inter
           </Button>
         </>
       ) : status.data.status === "confirmed" ? (
-        <p role="status" className="text-sm font-medium">
-          Mês conferido nesta conta
-          {status.data.account ? `: ${status.data.account}` : "."}
+        <p
+          role="status"
+          className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm font-medium"
+        >
+          <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <span className="min-w-0 break-words">
+            {status.data.account
+              ? `Mês conferido nesta conta: ${status.data.account}`
+              : "Mês conferido nesta conta."}
+          </span>
         </p>
       ) : (
         <>
-          <p className="text-sm">
-            Revise o resumo e as pendências. Para confirmar, selecione a conta e
-            informe os dois saldos de todo o mês.
+          <p className="text-sm text-muted-foreground">
+            Confira os saldos do mês inteiro antes de confirmar.
             {status.data.account
-              ? ` Conta com extrato registrado: ${status.data.account}.`
+              ? ` Extrato registrado: ${status.data.account}.`
               : ""}
           </p>
           {reusable ? (
             <div className="space-y-2">
               <p role="status" className="text-sm">
-                Vamos usar o arquivo que você acabou de importar para esta
-                conta. Ele só será reenviado ao confirmar e não será importado
-                de novo.
+                O extrato recém-importado só será reenviado ao confirmar, sem
+                nova importação.
               </p>
               <Button
                 type="button"
                 variant="outline"
-                className="min-h-11"
+                className="min-h-11 w-full sm:w-auto"
                 disabled={confirmation.isPending}
                 onClick={onDiscardImportedStatement}
               >
@@ -237,7 +243,7 @@ export function FinancialMonthReviewConfirmation({
                 id={fileId}
                 type="file"
                 accept=".csv,.xls,.xlsx"
-                className="min-h-11"
+                className="min-h-11 min-w-0 bg-background"
                 disabled={confirmation.isPending}
                 aria-describedby={`${fileId}-hint`}
                 aria-invalid={fileError || undefined}
@@ -252,9 +258,8 @@ export function FinancialMonthReviewConfirmation({
                 id={`${fileId}-hint`}
                 className="text-sm text-muted-foreground"
               >
-                Reenvie o mesmo arquivo já importado, em CSV, XLS ou XLSX, de
-                até 4 MB. Ele será usado só para conferir; não será importado de
-                novo.
+                Use o mesmo CSV, XLS ou XLSX já importado, até 4 MB. O reenvio
+                não importa novos dados.
               </p>
               {fileError && (
                 <p role="alert" className="text-sm text-destructive">
@@ -266,8 +271,7 @@ export function FinancialMonthReviewConfirmation({
           )}
           <Button
             type="button"
-            variant="outline"
-            className="min-h-11"
+            className="min-h-11 w-full sm:w-auto"
             disabled={
               !selectedFile ||
               !proof ||
@@ -306,7 +310,7 @@ export function FinancialMonthReviewConfirmation({
               <Button
                 type="button"
                 variant="outline"
-                className="min-h-11"
+                className="min-h-11 w-full sm:w-auto"
                 onClick={onBankImport}
               >
                 Importar extrato do Inter

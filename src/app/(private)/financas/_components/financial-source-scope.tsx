@@ -1,5 +1,17 @@
 "use client";
 
+import {
+  ChevronDown,
+  CircleCheck,
+  CircleHelp,
+  Clock3,
+  FileX,
+  LoaderCircle,
+  ShieldAlert,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiRequest } from "@/lib/api-client";
@@ -14,9 +26,32 @@ const labels: Record<ScopeSource["status"], string> = {
   "review-recorded": "Conferência registrada neste mês",
   "statement-needs-review": "Extrato informado; falta conferir",
   "statement-missing": "Falta extrato completo deste mês",
-  "card-proof-unavailable": "Sem conferência de cartão disponível",
+  "card-proof-unavailable": "Sem conferência de cartão",
   unidentified: "Falta identificar a conta",
 };
+
+const statusMarks = {
+  "review-recorded": {
+    icon: CircleCheck,
+    tone: "border-emerald-600/30 text-emerald-800 dark:text-emerald-300",
+  },
+  "statement-needs-review": {
+    icon: Clock3,
+    tone: "border-amber-600/30 text-amber-900 dark:text-amber-300",
+  },
+  "statement-missing": {
+    icon: FileX,
+    tone: "border-amber-600/30 text-amber-900 dark:text-amber-300",
+  },
+  "card-proof-unavailable": {
+    icon: ShieldAlert,
+    tone: "text-muted-foreground",
+  },
+  unidentified: {
+    icon: CircleHelp,
+    tone: "border-amber-600/30 text-amber-900 dark:text-amber-300",
+  },
+} as const;
 
 export function FinancialSourceScopePanel({
   month,
@@ -81,34 +116,48 @@ export function FinancialSourceScopePanel({
       aria-label="Fontes do fechamento"
       className="space-y-2 rounded-md border p-3 text-sm"
     >
-      <button
+      <Button
         type="button"
-        className="min-h-11 font-medium hover:underline"
+        variant="ghost"
+        className="min-h-11 w-full justify-between whitespace-normal px-1 text-left"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
         Ver contas e cartões do mês
-      </button>
+        <ChevronDown
+          aria-hidden="true"
+          className={cn(
+            "size-4 shrink-0 motion-safe:transition-transform",
+            open && "rotate-180",
+          )}
+        />
+      </Button>
       {open && (
         <>
-          <p className="text-muted-foreground">
-            Cobertura não comprovada. A lista mantém as fontes conhecidas mesmo
-            quando elas não têm registros no mês.
-          </p>
           {scope.isPending && (
-            <p role="status">Carregando fontes conhecidas…</p>
+            <p
+              role="status"
+              className="flex items-center gap-2 text-muted-foreground"
+            >
+              <LoaderCircle
+                aria-hidden="true"
+                className="size-4 motion-safe:animate-spin"
+              />
+              Carregando fontes conhecidas…
+            </p>
           )}
           {list === null && !scope.isPending && (
-            <p>
-              Fontes indisponíveis.{" "}
-              <button
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-muted-foreground">Fontes indisponíveis.</p>
+              <Button
                 type="button"
-                className="min-h-11 underline"
+                variant="outline"
+                className="min-h-11"
                 onClick={() => void scope.refetch()}
               >
                 Tentar novamente
-              </button>
-            </p>
+              </Button>
+            </div>
           )}
           {list?.length === 0 && (
             <p>
@@ -118,27 +167,41 @@ export function FinancialSourceScopePanel({
           {!!list?.length && (
             <>
               <p>
+                Conferências registradas:{" "}
                 {
                   list.filter(({ status }) => status === "review-recorded")
                     .length
                 }{" "}
-                de {list.length} fontes conhecidas com conferência registrada.
+                de {list.length}
               </p>
               <ul className="divide-y">
-                {list.map(({ kind, label, status }) => (
-                  <li
-                    key={JSON.stringify([kind, label])}
-                    className="flex flex-wrap justify-between gap-x-3 gap-y-1 py-2"
-                  >
-                    <span className="min-w-0 break-words">
-                      {kind === "ACCOUNT" ? "Conta" : "Cartão"}:{" "}
-                      {label ?? "sem identificação"}
-                    </span>
-                    <span className="text-muted-foreground">
-                      {labels[status]}
-                    </span>
-                  </li>
-                ))}
+                {list.map(({ kind, label, status }) => {
+                  const { icon: StatusIcon, tone } = statusMarks[status];
+                  return (
+                    <li
+                      key={JSON.stringify([kind, label])}
+                      className="grid min-w-0 justify-items-start gap-1.5 py-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-3"
+                    >
+                      <span className="min-w-0 break-words">
+                        {kind === "ACCOUNT" ? "Conta" : "Cartão"}:{" "}
+                        {label ?? "sem identificação"}
+                      </span>
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          "max-w-full gap-1.5 whitespace-normal font-medium",
+                          tone,
+                        )}
+                      >
+                        <StatusIcon
+                          aria-hidden="true"
+                          className="size-3.5 shrink-0"
+                        />
+                        <span>{labels[status]}</span>
+                      </Badge>
+                    </li>
+                  );
+                })}
               </ul>
             </>
           )}
@@ -149,10 +212,10 @@ export function FinancialSourceScopePanel({
                   A lista mudou. Revise as fontes e faça uma nova declaração.
                 </p>
               )}
-              <label className="flex flex-wrap items-center gap-2">
+              <label className="grid items-center gap-1.5 font-medium sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-3">
                 Outras fontes neste mês
                 <select
-                  className="min-h-11 max-w-full rounded-md border bg-background px-2"
+                  className="h-11 min-w-0 w-full rounded-md border border-input bg-background px-3 font-normal shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:w-auto"
                   value={selected}
                   disabled={save.isPending || scope.isFetching}
                   onChange={(event) => {
@@ -172,15 +235,13 @@ export function FinancialSourceScopePanel({
               </label>
               <p className="text-muted-foreground">
                 {selected === "reported"
-                  ? "Escopo incompleto: há fontes fora do app e elas não foram conferidas."
-                  : "O InvestLab não consegue saber se existem outras contas ou cartões."}
-                {
-                  " A declaração não remove fontes da lista, não comprova a cobertura e não libera conquistas."
-                }
+                  ? "Escopo incompleto: fontes externas não conferidas."
+                  : "A declaração não confirma a cobertura."}
               </p>
-              <button
+              <Button
                 type="button"
-                className="min-h-11 rounded-md border px-3 disabled:opacity-50"
+                variant="outline"
+                className="min-h-11"
                 disabled={
                   !selected || saved || save.isPending || scope.isFetching
                 }
@@ -192,14 +253,14 @@ export function FinancialSourceScopePanel({
                     });
                 }}
               >
-                Salvar declaração do mês
-              </button>
-              {saved && (
-                <p role="status">
-                  Declaração registrada, cobertura não comprovada.
+                {save.isPending ? "Salvando…" : "Salvar declaração do mês"}
+              </Button>
+              {saved && <p role="status">Declaração registrada.</p>}
+              {save.isError && (
+                <p role="alert" className="text-destructive">
+                  {save.error.message}
                 </p>
               )}
-              {save.isError && <p role="alert">{save.error.message}</p>}
             </div>
           )}
         </>

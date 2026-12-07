@@ -949,16 +949,20 @@ export function FinancialOverview() {
             previous={data?.previousExpenseBreakdown}
             lastRegisteredOn={latestRecordedEntryDate(month, allEntries)}
             declaredStatementPeriods={data?.declaredStatementPeriods}
-            monthlyActions={
+            updateAction={
+              canEdit && (
+                <FinancialMonthlyUpdate
+                  month={month}
+                  onBankImport={() => {
+                    setReviewImportMonth(month);
+                    setStatementImportOpen(true);
+                  }}
+                />
+              )
+            }
+            reviewActions={
               canEdit && (
                 <>
-                  <FinancialMonthlyUpdate
-                    month={month}
-                    onBankImport={() => {
-                      setReviewImportMonth(month);
-                      setStatementImportOpen(true);
-                    }}
-                  />
                   <FinancialAccountReconciliation
                     key={JSON.stringify([
                       "bank-reconciliation",
