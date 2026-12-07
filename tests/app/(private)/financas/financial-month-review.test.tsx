@@ -190,7 +190,9 @@ describe("review recorded balance", () => {
     expect(screen.getByRole("status").textContent).toContain(
       "Os valores batem",
     );
-    expect(screen.getByRole("status").textContent).toContain("não confirma");
+    const status = screen.getByRole("status");
+    const limit = screen.getByText(/não comprova que todos os movimentos/);
+    expect(status.getAttribute("aria-describedby")).toBe(limit.id);
     await user.click(
       screen.getByRole("button", { name: "Ver lançamentos da conta" }),
     );

@@ -96,6 +96,7 @@ describe("DashboardFinancesCard", () => {
     expect(
       screen.getByText("Resultado do mês").parentElement?.textContent,
     ).toContain("2.200,00");
+    expect(screen.getByText("Negativo")).toBeTruthy();
     expect(screen.getByText(/2\.200,00/).className).toContain(
       "text-status-danger",
     );
@@ -120,6 +121,42 @@ describe("DashboardFinancesCard", () => {
       "Não foi possível carregar o resumo financeiro.",
     );
   });
+
+  it.each([
+    { amount: "800.00", label: "Positivo", tone: "text-status-success" },
+    { amount: "0.00", label: "Zerado", tone: "text-muted-foreground" },
+  ])(
+    "marks a recorded $label without treating null as zero",
+    async ({ amount, label, tone }) => {
+      api.request.mockResolvedValue({
+        summary: {
+          expectedIncome: null,
+          realizedIncome: "0.00",
+          expectedExpenses: null,
+          realizedExpenses: null,
+          expectedBalance: null,
+          recordedBalance: amount,
+          completeness: "recorded_only",
+        },
+      });
+      renderCard();
+
+      expect(await screen.findByText(label)).toBeTruthy();
+      const outcome = screen.getByText("Resultado do mês").parentElement!;
+      expect(outcome.querySelector("dd")?.classList.contains(tone)).toBe(true);
+      const inflow = screen.getByText("Já entrou").parentElement!;
+      const outflow = screen.getByText("Já saiu").parentElement!;
+      expect(inflow.querySelector("dd")?.textContent).toMatch(/0,00/);
+      expect(inflow.querySelector("svg")?.getAttribute("aria-hidden")).toBe(
+        "true",
+      );
+      expect(outflow.querySelector("dd")?.textContent).toBe("Sem registro");
+      expect(outflow.querySelector("svg")?.getAttribute("aria-hidden")).toBe(
+        "true",
+      );
+      expect(screen.queryByRole("button", { name: "Ver previsão" })).toBeNull();
+    },
+  );
 
   it("shows an inline retry when the independent overview request fails", async () => {
     const user = userEvent.setup();

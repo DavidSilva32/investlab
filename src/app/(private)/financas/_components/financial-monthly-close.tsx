@@ -42,7 +42,8 @@ export function FinancialMonthlyClose({
   lastRegisteredOn = null,
   hasReviewItems = false,
   declaredStatementPeriods = [],
-  monthlyActions,
+  updateAction,
+  reviewActions,
 }: {
   month: string;
   monthInProgress: boolean;
@@ -59,7 +60,8 @@ export function FinancialMonthlyClose({
   lastRegisteredOn?: string | null;
   hasReviewItems?: boolean;
   declaredStatementPeriods?: Array<{ start: string; end: string }>;
-  monthlyActions?: ReactNode;
+  updateAction?: ReactNode;
+  reviewActions?: ReactNode;
 }) {
   const renderActual = (amount: string | null | undefined) =>
     summary ? (
@@ -100,7 +102,7 @@ export function FinancialMonthlyClose({
             {monthInProgress ? "Resumo parcial" : "Resumo dos registros"}
           </p>
         </header>
-        {monthlyActions}
+        {updateAction}
         <section
           aria-label="Realizado"
           className="space-y-1"
@@ -136,7 +138,7 @@ export function FinancialMonthlyClose({
               className="group min-h-11 w-full justify-between px-2 text-left text-sm font-medium"
               disabled={!summary}
             >
-              Ver detalhes do fechamento
+              Detalhes da conferência
               <ChevronDown
                 aria-hidden="true"
                 className="transition-transform group-data-[state=open]:rotate-180"
@@ -144,9 +146,10 @@ export function FinancialMonthlyClose({
             </Button>
           </CollapsibleTrigger>
           <CollapsibleContent className="mt-4 space-y-4 text-sm">
+            {reviewActions}
             <section
               aria-label="Conferência do mês"
-              className="space-y-1 rounded-lg border p-3"
+              className="space-y-2 rounded-lg border p-3"
             >
               {hasReviewItems ? (
                 <a
@@ -157,8 +160,8 @@ export function FinancialMonthlyClose({
                 </a>
               ) : null}
               {lastRegisteredOn ? (
-                <p>
-                  Último lançamento com data:{" "}
+                <p className="flex flex-wrap items-baseline justify-between gap-x-2">
+                  <span>Último lançamento</span>
                   <time dateTime={lastRegisteredOn} className="font-medium">
                     {dateFormatter.format(
                       new Date(`${lastRegisteredOn}T00:00:00Z`),
@@ -166,11 +169,13 @@ export function FinancialMonthlyClose({
                   </time>
                 </p>
               ) : (
-                <p>Ainda não há lançamento com data neste mês.</p>
+                <p>Sem lançamentos datados neste mês.</p>
               )}
               {declaredStatementPeriods.length ? (
                 <div className="text-muted-foreground">
-                  <p>Períodos informados nos extratos:</p>
+                  <p className="font-medium text-foreground">
+                    Período informado
+                  </p>
                   <ul className="space-y-1">
                     {declaredStatementPeriods.map(({ start, end }) => (
                       <li key={`${start}:${end}`}>
@@ -184,14 +189,11 @@ export function FinancialMonthlyClose({
                       </li>
                     ))}
                   </ul>
-                  <p>
-                    Isso não indica que todos os lançamentos do mês foram
-                    conferidos.
-                  </p>
+                  <p>Informado no extrato, não conferido.</p>
                 </div>
               ) : (
                 <p className="text-muted-foreground">
-                  O período coberto pelo extrato não está confirmado.
+                  Período do extrato não confirmado.
                 </p>
               )}
             </section>

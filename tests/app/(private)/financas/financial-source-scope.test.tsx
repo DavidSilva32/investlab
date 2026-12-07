@@ -139,3 +139,56 @@ it("does not treat an unexpected mutation failure as a stale server revision", a
     request.mockRestore();
   }
 });
+
+it("shows a single readable status per source and disables changes while saving", async () => {
+  let finish!: (response: Response) => void;
+  const sources = [
+    { kind: "ACCOUNT", label: "Conta conferida", status: "review-recorded" },
+    {
+      kind: "ACCOUNT",
+      label: "Conta com extrato",
+      status: "statement-needs-review",
+    },
+    {
+      kind: "CARD",
+      label: "Cartão fictício",
+      status: "card-proof-unavailable",
+    },
+  ];
+  const request = vi.fn(async (_url: string, init?: RequestInit) =>
+    init?.method === "POST"
+      ? new Promise<Response>((resolve) => {
+          finish = resolve;
+        })
+      : Response.json({ ...empty, sources }),
+  );
+  vi.stubGlobal("fetch", request);
+  const user = await open();
+  await screen.findByText("Conta: Conta conferida");
+  expect(screen.getAllByRole("listitem")).toHaveLength(3);
+  for (const status of [
+    "Conferência registrada neste mês",
+    "Extrato informado; falta conferir",
+    "Sem conferência de cartão",
+  ]) {
+    const chip = screen.getByText(status);
+    expect(
+      chip.parentElement?.querySelectorAll('svg[aria-hidden="true"]'),
+    ).toHaveLength(1);
+  }
+  await user.selectOptions(choice(), "none-known");
+  await user.click(save());
+  expect(
+    await screen.findByRole("button", { name: "Salvando…" }),
+  ).toHaveProperty("disabled", true);
+  expect(choice()).toHaveProperty("disabled", true);
+  finish(
+    Response.json({
+      ...empty,
+      sources,
+      declaration: { state: "saved", outsideSources: "none-known" },
+    }),
+  );
+  await screen.findByText("Declaração registrada.");
+  expect(request).toHaveBeenCalledTimes(2);
+});

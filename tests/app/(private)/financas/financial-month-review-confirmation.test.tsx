@@ -390,7 +390,7 @@ it("reuses only the visibly selected account's recent import and forwards the sa
   fillBalances();
   const account = screen.getByLabelText("Conta");
   await userEvent.selectOptions(account, "inter principal");
-  await screen.findByText(/acabou de importar/);
+  await screen.findByText(/recém-importado.*sem nova importação/);
   expect(screen.queryByLabelText("Extrato original da conta")).toBeNull();
   fillBalances();
   await userEvent.click(

@@ -47,7 +47,7 @@ it("shows the three largest comparable changes and separates recorded and planne
     />,
   );
   await userEvent.click(
-    screen.getByRole("button", { name: "Ver detalhes do fechamento" }),
+    screen.getByRole("button", { name: "Detalhes da conferência" }),
   );
   expect(screen.getByText(/Resumo parcial/)).toBeTruthy();
   expect(screen.getByText("Realizado")).toBeTruthy();
@@ -75,7 +75,7 @@ it.each([
     />,
   );
   await userEvent.click(
-    screen.getByRole("button", { name: "Ver detalhes do fechamento" }),
+    screen.getByRole("button", { name: "Detalhes da conferência" }),
   );
   expect(screen.getByText(/Resumo dos registros/)).toBeTruthy();
   expect(screen.getAllByText("Sem registro")).toHaveLength(2);
@@ -93,7 +93,7 @@ it("shows the realized summary first and expands only the details by keyboard", 
     />,
   );
   const trigger = screen.getByRole("button", {
-    name: "Ver detalhes do fechamento",
+    name: "Detalhes da conferência",
   });
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
   expect(
@@ -137,14 +137,12 @@ it("shows the latest recorded date without claiming statement coverage, plus the
     />,
   );
   await userEvent.click(
-    screen.getByRole("button", { name: "Ver detalhes do fechamento" }),
+    screen.getByRole("button", { name: "Detalhes da conferência" }),
   );
   expect(screen.getByText("04/12/2026").getAttribute("datetime")).toBe(
     "2026-12-04",
   );
-  expect(
-    screen.getByText("O período coberto pelo extrato não está confirmado."),
-  ).toBeTruthy();
+  expect(screen.getByText("Período do extrato não confirmado.")).toBeTruthy();
   expect(
     screen
       .getByRole("link", { name: "Ver pendências de conferência" })
@@ -165,13 +163,13 @@ it("shows file-declared periods without treating them as reconciled", async () =
     />,
   );
   await userEvent.click(
-    screen.getByRole("button", { name: "Ver detalhes do fechamento" }),
+    screen.getByRole("button", { name: "Detalhes da conferência" }),
   );
   expect(screen.getByText("15/12/2026")).toBeTruthy();
   expect(screen.getByText("01/12/2026")).toBeTruthy();
   expect(screen.getByText("31/12/2026")).toBeTruthy();
-  expect(screen.getByText(/não indica que todos os lançamentos/)).toBeTruthy();
-  expect(screen.queryByText(/extrato não está confirmado/)).toBeNull();
+  expect(screen.getByText(/Informado no extrato, não conferido/)).toBeTruthy();
+  expect(screen.queryByText(/extrato não confirmado/)).toBeNull();
 });
 
 it("keeps a registered zero distinct from an absent amount before opening details", () => {
@@ -192,4 +190,56 @@ it("keeps a registered zero distinct from an absent amount before opening detail
   expect(summary.getByText(/0,00/)).toBeTruthy();
   expect(summary.getAllByText("Sem registro")).toHaveLength(2);
   expect(screen.queryByText(/300,00/)).toBeNull();
+});
+
+it("keeps update and realized figures visible but groups all proof actions in one closed control", async () => {
+  const user = userEvent.setup();
+  render(
+    <FinancialMonthlyClose
+      month="2026-11"
+      monthInProgress={false}
+      summary={closed}
+      expenses={[]}
+      updateAction={<button>Atualizar este mês</button>}
+      reviewActions={
+        <>
+          <button>Conferir saldo do extrato</button>
+          <button>Ver contas e cartões do mês</button>
+          <button>Revisar despesas essenciais pagas</button>
+        </>
+      }
+    />,
+  );
+  const disclosure = screen.getByRole("button", {
+    name: "Detalhes da conferência",
+  });
+  const detailButtons = [
+    "Conferir saldo do extrato",
+    "Ver contas e cartões do mês",
+    "Revisar despesas essenciais pagas",
+  ];
+  expect(disclosure.getAttribute("aria-expanded")).toBe("false");
+  expect(
+    screen.getByRole("button", { name: "Atualizar este mês" }),
+  ).toBeTruthy();
+  expect(
+    within(screen.getByRole("region", { name: "Realizado" })).getByText(
+      /175,00/,
+    ),
+  ).toBeTruthy();
+  detailButtons.forEach((name) =>
+    expect(screen.queryByRole("button", { name })).toBeNull(),
+  );
+  await user.click(disclosure);
+  detailButtons.forEach((name) =>
+    expect(screen.getByRole("button", { name })).toBeTruthy(),
+  );
+  expect(screen.getByText("Previsão registrada")).toBeTruthy();
+  await user.click(disclosure);
+  detailButtons.forEach((name) =>
+    expect(screen.queryByRole("button", { name })).toBeNull(),
+  );
+  expect(
+    screen.getByRole("button", { name: "Atualizar este mês" }),
+  ).toBeTruthy();
 });
