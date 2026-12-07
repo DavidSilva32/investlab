@@ -152,7 +152,7 @@ describe("Vercel production build migration step", () => {
 
     expect(configuration.buildCommand).toBe("node scripts/vercel-build.mjs");
     expect(configuration.git?.deploymentEnabled).toEqual({
-      "feat/investlab-conquistas-automaticas-release": false,
+      "fix/investlab-conquistas-feedback": false,
     });
   });
 });
