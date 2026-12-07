@@ -3,7 +3,15 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DashboardDestinationsOverview } from "@/app/(private)/_components/dashboard-destinations-overview";
 
-afterEach(cleanup);
+const { useFrame } = vi.hoisted(() => ({ useFrame: vi.fn(() => false) }));
+vi.mock("@/components/achievements/achievement-host", () => ({
+  useReserveAchievementFrame: useFrame,
+}));
+
+afterEach(() => {
+  useFrame.mockReturnValue(false);
+  cleanup();
+});
 
 describe("DashboardDestinationsOverview", () => {
   it("shows each observed balance and goal without aggregating them as portfolio wealth", () => {
@@ -84,6 +92,52 @@ describe("DashboardDestinationsOverview", () => {
     expect(screen.getByText("Viagem")).toBeTruthy();
     expect(screen.getByText((text) => text.includes("250,00"))).toBeTruthy();
     expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  it("shows the earned frame only on the actual reserve, not other goals or read-only surfaces", () => {
+    const view = render(<DashboardDestinationsOverview />);
+    expect(view.container.textContent).toBe("");
+    useFrame.mockReturnValue(true);
+    const goals = [
+      {
+        id: "r",
+        kind: "RESERVE",
+        name: "Reserva",
+        currentValue: null,
+        targetAmount: null,
+        balanceTracking: null,
+      },
+      {
+        id: "v",
+        kind: "CUSTOM",
+        name: "Viagem",
+        currentValue: null,
+        targetAmount: null,
+        balanceTracking: null,
+      },
+    ];
+    view.rerender(<DashboardDestinationsOverview objectives={goals} />);
+    expect(
+      screen
+        .getByText("Reserva")
+        .closest("li")
+        ?.getAttribute("data-reserve-frame"),
+    ).toBe("farol");
+    expect(
+      screen
+        .getByText("Viagem")
+        .closest("li")
+        ?.hasAttribute("data-reserve-frame"),
+    ).toBe(false);
+    view.rerender(
+      <DashboardDestinationsOverview objectives={goals} readOnly />,
+    );
+    expect(
+      screen
+        .getByText("Reserva")
+        .closest("li")
+        ?.hasAttribute("data-reserve-frame"),
+    ).toBe(false);
   });
 
   it("keeps retry, loading, and read-only states accessible", () => {
