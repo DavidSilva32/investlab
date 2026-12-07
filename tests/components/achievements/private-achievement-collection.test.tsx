@@ -28,7 +28,7 @@ const allCodes: PrivateAchievementCode[] = [
   "wealth-100000",
 ];
 
-it("differentiates loading, empty, and logical ready-with-empty without suggesting locked badges", () => {
+it("shows upcoming goals only after the collection loads", () => {
   const { rerender } = render(<PrivateAchievementCollection state="loading" />);
   expect(screen.getByRole("status").textContent).toContain(
     "Carregando conquistas",
@@ -47,8 +47,13 @@ it("differentiates loading, empty, and logical ready-with-empty without suggesti
   expect(
     screen.getByRole("region", { name: "Minhas conquistas" }),
   ).toBeTruthy();
-  expect(screen.queryByRole("list")).toBeNull();
-  expect(screen.queryByText("Farol da Reserva")).toBeNull();
+  expect(
+    screen.queryByRole("list", { name: "Conquistas desbloqueadas" }),
+  ).toBeNull();
+  const locked = screen.getByRole("region", { name: "Próximas conquistas" });
+  expect(within(locked).getAllByText(/Bloqueada$/)).toHaveLength(5);
+  expect(within(locked).getByText("Farol da Reserva")).toBeTruthy();
+  expect(within(locked).queryByRole("button")).toBeNull();
 });
 
 it("shows the error separately with optional keyboard-accessible retry", async () => {
@@ -77,7 +82,9 @@ it("lists only returned badges once, with deterministic Sao Paulo calendar dates
       onReplay={vi.fn()}
     />,
   );
-  const items = within(screen.getByRole("list")).getAllByRole("listitem");
+  const items = within(
+    screen.getByRole("list", { name: "Conquistas desbloqueadas" }),
+  ).getAllByRole("listitem");
   expect(items).toHaveLength(2);
   expect(
     within(items[0]).getByRole("heading", { name: "Farol da Reserva" }),
@@ -86,7 +93,11 @@ it("lists only returned badges once, with deterministic Sao Paulo calendar dates
   expect(date1.getAttribute("datetime")).toBe("2026-12-06T01:15:00.000Z");
   const date2 = within(items[1]).getByText("6 de dezembro de 2026");
   expect(date2.getAttribute("datetime")).toBe("2026-12-06T14:15:00.000Z");
-  expect(screen.queryByText("Primeira base")).toBeNull();
+  expect(
+    within(
+      screen.getByRole("region", { name: "Próximas conquistas" }),
+    ).getByText("Primeira base"),
+  ).toBeTruthy();
   expect(screen.queryByRole("switch")).toBeNull();
 });
 
@@ -105,10 +116,14 @@ it("does not invent a date for missing offsets or invalid instants", () => {
   expect(screen.getAllByText("Data de desbloqueio indisponível")).toHaveLength(
     3,
   );
-  expect(screen.getByRole("list").querySelector("time")).toBeNull();
+  expect(
+    screen
+      .getByRole("list", { name: "Conquistas desbloqueadas" })
+      .querySelector("time"),
+  ).toBeNull();
 });
 
-it("shows all earned types without their monetary thresholds, ranking or an implicit replay", () => {
+it("shows all earned types and public targets, without ranking or an implicit replay", () => {
   const replay = vi.fn();
   render(
     <PrivateAchievementCollection
@@ -117,7 +132,7 @@ it("shows all earned types without their monetary thresholds, ranking or an impl
       items={allCodes.map((code) => ({ code, earnedAt: reserve.earnedAt }))}
     />,
   );
-  const grid = screen.getByRole("list");
+  const grid = screen.getByRole("list", { name: "Conquistas desbloqueadas" });
   for (const name of [
     "Farol da Reserva",
     "Primeiro mês conferido",
@@ -127,7 +142,10 @@ it("shows all earned types without their monetary thresholds, ranking or an impl
   ]) {
     expect(within(grid).getByRole("heading", { name })).toBeTruthy();
   }
-  expect(grid.textContent).not.toMatch(/R\$|100\.000|50\.000|10\.000|ranking/i);
+  expect(
+    within(grid).getByText("R$ 50 mil de patrimônio registrado."),
+  ).toBeTruthy();
+  expect(grid.textContent).not.toMatch(/ranking/i);
   expect(replay).not.toHaveBeenCalled();
 });
 
@@ -143,7 +161,9 @@ it("replays one explicit keyboard activation and blocks replay when the host is 
       items={[reserve, month]}
     />,
   );
-  const button = within(screen.getByRole("list")).getByRole("button", {
+  const button = within(
+    screen.getByRole("list", { name: "Conquistas desbloqueadas" }),
+  ).getByRole("button", {
     name: "Rever celebração: Farol da Reserva",
   });
   await user.tab();
@@ -224,4 +244,49 @@ it("offers a controlled optional frame only for the reserve; handles pending, re
   await user.click(toggle());
   expect(change).toHaveBeenLastCalledWith(false);
   expect(replay).not.toHaveBeenCalled();
+});
+
+it("shows an honest missing percent, a reached target, and unknown proof without personal balances", () => {
+  render(
+    <PrivateAchievementCollection
+      state="empty"
+      progress={{
+        "reserve-lighthouse": null,
+        "wealth-10000": 100,
+        "wealth-50000": 76,
+        "wealth-100000": 0,
+      }}
+    />,
+  );
+  const locked = within(
+    screen.getByRole("region", { name: "Próximas conquistas" }),
+  );
+  expect(locked.getByText("Faltam 24%")).toBeTruthy();
+  expect(locked.getByText("Faltam 100%")).toBeTruthy();
+  expect(locked.getByText("Meta atingida nos registros")).toBeTruthy();
+  expect(
+    locked.getByText("Progresso indisponível com os dados atuais."),
+  ).toBeTruthy();
+  expect(
+    locked
+      .getByRole("progressbar", { name: "Progresso: Novos horizontes" })
+      .getAttribute("value"),
+  ).toBe("76");
+  expect(
+    locked.queryByRole("progressbar", { name: "Progresso: Farol da Reserva" }),
+  ).toBeNull();
+  expect(locked.getByText("R$ 50 mil · Bloqueada")).toBeTruthy();
+  expect(locked.getByRole("list").textContent).not.toContain("38 mil");
+});
+
+it.each([-5, 125, 0.3])("rejects invalid progress display (%s)", (invalid) => {
+  render(
+    <PrivateAchievementCollection
+      state="empty"
+      progress={{ "wealth-50000": invalid }}
+    />,
+  );
+  expect(
+    screen.queryByRole("progressbar", { name: "Progresso: Novos horizontes" }),
+  ).toBeNull();
 });

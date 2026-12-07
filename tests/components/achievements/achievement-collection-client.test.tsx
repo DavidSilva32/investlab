@@ -58,13 +58,10 @@ const month = {
   earnedAt: "2026-12-04T12:00:00Z",
 };
 
-function experience(soundEnabled = false) {
+function experience() {
   return {
     replay: vi.fn().mockResolvedValue(true),
     setFrame: vi.fn().mockResolvedValue(undefined),
-    soundEnabled,
-    setSoundEnabled: vi.fn(),
-    playExample: vi.fn(),
   };
 }
 function deferred<T>() {
@@ -181,7 +178,7 @@ it("replays only earned badges and refuses a second request while the scene star
 });
 
 it("only changes the reserve frame after a successful save, allowing recovery after failure", async () => {
-  const value = experience(true);
+  const value = experience();
   const waiting = deferred<void>();
   value.setFrame
     .mockReturnValueOnce(waiting.promise)
@@ -190,7 +187,7 @@ it("only changes the reserve frame after a successful save, allowing recovery af
   mocks.experience.mockReturnValue(value);
   fetcher.mockResolvedValue(Response.json({ items: [reserve, month] }));
   const user = userEvent.setup();
-  const view = render(<AchievementCollectionClient />);
+  render(<AchievementCollectionClient />);
   const frame = await screen.findByRole("switch", {
     name: "Moldura da Reserva",
   });
@@ -211,12 +208,23 @@ it("only changes the reserve frame after a successful save, allowing recovery af
   expect(value.setFrame).toHaveBeenLastCalledWith(false);
   expect(frame.getAttribute("aria-checked")).toBe("false");
 
-  await user.click(screen.getByRole("button", { name: "Som ativado" }));
-  expect(value.setSoundEnabled).toHaveBeenLastCalledWith(false);
-  mocks.experience.mockReturnValue({ ...value, soundEnabled: false });
-  view.rerender(<AchievementCollectionClient />);
-  await user.click(screen.getByRole("button", { name: "Som desativado" }));
-  expect(value.setSoundEnabled).toHaveBeenLastCalledWith(true);
-  await user.click(screen.getByRole("button", { name: "Ouvir exemplo" }));
-  expect(value.playExample).toHaveBeenCalledOnce();
+  expect(screen.queryByText("Som das conquistas")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Ouvir exemplo" })).toBeNull();
+});
+
+it("shows API progress through the real Minhas conquistas page", async () => {
+  fetcher.mockResolvedValue(
+    Response.json({
+      items: [reserve],
+      progress: { "wealth-50000": 75 },
+    }),
+  );
+  render(<AchievementsPage />);
+  expect(await screen.findByText("Faltam 25%")).toBeTruthy();
+  expect(
+    screen.getByRole("region", { name: "Próximas conquistas" }),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Rever celebração: Farol da Reserva" }),
+  ).toBeTruthy();
 });

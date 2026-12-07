@@ -230,6 +230,7 @@ describe.skipIf(!dbUrl)("Farol on isolated PostgreSQL", () => {
     await expect(claim()).resolves.toEqual({
       achievement: "first-month-reviewed",
       recognition: "first-verified",
+      morePending: true,
     });
     await expect(claim()).resolves.toEqual({
       achievement: "reserve-lighthouse",
@@ -367,5 +368,24 @@ describe.skipIf(!dbUrl)("Farol on isolated PostgreSQL", () => {
       status: "crossing-unproven",
     });
     expect(await current.awarded()).toEqual([]);
+  });
+  it("reads the owner's reserve percentage in PostgreSQL even with a newer future reference, without an anchor or award", async () => {
+    const owner = await seed([]);
+    const other = await seed([]);
+    await owner.setGoal("100.00", 4, "2026-11-10T12:00:00Z");
+    await owner.record(30000, "2026-11-14", "2026-11-14T12:00:00Z");
+    await owner.record(100000, "2026-12-16", "2026-12-14T12:00:00Z");
+    await expect(
+      owner.asOwner(() => reserveVerifiedAwardRepository.readProgress()),
+    ).resolves.toBe(75);
+    await expect(
+      other.asOwner(() => reserveVerifiedAwardRepository.readProgress()),
+    ).resolves.toBeNull();
+    expect(await owner.awarded()).toEqual([]);
+    const anchors = await pool.query(
+      'SELECT FROM reserve_achievement_verification_anchors WHERE "userId"=$1',
+      [owner.owner],
+    );
+    expect(anchors.rowCount).toBe(0);
   });
 });

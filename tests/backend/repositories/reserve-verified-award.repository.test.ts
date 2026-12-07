@@ -84,15 +84,18 @@ function fixture(
         }),
       }),
       where: () => {
-        if (table === portfolioObjectives)
-          return {
-            for: async () =>
-              options.objectiveMissing ? [] : [{ id: "reserve" }],
-          };
-        if (table === emergencyReserveSettings)
-          return {
-            for: async () => (options.settings ? [options.settings] : []),
-          };
+        if (table === portfolioObjectives) {
+          const rows = options.objectiveMissing ? [] : [{ id: "reserve" }];
+          return Object.assign(Promise.resolve(rows), {
+            for: async () => rows,
+          });
+        }
+        if (table === emergencyReserveSettings) {
+          const rows = options.settings ? [options.settings] : [];
+          return Object.assign(Promise.resolve(rows), {
+            for: async () => rows,
+          });
+        }
         if (table === accountAchievements)
           return Promise.resolve(
             options.existing ? [{ code: "reserve-lighthouse" }] : [],
@@ -428,4 +431,67 @@ it("does not let a lower recorded baseline replace the complete paid-expense flo
   });
   await expect(verify()).resolves.toEqual({ status: "below-threshold" });
   expect(insert).not.toHaveBeenCalled();
+});
+
+const progress = () =>
+  runWithDataOwner("fictitious", () => repo.readProgress());
+
+it("reads the exact positive reserve proof in one private read-only snapshot without acquiring write locks or emitting an award", async () => {
+  const { tx, insert } = fixture({
+    balances: [[{ ...current, amountCents: "22500" }]],
+  });
+  await expect(progress()).resolves.toBe(75);
+  expect(mock.transaction).toHaveBeenCalledWith(expect.any(Function), {
+    accessMode: "read only",
+    isolationLevel: "repeatable read",
+  });
+  expect(mock.proof.mock.calls).toEqual(
+    months.map((month) => [tx, "fictitious", month, "2026-12-15"]),
+  );
+  expect(mock.lock).not.toHaveBeenCalled();
+  expect(mock.monthLocks).not.toHaveBeenCalled();
+  expect(insert).not.toHaveBeenCalled();
+  expect(mock.unlock).not.toHaveBeenCalled();
+});
+
+it("returns unknown without an ambient data owner, used observation or complete proof", async () => {
+  fixture();
+  await expect(repo.readProgress()).rejects.toThrow();
+  expect(mock.transaction).not.toHaveBeenCalled();
+  fixture({ balances: [[]] });
+  await expect(progress()).resolves.toBeNull();
+  fixture();
+  mock.proof.mockResolvedValue(null);
+  await expect(progress()).resolves.toBeNull();
+});
+
+it("uses the configured higher goal on the recorded historical date without fabricating a balance or proof date", async () => {
+  fixture({
+    balances: [[historical]],
+    settings: {
+      monthlyExpenses: "100.00",
+      targetMonths: 4,
+      updatedAt: new Date("2026-11-14T12:00:00Z"),
+    },
+  });
+  mock.proof.mockResolvedValue(null);
+  await expect(progress()).resolves.toBe(75);
+  expect(mock.proof).toHaveBeenCalledWith(
+    expect.any(Object),
+    "fictitious",
+    "2026-08",
+    "2026-12-15",
+  );
+});
+
+it("returns unknown for a historical reference after a recorded goal has been superseded", async () => {
+  fixture({
+    balances: [[historical]],
+    settings: {
+      monthlyExpenses: "1.00",
+      targetMonths: 3,
+      updatedAt: new Date("2026-12-02T12:00:00Z"),
+    },
+  });
+  await expect(progress()).resolves.toBeNull();
 });

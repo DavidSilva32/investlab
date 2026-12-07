@@ -132,6 +132,7 @@ describe("Reserve achievements", () => {
       .mockResolvedValueOnce([next])
       .mockResolvedValueOnce([next])
       .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
     const set = vi.fn(() => ({ where: vi.fn().mockResolvedValue(undefined) }));
     const execute = vi.fn().mockResolvedValue(undefined);
@@ -192,4 +193,29 @@ describe("Reserve achievements", () => {
     });
     expect(onConflictDoNothing).toHaveBeenCalledOnce();
   });
+});
+
+it("tells the private host that a different pending badge follows on first claim and retry", async () => {
+  const farol = { code: "reserve-lighthouse", recognition: "first-verified" };
+  const wealth = { code: "wealth-50000", recognition: "first-verified" };
+  const limit = vi
+    .fn()
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([farol, wealth])
+    .mockResolvedValueOnce([farol])
+    .mockResolvedValueOnce([wealth]);
+  const set = vi.fn(() => ({ where: vi.fn().mockResolvedValue(undefined) }));
+  const select = () => ({
+    from: () => ({ where: () => ({ limit, orderBy: () => ({ limit }) }) }),
+  });
+  mocks.transaction.mockImplementation(async (fn) =>
+    fn({ execute: vi.fn(), select, update: () => ({ set }) }),
+  );
+  for (let i = 0; i < 2; i++)
+    await expect(asOwner(() => repository.claim(key))).resolves.toEqual({
+      achievement: "reserve-lighthouse",
+      recognition: "first-verified",
+      morePending: true,
+    });
+  expect(set).toHaveBeenCalledOnce();
 });

@@ -103,17 +103,28 @@ export class ReserveAchievementRepository {
         .from(accountAchievements)
         .where(and(owned, eq(accountAchievements.deliveryKey, deliveryKey)))
         .limit(1);
-      if (retry && isAchievementCode(retry.code))
-        return { achievement: retry.code, recognition: retry.recognition };
-      const [next] = await tx
+      const [next, after] = await tx
         .select(projection)
         .from(accountAchievements)
         .where(and(owned, isNull(accountAchievements.deliveryKey)))
         .orderBy(
           asc(accountAchievements.earnedAt),
+          // Wealth levels from a single evaluation share the timestamp.
+          // Show the highest first without silently delivering earlier ones.
+          desc(sql`case ${accountAchievements.code}
+            when 'wealth-100000' then 3
+            when 'wealth-50000' then 2
+            when 'wealth-10000' then 1
+            else 0 end`),
           asc(accountAchievements.code),
         )
-        .limit(1);
+        .limit(2);
+      if (retry && isAchievementCode(retry.code))
+        return {
+          achievement: retry.code,
+          recognition: retry.recognition,
+          ...(next ? { morePending: true } : {}),
+        };
       if (!next || !isAchievementCode(next.code)) return { achievement: null };
       await tx
         .update(accountAchievements)
@@ -125,7 +136,11 @@ export class ReserveAchievementRepository {
             isNull(accountAchievements.deliveryKey),
           ),
         );
-      return { achievement: next.code, recognition: next.recognition };
+      return {
+        achievement: next.code,
+        recognition: next.recognition,
+        ...(after ? { morePending: true } : {}),
+      };
     });
   }
 

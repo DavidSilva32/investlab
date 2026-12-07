@@ -4,12 +4,12 @@ import {
   validFinanceReviewMonth,
 } from "@/lib/finance-month-review";
 
-const levels = [
+export const wealthMilestoneTargets = [
   { code: "wealth-10000", cents: 1_000_000n },
   { code: "wealth-50000", cents: 5_000_000n },
   { code: "wealth-100000", cents: 10_000_000n },
 ] as const;
-export type WealthCode = (typeof levels)[number]["code"];
+export type WealthCode = (typeof wealthMilestoneTargets)[number]["code"];
 
 export type WealthObservation = {
   owner: string;
@@ -82,12 +82,16 @@ function verifiedTotal(
       positions.has(position.id) ||
       position.valueCents === null ||
       position.valueCents < 0n ||
-      position.valuationDate !== observation.referenceDate ||
+      (coverage === "verified-complete"
+        ? position.valuationDate !== observation.referenceDate
+        : !position.valuationDate ||
+          !referenceMonth(position.valuationDate) ||
+          position.valuationDate > observation.referenceDate) ||
       (position.valuation !== "B3_IMPORTED" &&
         position.valuation !== "MANUAL_REPORTED" &&
         position.valuation !== "MANUAL_CONVERTED") ||
       (position.valuation === "MANUAL_CONVERTED" &&
-        position.conversionDate !== observation.referenceDate)
+        position.conversionDate !== position.valuationDate)
     )
       return null;
     positions.add(position.id);
@@ -126,7 +130,7 @@ export function evaluateWealthMilestones(input: {
       return { status: "blocked", reason: "incomparable" };
     earlier = prior.total;
   }
-  const codes = levels
+  const codes = wealthMilestoneTargets
     .filter(
       ({ code, cents }) =>
         !input.earned.includes(code) &&
@@ -140,6 +144,16 @@ export function evaluateWealthMilestones(input: {
     celebration: codes.at(-1) ?? null,
     recognition: earlier === null ? "first-verified" : "crossing",
   };
+}
+
+/** Expose the same private, validated evidence used by the automatic awards. */
+export function recordedWealthTotal(
+  owner: string,
+  observation: WealthObservation,
+  evaluatedOn: string,
+) {
+  if (observation.referenceDate > evaluatedOn) return null;
+  return verifiedTotal(owner, observation, "verified-recorded")?.total ?? null;
 }
 
 /** Recognize documented holdings inside InvestLab. Crossing requires a real
@@ -171,10 +185,16 @@ export function evaluateRecordedWealthMilestones(input: {
     input.previous &&
     input.current.scopeVersion === input.previous.scopeVersion &&
     input.current.observationId !== input.previous.observationId &&
+    input.current.positions.every(
+      ({ valuationDate }) => valuationDate === input.current.referenceDate,
+    ) &&
+    input.previous.positions.every(
+      ({ valuationDate }) => valuationDate === input.previous!.referenceDate,
+    ) &&
     monthAfter(previous.month) === current.month
       ? previous.total
       : null;
-  return levels
+  return wealthMilestoneTargets
     .filter(
       ({ code, cents }) =>
         !input.earned.includes(code) && current.total >= cents,

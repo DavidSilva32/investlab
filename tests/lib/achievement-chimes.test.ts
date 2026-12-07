@@ -232,6 +232,51 @@ describe("an explicit, cancellable chime player", () => {
     expect(construct).toHaveBeenCalledTimes(2);
   });
 
+  it("primes silently on a gesture and reuses the running context on the automatic reveal", async () => {
+    const fixture = audioFixture("suspended");
+    fixture.context.resume.mockImplementationOnce(async () => {
+      fixture.context.state = "running";
+    });
+    const construct = bindAudio(fixture.context);
+    const player = createAchievementChimePlayer();
+    player.prime();
+    player.prime();
+    await vi.advanceTimersByTimeAsync(0);
+    player.prime();
+    expect(fixture.context.resume).toHaveBeenCalledOnce();
+    expect(fixture.node.start).not.toHaveBeenCalled();
+
+    vi.stubGlobal("navigator", { userActivation: { isActive: false } });
+    player.play("reserve-lighthouse");
+    expect(construct).toHaveBeenCalledOnce();
+    expect(fixture.node.start).toHaveBeenCalledOnce();
+    player.stop();
+    expect(fixture.context.close).not.toHaveBeenCalled();
+    player.dispose();
+    expect(fixture.context.close).toHaveBeenCalledOnce();
+  });
+
+  it("does not prime without a permitted gesture and absorbs interruption during priming and disposal", async () => {
+    const fixture = audioFixture("suspended");
+    fixture.context.resume.mockRejectedValueOnce(new Error("autoplay"));
+    fixture.context.close.mockRejectedValueOnce(new Error("closed"));
+    const construct = bindAudio(fixture.context);
+    const player = createAchievementChimePlayer();
+    vi.stubGlobal("navigator", { userActivation: { isActive: false } });
+    player.prime();
+    expect(construct).not.toHaveBeenCalled();
+
+    vi.stubGlobal("navigator", { userActivation: { isActive: true } });
+    player.prime();
+    player.dispose();
+    player.dispose();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(fixture.context.resume).toHaveBeenCalledOnce();
+    expect(fixture.context.close).toHaveBeenCalledOnce();
+    expect(fixture.node.start).not.toHaveBeenCalled();
+  });
+
   it("does not attempt to resume a suspended context without an active user gesture", () => {
     const { node, context } = audioFixture("suspended");
     bindAudio(context);

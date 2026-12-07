@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { buildAttestableWealthObservation } from "@/backend/services/wealth-observation-proof";
+import {
+  buildAssembledWealthObservation,
+  buildAttestableWealthObservation,
+} from "@/backend/services/wealth-observation-proof";
 import { evaluateWealthMilestones } from "@/lib/wealth-milestone-evidence";
 
 type Input = Parameters<typeof buildAttestableWealthObservation>[0];
@@ -304,5 +307,92 @@ describe("source proof for wealth milestones", () => {
         manual: [{ ...manual, positionDate: "2026-11-29" }],
       }),
     ).toBeNull();
+  });
+});
+
+describe("assembled holdings from source evidence", () => {
+  const today = "2026-12-05";
+  const position = {
+    product: "Fundo fictício",
+    assetCode: "FICT3",
+    identity: "fict",
+    reconciliationAssetKey: "bank:fict",
+    totalValue: "60000",
+    valuationSource: "FECHAMENTO",
+  };
+  const base: Parameters<typeof buildAssembledWealthObservation>[0] = {
+    owner: "fict",
+    today,
+    events: [],
+    snapshot: { ...fixture.snapshot!, positions: [position] },
+    manual: [],
+  };
+  const manual = {
+    assetKey: "manual-fict",
+    product: "Exterior fictício",
+    currency: "USD",
+    positionDate: today,
+    conversionDate: today,
+    convertedValueBrl: "20000",
+  };
+  it("keeps foreign conversion and separate dates in the validated revision", () => {
+    const bundle = buildAssembledWealthObservation({
+      ...base,
+      manual: [manual],
+    })!;
+    expect(bundle.observation.referenceDate).toEqual(today);
+    expect(bundle.observation.displayedValueCents).toEqual(8_000_000n);
+    expect(bundle.observation.positions).toMatchObject([
+      { id: "b3:fict", valuationDate: date },
+      { id: "manual:manual-fict", valuationDate: today, conversionDate: today },
+    ]);
+    expect(
+      buildAssembledWealthObservation({
+        ...base,
+        manual: [{ ...manual, conversionDate: date }],
+      }),
+    ).toBeNull();
+    expect(
+      buildAssembledWealthObservation({
+        ...base,
+        snapshot: null,
+        manual: [manual],
+      })?.observation.displayedValueCents,
+    ).toBe(2_000_000n);
+  });
+  it.each(["INFORMADO", "CURVA"] as const)(
+    "recognizes only an explicit B3 reported value, not projected curve: %s",
+    (method) => {
+      const proof = buildAssembledWealthObservation({
+        ...base,
+        snapshot: {
+          ...base.snapshot!,
+          positions: [{ ...position, valuationSource: method }],
+        },
+      });
+      expect(proof?.observation.displayedValueCents ?? null).toBe(
+        method === "INFORMADO" ? 6_000_000n : null,
+      );
+    },
+  );
+  it("blocks broken/overlapping links and ambiguous manual source identity", () => {
+    const link = {
+      id: "link",
+      importedAssetKey: "bank:fict",
+      manualAssetKey: manual.assetKey,
+      status: "LINK" as const,
+      effectiveFrom: date,
+      recordedAt: date,
+    };
+    for (const input of [
+      { ...base, manual: [manual, manual] },
+      {
+        ...base,
+        events: [link, { ...link, id: "overlap", manualAssetKey: "other" }],
+      },
+      { ...base, events: [{ ...link, importedAssetKey: "unknown" }] },
+      { ...base, manual: [{ ...manual, product: undefined }] },
+    ])
+      expect(buildAssembledWealthObservation(input)).toBeNull();
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   evaluateWealthMilestones,
   evaluateRecordedWealthMilestones,
+  recordedWealthTotal,
   type WealthObservation,
 } from "@/lib/wealth-milestone-evidence";
 
@@ -254,4 +255,26 @@ describe("recorded InvestLab scope", () => {
       ).toEqual([{ code: "wealth-100000", recognition: "first-verified" }]);
     }
   });
+});
+
+it("returns only supported recorded progress and never calls a mixed-date result a crossing", () => {
+  const scope: WealthObservation = {
+    ...current,
+    coverage: "verified-recorded",
+    positions: [{ ...current.positions[0]!, valuationDate: "2026-11-25" }],
+  };
+  expect(recordedWealthTotal(scope.owner, scope, "2026-11-29")).toBeNull();
+  expect(recordedWealthTotal("not-owner", scope, "2026-12-06")).toBeNull();
+  expect(recordedWealthTotal(scope.owner, scope, "2026-12-06")).toBe(
+    10_000_000n,
+  );
+  expect(
+    evaluateRecordedWealthMilestones({
+      owner: scope.owner,
+      current: scope,
+      previous: { ...older, coverage: "verified-recorded" },
+      evaluatedOn: "2026-12-06",
+      earned: ["wealth-10000", "wealth-50000"],
+    }),
+  ).toEqual([{ code: "wealth-100000", recognition: "first-verified" }]);
 });

@@ -39,6 +39,7 @@ export class PortfolioService {
     proof?: {
       owner: string;
       recordedScope?: boolean;
+      assembleAsOf?: string;
       capture: (proof: AttestableWealthObservation | null) => void;
     },
     reader?: Pick<ReturnType<typeof getDatabaseClient>, "select">,

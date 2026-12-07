@@ -2,6 +2,7 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { QueryClientWrapper } from "../../utils/query-client-wrapper";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import DashboardPage from "@/app/(private)/dashboard/page";
 import { ShellUserProvider } from "@/components/app-shell";
@@ -20,8 +21,17 @@ vi.mock("@/app/(private)/_components/dashboard-client", () => ({
   DashboardClient: () => <p>Visão da conta fictícia</p>,
 }));
 vi.mock("@/components/achievements/celebration-stage", () => ({
-  CelebrationStage: ({ achievement }: { achievement: string }) => (
-    <p role="status">Cena: {achievement}</p>
+  CelebrationStage: ({
+    achievement,
+    onDismiss,
+  }: {
+    achievement: string;
+    onDismiss: () => void;
+  }) => (
+    <div>
+      <p role="status">Cena: {achievement}</p>
+      <button onClick={onDismiss}>Fechar cena</button>
+    </div>
   ),
 }));
 
@@ -31,15 +41,21 @@ const observation: WealthObservation = {
   coverage: "verified-recorded",
   observationId: "2026-11-full-fixture",
   scopeVersion: "synthetic-bank-and-b3-reviewed",
-  referenceDate: "2026-11-30",
+  referenceDate: "2026-12-01",
   displayedValueCents: 8_000_000n,
-  expectedPositions: 1,
+  expectedPositions: 2,
   positions: [
     {
       id: "synthetic-reviewed-position",
       valuation: "B3_IMPORTED",
-      valueCents: 8_000_000n,
+      valueCents: 6_000_000n,
       valuationDate: "2026-11-30",
+    },
+    {
+      id: "synthetic-manually-recorded-position",
+      valuation: "MANUAL_REPORTED",
+      valueCents: 2_000_000n,
+      valuationDate: "2026-12-01",
     },
   ],
 };
@@ -63,7 +79,7 @@ it.each(["verified", "missing value"] as const)(
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
     const savedBadges: WealthCode[] = [];
     const scenes: WealthCode[] = [];
-    let pending: WealthCode | null = null;
+    const pending: WealthCode[] = [];
 
     const request = vi.fn(async (input: string, init?: RequestInit) => {
       if (input === "/api/portfolio/achievements/evaluate") {
@@ -80,18 +96,17 @@ it.each(["verified", "missing value"] as const)(
           earned: savedBadges,
         });
         savedBadges.push(...awards.map(({ code }) => code));
-        pending = awards.at(-1)?.code ?? null;
+        pending.push(...awards.map(({ code }) => code).reverse());
         return Response.json({ earned: awards.length > 0 });
       }
       if (input === "/api/portfolio/achievements" && init?.method === "POST") {
-        const achievement = pending;
+        const achievement = pending.shift() ?? null;
         if (achievement) scenes.push(achievement);
-        pending = null;
-        return Response.json({ achievement });
+        return Response.json({ achievement, morePending: pending.length > 0 });
       }
       return Response.json({
         earned: false,
-        pending: pending !== null,
+        pending: pending.length > 0,
         frameEnabled: false,
       });
     });
@@ -123,6 +138,14 @@ it.each(["verified", "missing value"] as const)(
       await screen.findByText("Cena: wealth-50000");
       expect(savedBadges).toEqual(["wealth-10000", "wealth-50000"]);
       expect(scenes).toEqual(["wealth-50000"]);
+      await userEvent.click(
+        screen.getByRole("button", { name: "Fechar cena" }),
+      );
+      await screen.findByText("Cena: wealth-10000", {}, { timeout: 2500 });
+      expect(scenes).toEqual(["wealth-50000", "wealth-10000"]);
+      await userEvent.click(
+        screen.getByRole("button", { name: "Fechar cena" }),
+      );
     } else {
       expect(savedBadges).toEqual([]);
       expect(scenes).toEqual([]);
@@ -134,7 +157,9 @@ it.each(["verified", "missing value"] as const)(
     expect(count()).toBe(1);
     await act(async () => notifyAchievementEvidenceUpdated());
     await waitFor(() => expect(count()).toBe(2));
-    expect(scenes).toEqual(state === "verified" ? ["wealth-50000"] : []);
+    expect(scenes).toEqual(
+      state === "verified" ? ["wealth-50000", "wealth-10000"] : [],
+    );
     expect(screen.queryByText("Cena: wealth-100000")).toBeNull();
   },
 );

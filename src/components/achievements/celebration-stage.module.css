@@ -125,7 +125,6 @@
   transform: translateX(-50%);
   display: grid;
   justify-items: center;
-  gap: 3px;
   text-align: center;
 }
 
@@ -134,7 +133,7 @@
   visibility: hidden;
 }
 
-.badge {
+.copy h2 {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -144,20 +143,9 @@
   border-radius: 999px;
   color: #472a0c;
   background: #ffe5a9;
-  font-size: 0.78rem;
-  font-weight: 780;
-}
-
-.copy h2 {
-  margin: 0;
-  padding: 0 5px;
-  border-radius: 4px;
-  color: #102d6c;
-  background: #f4f8ff;
-  font-size: clamp(0.87rem, 3.75vw, 1.125rem);
+  font-size: clamp(0.82rem, 3.4vw, 1rem);
   line-height: 1.28;
   font-weight: 780;
-  box-decoration-break: clone;
 }
 
 .action {
@@ -204,9 +192,14 @@
   animation: deliver-lantern 2.17s cubic-bezier(0.27, 0.12, 0.3, 1) both;
 }
 
-.beam {
+.beamLight {
+  opacity: 0;
+  animation: beam-ignition 800ms ease-out 1.9s both;
+}
+
+.rotatingBeam {
   transform-origin: 132px 57px;
-  animation: sweep 3.25s cubic-bezier(0.2, 0.58, 0.39, 1) both;
+  animation: rotating-beam 3.2s linear 1.9s infinite;
 }
 
 .particles {
@@ -230,6 +223,14 @@
 
 .illustration[data-phase="final"] * {
   animation: none;
+}
+
+.illustration[data-phase="final"] .beamLight {
+  opacity: 1;
+}
+
+.illustration[data-phase="final"]:not([data-still="true"]) .rotatingBeam {
+  animation: rotating-beam 3.2s linear 1.9s infinite;
 }
 
 @keyframes landmark {
@@ -342,19 +343,50 @@
   }
 }
 
-@keyframes sweep {
-  0%,
-  59% {
+@keyframes beam-ignition {
+  from {
     opacity: 0;
-    transform: rotate(-8deg) scaleX(0.08);
   }
-  74% {
-    opacity: 0.8;
-    transform: rotate(2deg) scaleX(0.78);
-  }
-  100% {
+  to {
     opacity: 1;
-    transform: rotate(0) scaleX(1);
+  }
+}
+
+/* Project the rotating lens onto the screen: it narrows when foreshortened
+   and turns to the other side instead of pivoting up and down like a fan. */
+@keyframes rotating-beam {
+  0%,
+  100% {
+    transform: rotate(0deg) scaleX(1);
+    opacity: 1;
+  }
+  12.5% {
+    transform: rotate(3deg) scaleX(0.71);
+    opacity: 0.74;
+  }
+  25% {
+    transform: rotate(5deg) scaleX(0);
+    opacity: 0;
+  }
+  37.5% {
+    transform: rotate(3deg) scaleX(-0.71);
+    opacity: 0.52;
+  }
+  50% {
+    transform: rotate(0deg) scaleX(-1);
+    opacity: 0.86;
+  }
+  62.5% {
+    transform: rotate(-3deg) scaleX(-0.71);
+    opacity: 0.61;
+  }
+  75% {
+    transform: rotate(-5deg) scaleX(0);
+    opacity: 0;
+  }
+  87.5% {
+    transform: rotate(-3deg) scaleX(0.71);
+    opacity: 0.75;
   }
 }
 
@@ -401,8 +433,13 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .illustration * {
+  .illustration *,
+  .illustration[data-phase="final"]:not([data-still="true"]) .rotatingBeam {
     animation: none;
+  }
+
+  .illustration .beamLight {
+    opacity: 1;
   }
 }
 

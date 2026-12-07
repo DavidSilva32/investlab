@@ -1,5 +1,7 @@
 "use client";
 
+import { reserveFrameProps } from "@/components/achievements/reserve-frame";
+import { useReserveAchievementFrame } from "@/components/achievements/achievement-host";
 import { MoreHorizontal, PiggyBank, Target } from "lucide-react";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -52,6 +54,7 @@ export function PortfolioObjectiveCard({
   onDeleteOpenChange,
   onDelete,
 }: Props) {
+  const frameEnabled = useReserveAchievementFrame();
   const isReserve = objective.kind === "RESERVE";
   const progress = objective.progressPercent;
   const purpose = isReserve
@@ -73,7 +76,12 @@ export function PortfolioObjectiveCard({
   }[purpose];
 
   return (
-    <Card className="relative shadow-none transition-colors hover:border-primary/40">
+    <Card
+      {...reserveFrameProps(
+        isReserve && frameEnabled,
+        "relative shadow-none transition-colors hover:border-primary/40",
+      )}
+    >
       <Button
         type="button"
         variant="ghost"

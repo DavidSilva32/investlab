@@ -53,7 +53,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Farol da Reserva", () => {
+describe("Reserva de emergência concluída", () => {
   it("keeps existing focus, reveals after the lantern, and settles within four seconds", () => {
     const { media } = motion();
     render(<button type="button">Ainda no aplicativo</button>);
@@ -68,11 +68,15 @@ describe("Farol da Reserva", () => {
     expect(screen.getByRole("status").textContent).toBe("");
     act(() => vi.advanceTimersByTime(2200));
     expect(screen.getByRole("heading").textContent).toBe(
-      "Sua reserva chegou à meta",
+      "Reserva de emergência concluída",
     );
     expect(screen.getByRole("status").textContent).toContain(
-      "Farol da Reserva",
+      "Reserva de emergência concluída",
     );
+    expect(screen.getAllByRole("heading")).toHaveLength(1);
+    expect(
+      screen.queryByRole("button", { name: "Ver minhas conquistas" }),
+    ).toBeNull();
     act(() => vi.advanceTimersByTime(1300));
     expect(
       screen.getByTestId("achievement-celebration-stage").dataset.phase,
@@ -106,7 +110,7 @@ describe("Farol da Reserva", () => {
       "final",
     );
     expect(screen.getByRole("heading").textContent).toBe(
-      "Sua reserva chegou à meta",
+      "Reserva de emergência concluída",
     );
     fireEvent.click(screen.getByRole("button", { name: "Fechar celebração" }));
     expect(onDismiss).toHaveBeenCalledOnce();
@@ -123,10 +127,10 @@ describe("Farol da Reserva", () => {
       />,
     );
     expect(screen.getByRole("heading").textContent).toBe(
-      "Sua reserva já atingiu a meta registrada",
+      "Reserva de emergência concluída",
     );
     expect(screen.getByRole("status").textContent).toContain(
-      "Sua reserva já atingiu a meta registrada",
+      "sua reserva de emergência já atingiu a meta registrada",
     );
     expect(screen.getByRole("status").textContent).not.toContain(
       "chegou à meta",

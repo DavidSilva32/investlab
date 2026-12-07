@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   supportView: vi.fn(),
   status: vi.fn(),
   collection: vi.fn(),
+  wealth: vi.fn(),
+  reserveProgress: vi.fn(),
   claim: vi.fn(),
   chooseFrame: vi.fn(),
   available: vi.fn(),
@@ -31,6 +33,16 @@ vi.mock("@/backend/repositories/reserve-achievement.repository", () => ({
   reserveAchievementRepository: mocks,
 }));
 
+vi.mock(
+  "@/backend/repositories/portfolio-wealth-confirmation.repository",
+  () => ({
+    readRecordedWealthProgress: mocks.wealth,
+  }),
+);
+vi.mock("@/backend/repositories/reserve-verified-award.repository", () => ({
+  reserveVerifiedAwardRepository: { readProgress: mocks.reserveProgress },
+}));
+
 const deliveryKey = "e46ac49e-e7cc-4b77-ac14-2dc49cd079b8";
 function request(method: string, body?: object, cookie?: string) {
   return new Request("http://localhost/api/portfolio/achievements", {
@@ -49,6 +61,15 @@ describe("account-owned achievements API", () => {
     mocks.user.mockResolvedValue({ id: "own-account", role: "USER" });
     mocks.terms.mockResolvedValue(true);
     mocks.available.mockReturnValue(true);
+    mocks.wealth.mockImplementation(async (owner) => {
+      expect(owner).toBe("own-account");
+      expect(getDataOwnerId()).toBe("own-account");
+      return 4_000_000n;
+    });
+    mocks.reserveProgress.mockImplementation(async () => {
+      expect(getDataOwnerId()).toBe("own-account");
+      return 72;
+    });
     mocks.status.mockImplementation(() => {
       expect(getDataOwnerId()).toBe("own-account");
       return { earned: true, pending: true, frameEnabled: false };
@@ -100,7 +121,15 @@ describe("account-owned achievements API", () => {
     });
     const response = await GET_COLLECTION(request("GET"));
     expect(response.headers.get("cache-control")).toBe("no-store");
-    await expect(response.json()).resolves.toEqual({ items });
+    await expect(response.json()).resolves.toEqual({
+      items,
+      progress: {
+        "reserve-lighthouse": 72,
+        "wealth-10000": 100,
+        "wealth-50000": 80,
+        "wealth-100000": 40,
+      },
+    });
     mocks.user.mockResolvedValueOnce({ id: "own-account", role: "ADMIN" });
     mocks.supportView.mockResolvedValueOnce({
       targetUserId: "another-account",
@@ -112,8 +141,10 @@ describe("account-owned achievements API", () => {
     mocks.available.mockReturnValue(false);
     await expect(
       (await GET_COLLECTION(request("GET"))).json(),
-    ).resolves.toEqual({ items: [] });
+    ).resolves.toEqual({ items: [], progress: {} });
     expect(mocks.collection).toHaveBeenCalledOnce();
+    expect(mocks.wealth).toHaveBeenCalledOnce();
+    expect(mocks.reserveProgress).toHaveBeenCalledOnce();
   });
 
   it("returns private status and claims only for the owner from the validated session", async () => {
@@ -189,4 +220,42 @@ describe("account-owned achievements API", () => {
     expect(mocks.claim).not.toHaveBeenCalled();
     expect(mocks.chooseFrame).not.toHaveBeenCalled();
   });
+});
+
+it("represents optional proof failures as unknown and skips proof reads for already earned goals", async () => {
+  vi.resetAllMocks();
+  mocks.user.mockResolvedValue({ id: "own-account", role: "USER" });
+  mocks.terms.mockResolvedValue(true);
+  mocks.available.mockReturnValue(true);
+  mocks.collection.mockResolvedValueOnce([]);
+  mocks.wealth.mockRejectedValueOnce(new Error("internal wealth error"));
+  mocks.reserveProgress.mockRejectedValueOnce(
+    new Error("internal reserve error"),
+  );
+  await expect((await GET_COLLECTION(request("GET"))).json()).resolves.toEqual({
+    items: [],
+    progress: {
+      "reserve-lighthouse": null,
+      "wealth-10000": null,
+      "wealth-50000": null,
+      "wealth-100000": null,
+    },
+  });
+  const codes = [
+    "reserve-lighthouse",
+    "wealth-10000",
+    "wealth-50000",
+    "wealth-100000",
+  ];
+  const items = codes.map((code) => ({
+    code,
+    earnedAt: "2026-12-04T12:00:00Z",
+  }));
+  mocks.collection.mockResolvedValueOnce(items);
+  await expect((await GET_COLLECTION(request("GET"))).json()).resolves.toEqual({
+    items,
+    progress: {},
+  });
+  expect(mocks.wealth).toHaveBeenCalledOnce();
+  expect(mocks.reserveProgress).toHaveBeenCalledOnce();
 });

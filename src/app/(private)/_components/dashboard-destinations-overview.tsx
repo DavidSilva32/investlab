@@ -1,3 +1,5 @@
+import { reserveFrameProps } from "@/components/achievements/reserve-frame";
+import { useReserveAchievementFrame } from "@/components/achievements/achievement-host";
 import { ArrowRight, Target } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -34,6 +36,7 @@ export function DashboardDestinationsOverview({
   onOpenObjectives?: () => void;
   readOnly?: boolean;
 }) {
+  const frameEnabled = useReserveAchievementFrame();
   if (loading && !objectives)
     return (
       <Card aria-label="Carregando objetivos" aria-busy="true">
@@ -94,7 +97,13 @@ export function DashboardDestinationsOverview({
                   ? Math.min((value / objective.targetAmount) * 100, 100)
                   : null;
               return (
-                <li key={objective.id} className="rounded-lg border p-3">
+                <li
+                  key={objective.id}
+                  {...reserveFrameProps(
+                    frameEnabled && !readOnly && objective.kind === "RESERVE",
+                    "rounded-lg border p-3",
+                  )}
+                >
                   <div className="flex items-start justify-between gap-3">
                     <span className="text-sm font-medium">
                       {objective.name}
