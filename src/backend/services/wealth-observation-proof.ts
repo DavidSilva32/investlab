@@ -232,7 +232,11 @@ export function buildAssembledWealthObservation(input: {
       value < 0n ||
       (row.valuationSource !== "MTM" &&
         row.valuationSource !== "FECHAMENTO" &&
-        row.valuationSource !== "INFORMADO")
+        row.valuationSource !== "INFORMADO" &&
+        // The parser preserves the curve column from the confirmed B3 file.
+        // Never substitute a later in-app CDI estimate for that recorded value.
+        (row.valuationSource !== "CURVA" ||
+          decimalToCents(row.curveTotalValue) !== value))
     )
       return null;
     positions.push({

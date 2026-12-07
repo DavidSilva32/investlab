@@ -29,6 +29,7 @@ export type MonthlyPortfolioSnapshot = {
     reconciliationAssetKey?: string;
     totalValue: string | null;
     valuationSource: string | null;
+    curveTotalValue?: string | null;
   }>;
 };
 

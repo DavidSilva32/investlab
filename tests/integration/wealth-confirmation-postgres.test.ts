@@ -62,8 +62,8 @@ async function importClose(
   const {
     rows: [position],
   } = await pool.query(
-    `insert into position_items ("userId","snapshotId",product,"assetCode",quantity,"totalValue","valuationSource") values ($1,$2,'Ativo sintético','FICT3',1,$3,$4) returning id`,
-    [owner, snapshot.id, amount, method],
+    `insert into position_items ("userId","snapshotId",product,"assetCode",quantity,"totalValue","valuationSource","curveTotalValue") values ($1,$2,'Ativo sintético','FICT3',1,$3,$4,$5) returning id`,
+    [owner, snapshot.id, amount, method, method === "CURVA" ? amount : null],
   );
   return position.id;
 }
@@ -91,7 +91,7 @@ describe.skipIf(!db)("wealth confirmation in isolated PostgreSQL", () => {
     const a = await seed();
     const unrelated = await seed();
     const today = todayInSaoPaulo();
-    await importClose(a.owner, monthBefore(today, 1), "60000", "INFORMADO");
+    await importClose(a.owner, monthBefore(today, 1), "60000", "CURVA");
     await a.asOwner(() =>
       manualPortfolioPositionService.create({
         product: "Posição manual fictícia",
