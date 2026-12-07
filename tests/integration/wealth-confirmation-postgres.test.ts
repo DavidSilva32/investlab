@@ -4,7 +4,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   confirmWealthReview,
   getWealthReview,
+  reconcileExistingWealthReviewForAchievements,
 } from "@/backend/repositories/portfolio-wealth-confirmation.repository";
+import { manualPortfolioPositionService } from "@/backend/services/manual-portfolio-position.service";
 import { reserveAchievementRepository } from "@/backend/repositories/reserve-achievement.repository";
 import { runWithDataOwner } from "@/infrastructure/auth/data-owner-context";
 import { todayInSaoPaulo } from "@/lib/valuation-date";
@@ -42,8 +44,8 @@ async function importClose(
   month: string,
   amount: string | null,
   method = "FECHAMENTO",
+  date = lastDayOfReviewMonth(month),
 ) {
-  const date = lastDayOfReviewMonth(month);
   const {
     rows: [source],
   } = await pool.query(
@@ -84,6 +86,52 @@ describe.skipIf(!db)("wealth confirmation in isolated PostgreSQL", () => {
       globalThis as typeof globalThis & { investLabDatabasePool?: Pool }
     ).investLabDatabasePool?.end();
   });
+  it("awards from an ordinary confirmed B3 snapshot and fresh manual position with no scope marker", async () => {
+    const a = await seed();
+    const unrelated = await seed();
+    const today = todayInSaoPaulo();
+    await importClose(a.owner, today.slice(0, 7), "60000", "FECHAMENTO", today);
+    await a.asOwner(() =>
+      manualPortfolioPositionService.create({
+        product: "Posição manual fictícia",
+        assetCode: "OTRA11",
+        quantity: 1,
+        currency: "BRL",
+        totalValue: 20000,
+        valueBasis: "total_value",
+        positionDate: today,
+      }),
+    );
+    expect(
+      await unrelated.asOwner(() =>
+        reconcileExistingWealthReviewForAchievements(a.owner),
+      ),
+    ).toEqual({ earned: false });
+    const reconcile = () =>
+      a.asOwner(() => reconcileExistingWealthReviewForAchievements(a.owner));
+    const results = await Promise.all([reconcile(), reconcile()]);
+    expect(results.filter(({ earned }) => earned)).toHaveLength(1);
+    expect(await reconcile()).toEqual({ earned: false });
+    const { rowCount } = await pool.query(
+      'select 1 from portfolio_wealth_confirmations where "userId" = $1',
+      [a.owner],
+    );
+    expect(rowCount).toBe(0);
+    const collection = await a.asOwner(() =>
+      reserveAchievementRepository.collection(),
+    );
+    expect(collection.map(({ code }) => code).sort()).toEqual([
+      "wealth-10000",
+      "wealth-50000",
+    ]);
+    expect(
+      await a.asOwner(() => reserveAchievementRepository.claim(randomUUID())),
+    ).toEqual({ achievement: "wealth-50000", recognition: "first-verified" });
+    expect(
+      await a.asOwner(() => reserveAchievementRepository.claim(randomUUID())),
+    ).toEqual({ achievement: null });
+  });
+
   it("keeps a direct high first verification idempotent and queues only the biggest scene", async () => {
     const a = await seed();
     const unrelated = await seed();

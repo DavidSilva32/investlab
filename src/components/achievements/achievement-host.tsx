@@ -17,6 +17,10 @@ import {
   type AchievementCode,
 } from "@/lib/achievement-catalog";
 import { useAchievementAudio } from "./use-achievement-audio";
+import {
+  useAutomaticAchievementEvaluation,
+  type AchievementEvaluationScope,
+} from "./use-automatic-achievement-evaluation";
 import type { ReserveRecognition } from "@/lib/achievement-recognition";
 import { Button } from "@/components/ui/button";
 
@@ -24,6 +28,7 @@ type Stage = typeof import("./celebration-stage").CelebrationStage;
 
 const endpoint = "/api/portfolio/achievements";
 const wakeEvent = "investlab:achievements-updated";
+const savedBalanceEvent = "investlab:reserve-balance-saved";
 const shieldId = "farol-da-reserva";
 const reservePath = `/carteira?panel=objectives&objective=reserve#${shieldId}`;
 
@@ -88,6 +93,10 @@ export function notifyAchievementsUpdated() {
   window.dispatchEvent(new Event(wakeEvent));
 }
 
+export function notifyReserveBalanceSaved() {
+  window.dispatchEvent(new Event(savedBalanceEvent));
+}
+
 const blockingSelector =
   '[role="dialog"],[role="alertdialog"],[role="menu"],[data-chat-open="true"],[data-achievement-blocker="true"],[aria-describedby~="cookie-consent-description"],main [aria-busy="true"]';
 
@@ -135,12 +144,14 @@ export function AchievementHost({
   enabled,
   mobileMenuOpen,
   deliveryRef,
+  evaluationSession,
   children,
 }: {
   accountId: string;
   enabled: boolean;
   mobileMenuOpen: boolean;
   deliveryRef: RefObject<string | null>;
+  evaluationSession?: RefObject<AchievementEvaluationScope | null>;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -160,6 +171,12 @@ export function AchievementHost({
   const dirtyForms = useRef(new Set<HTMLFormElement>());
   const requestInFlight = useRef(false);
   const scope = useRef<AbortController | null>(null);
+  useAutomaticAchievementEvaluation({
+    accountId,
+    enabled,
+    onEarned: notifyAchievementsUpdated,
+    sessionRef: evaluationSession,
+  });
 
   useEffect(() => {
     if (!enabled) return;
@@ -209,7 +226,7 @@ export function AchievementHost({
         '[data-achievement-reserve-form="true"]',
       );
       if (editor) localDirtyForms.delete(editor);
-      wakeQueue();
+      scan();
     };
     document.addEventListener("focusin", scan);
     document.addEventListener("focusout", scan);
@@ -220,7 +237,8 @@ export function AchievementHost({
     window.addEventListener("blur", scan);
     window.addEventListener("focus", wakeQueue);
     window.addEventListener("online", wakeQueue);
-    window.addEventListener(wakeEvent, savedBalance);
+    window.addEventListener(wakeEvent, wakeQueue);
+    window.addEventListener(savedBalanceEvent, savedBalance);
     scan();
     return () => {
       observer.disconnect();
@@ -233,7 +251,8 @@ export function AchievementHost({
       window.removeEventListener("blur", scan);
       window.removeEventListener("focus", wakeQueue);
       window.removeEventListener("online", wakeQueue);
-      window.removeEventListener(wakeEvent, savedBalance);
+      window.removeEventListener(wakeEvent, wakeQueue);
+      window.removeEventListener(savedBalanceEvent, savedBalance);
       localDirtyForms.clear();
     };
   }, [enabled]);

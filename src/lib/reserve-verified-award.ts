@@ -11,6 +11,23 @@ export function lastThreeClosedMonths(today: string) {
   });
 }
 
+const saoPauloDate = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Sao_Paulo",
+});
+
+export function canUseHistoricalReserveSettings(
+  current: Pick<Balance, "observedOn"> & { recordedAt: Date },
+  settingsUpdatedAt?: Date,
+) {
+  // This repository has no settings deletion or version history. A row
+  // written later can neither prove its old value nor prove there was no goal.
+  return (
+    !settingsUpdatedAt ||
+    (settingsUpdatedAt < current.recordedAt &&
+      saoPauloDate.format(settingsUpdatedAt) <= current.observedOn)
+  );
+}
+
 export function canRecognizeFirstVerifiedReserve(input: {
   current: Balance & { recordedAt: Date };
   settingsUpdatedAt?: Date;

@@ -123,10 +123,10 @@ describe("Farol da Reserva", () => {
       />,
     );
     expect(screen.getByRole("heading").textContent).toBe(
-      "Você já conquistou sua reserva",
+      "Sua reserva já atingiu a meta registrada",
     );
     expect(screen.getByRole("status").textContent).toContain(
-      "Você já conquistou sua reserva",
+      "Sua reserva já atingiu a meta registrada",
     );
     expect(screen.getByRole("status").textContent).not.toContain(
       "chegou à meta",

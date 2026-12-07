@@ -1,10 +1,20 @@
 import { PgDialect } from "drizzle-orm/pg-core";
 import type { SQL } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  calculateMonthlyPortfolioReview,
+  type ManualPortfolioObservation,
+  type MonthlyPortfolioSnapshot,
+} from "@/backend/services/monthly-portfolio-review";
+import {
+  importedReconciliationKey,
+  type ReconciliationEvent,
+} from "@/backend/services/position-reconciliation";
 import type { AttestableWealthObservation } from "@/backend/services/wealth-observation-proof";
 import {
   confirmWealthReview,
   getWealthReview,
+  reconcileExistingWealthReviewForAchievements,
 } from "@/backend/repositories/portfolio-wealth-confirmation.repository";
 import {
   getDataOwnerId,
@@ -93,8 +103,16 @@ const locks = vi.fn(async (query: SQL) => {
   expect(rendered.params).toEqual(["owner-1"]);
 });
 const saveConfirmation = vi.fn(async (_values: unknown) => undefined);
-const saveBadges = vi.fn((_values: unknown) => ({
-  onConflictDoNothing: async () => undefined,
+const saveBadges = vi.fn((values: { code: string }[]) => ({
+  onConflictDoNothing: () => ({
+    returning: async () => {
+      const inserted = values.filter(({ code }) =>
+        badges.every((badge) => badge.code !== code),
+      );
+      badges.push(...inserted);
+      return inserted;
+    },
+  }),
 }));
 const insert = vi.fn((table: unknown) => {
   if (table === accountAchievements) return { values: saveBadges };
@@ -386,5 +404,252 @@ describe("private wealth confirmation writes", () => {
       asOwner(() => confirmWealthReview(currentMonth, revision)),
     ).rejects.toBe(conflict);
     expect(mocks.transaction).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("automatic wealth based on recorded InvestLab positions", () => {
+  const reconcile = () =>
+    asOwner(() => reconcileExistingWealthReviewForAchievements("owner-1"));
+  const date = "2026-12-05";
+  const ticker = {
+    product: "Index Fund fictício",
+    assetCode: "FAKE11",
+    institution: "Corretora fictícia",
+  };
+  const importedKey = importedReconciliationKey(ticker);
+  const snapshot = (
+    day: string,
+    totalValue: string,
+    valuationSource = "FECHAMENTO",
+  ): MonthlyPortfolioSnapshot => ({
+    id: "import-" + day,
+    referenceDate: day,
+    createdAt: day + "T12:00:00Z",
+    importedAt: day + "T12:00:00Z",
+    source: "B3",
+    positions: [
+      {
+        ...ticker,
+        identity: "known-imported-position",
+        reconciliationAssetKey: importedKey,
+        totalValue,
+        valuationSource,
+      },
+    ],
+  });
+  const manual = (
+    day: string,
+    totalValue: string,
+    duplicate = false,
+  ): ManualPortfolioObservation => ({
+    assetKey: "manual-position",
+    assetCode: duplicate ? ticker.assetCode : "OUTR33",
+    product: duplicate ? ticker.product : "Outra posição fictícia",
+    currency: "BRL",
+    totalValue,
+    convertedValueBrl: null,
+    positionDate: day,
+    conversionDate: null,
+    status: "ACTIVE",
+    recordedAt: day + "T12:00:00Z",
+  });
+  const establishSource = (
+    imports: MonthlyPortfolioSnapshot[],
+    manualHistory: ManualPortfolioObservation[] = [],
+    events: ReconciliationEvent[] = [],
+    live = manualHistory.slice(-1),
+  ) => {
+    mocks.monthlyReview.mockImplementation(
+      async (period, _request, include, binding) => {
+        expect(binding.owner).toBe(getDataOwnerId());
+        expect(binding.recordedScope).toBe(true);
+        expect(include).toBe(false);
+        return calculateMonthlyPortfolioReview(
+          imports,
+          period,
+          manualHistory,
+          live,
+          events,
+          include,
+          binding,
+        );
+      },
+    );
+  };
+
+  it("recognizes only R$10k and R$50k for R$80k from a normal import and matching-date manual entry, without waiting for close or attestation", async () => {
+    establishSource([snapshot(date, "60000.00")], [manual(date, "20000.00")]);
+    const results = await Promise.all([reconcile(), reconcile()]);
+    expect(results.filter(({ earned }) => earned)).toHaveLength(1);
+    await expect(reconcile()).resolves.toEqual({ earned: false });
+    expect(badges.map(({ code }) => code)).toEqual([
+      "wealth-10000",
+      "wealth-50000",
+    ]);
+    expect(saveBadges).toHaveBeenCalledWith([
+      {
+        userId: "owner-1",
+        code: "wealth-10000",
+        recognition: "first-verified",
+        deliveryKey: expect.any(String),
+      },
+      {
+        userId: "owner-1",
+        code: "wealth-50000",
+        recognition: "first-verified",
+        deliveryKey: null,
+      },
+    ]);
+    expect(saveConfirmation).not.toHaveBeenCalled();
+    expect(
+      filters.every(
+        ({ table, params }) =>
+          table === accountAchievements && params[0] === "owner-1",
+      ),
+    ).toBe(true);
+  });
+
+  it("never observes or writes for a different owner or without an owner", async () => {
+    await expect(
+      reconcileExistingWealthReviewForAchievements("owner-1"),
+    ).resolves.toEqual({ earned: false });
+    await expect(
+      asOwner(() => reconcileExistingWealthReviewForAchievements("owner-2")),
+    ).resolves.toEqual({ earned: false });
+    await expect(
+      asOwner(() => reconcileExistingWealthReviewForAchievements("")),
+    ).resolves.toEqual({ earned: false });
+    expect(mocks.client).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "no-records",
+    "future",
+    "estimate",
+    "undated-mixed",
+    "duplicate",
+    "missing-known",
+    "untracked",
+    "unknown-import-key",
+    "repeated-imported",
+  ] as const)(
+    "does not count incomplete, future, estimated or overlapping evidence: %s",
+    async (reason) => {
+      const source = snapshot(date, "60000.00");
+      const outsideDate = manual("2026-12-06", "20000.00");
+      const current = manual(date, "20000.00");
+      switch (reason) {
+        case "no-records":
+          establishSource([]);
+          break;
+        case "future":
+          establishSource([snapshot("2026-12-08", "80000.00")]);
+          break;
+        case "estimate":
+          establishSource([snapshot(date, "80000.00", "CDB_ESTIMATE")]);
+          break;
+        case "undated-mixed":
+          establishSource([source], [outsideDate]);
+          break;
+        case "duplicate":
+          establishSource([source], [manual(date, "40000.00", true)]);
+          break;
+        case "missing-known":
+          establishSource([snapshot("2026-11-30", "60000.00")], [current]);
+          break;
+        case "untracked":
+          establishSource([source], [], [], [current]);
+          break;
+        case "unknown-import-key":
+          source.positions[0]!.reconciliationAssetKey = undefined;
+          establishSource([source], [current]);
+          break;
+        case "repeated-imported":
+          source.positions.push({ ...source.positions[0]! });
+          establishSource([source]);
+      }
+      await expect(reconcile()).resolves.toEqual({ earned: false });
+      expect(insert).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["LINK", "SEPARATE"] as const)(
+    "honors an existing exact %s reconciliation without treating it as a scope declaration",
+    async (status) => {
+      establishSource(
+        [snapshot(date, "80000.00")],
+        [manual(date, "30000.00", true)],
+        [
+          {
+            id: "event",
+            manualAssetKey: "manual-position",
+            importedAssetKey: importedKey,
+            status,
+            effectiveFrom: date,
+            recordedAt: date + "T13:00:00Z",
+          },
+        ],
+      );
+      await expect(reconcile()).resolves.toEqual({ earned: true });
+      expect(badges.map(({ code }) => code)).toEqual(
+        status === "LINK"
+          ? ["wealth-10000", "wealth-50000"]
+          : ["wealth-10000", "wealth-50000", "wealth-100000"],
+      );
+      expect(saveConfirmation).not.toHaveBeenCalled();
+    },
+  );
+
+  it("records a genuine adjacent comparable crossing while keeping previously recognized levels", async () => {
+    establishSource([
+      snapshot("2026-11-30", "20000.00"),
+      snapshot(date, "80000.00"),
+    ]);
+    badges.push({ code: "wealth-10000" });
+    mocks.transaction.mockRejectedValueOnce({ code: "40001" });
+    await expect(reconcile()).resolves.toEqual({ earned: true });
+    expect(mocks.transaction).toHaveBeenCalledTimes(2);
+    expect(saveBadges).toHaveBeenCalledExactlyOnceWith([
+      {
+        userId: "owner-1",
+        code: "wealth-50000",
+        recognition: "crossing",
+        deliveryKey: null,
+      },
+    ]);
+  });
+
+  it("never labels valuation-method changes as a crossing even on adjacent valid months", async () => {
+    establishSource([
+      snapshot("2026-11-30", "20000.00", "MTM"),
+      snapshot(date, "80000.00", "FECHAMENTO"),
+    ]);
+    badges.push({ code: "wealth-10000" });
+    await expect(reconcile()).resolves.toEqual({ earned: true });
+    expect(saveBadges).toHaveBeenCalledExactlyOnceWith([
+      {
+        userId: "owner-1",
+        code: "wealth-50000",
+        recognition: "first-verified",
+        deliveryKey: null,
+      },
+    ]);
+  });
+
+  it("recognizes documented value after a gap, without asserting a crossing", async () => {
+    establishSource([
+      snapshot("2026-10-31", "20000.00"),
+      snapshot(date, "80000.00"),
+    ]);
+    badges.push({ code: "wealth-10000" });
+    await expect(reconcile()).resolves.toEqual({ earned: true });
+    expect(saveBadges).toHaveBeenCalledExactlyOnceWith([
+      {
+        userId: "owner-1",
+        code: "wealth-50000",
+        recognition: "first-verified",
+        deliveryKey: null,
+      },
+    ]);
   });
 });

@@ -142,17 +142,13 @@ it.each([
   { objectiveMissing: true },
   { balances: [[]] },
   { balances: [[{ ...current, observedOn: "2026-12-32" }]] },
-  { balances: [[{ ...current, observedOn: "2026-11-29" }]] },
   { balances: [[{ ...current, observedOn: "2026-12-16" }]] },
-])(
-  "blocks absent, stale or future reserve observations (%j)",
-  async (options) => {
-    const { insert } = fixture(options);
-    await expect(verify()).resolves.toEqual({ status: "balance-unavailable" });
-    expect(insert).not.toHaveBeenCalled();
-    expect(mock.proof).not.toHaveBeenCalled();
-  },
-);
+])("blocks absent or future reserve observations (%j)", async (options) => {
+  const { insert } = fixture(options);
+  await expect(verify()).resolves.toEqual({ status: "balance-unavailable" });
+  expect(insert).not.toHaveBeenCalled();
+  expect(mock.proof).not.toHaveBeenCalled();
+});
 
 it.each([null, { amountCents: 0n, revision: "fiction" }])(
   "blocks a missing proof in the middle month",
@@ -189,7 +185,7 @@ it("does not use a six-month display default or a configured goal below the prov
       updatedAt: new Date("2026-11-01"),
     },
     {
-      monthlyExpenses: "999.00",
+      monthlyExpenses: "90.00",
       targetMonths: null,
       updatedAt: new Date("2026-11-01"),
     },
@@ -257,3 +253,179 @@ it.each([null, legacy.id])(
     expect(mock.unlock).not.toHaveBeenCalled();
   },
 );
+
+const historical = {
+  ...current,
+  observedOn: "2026-11-14",
+  recordedAt: new Date("2026-12-15T14:00:00Z"),
+};
+const historicalMonths = ["2026-08", "2026-09", "2026-10"];
+
+it("uses three months strictly before the older observed date and recognizes only a first verified reserve", async () => {
+  const { tx, values } = fixture({ balances: [[historical]] });
+  await expect(verify()).resolves.toEqual({ status: "earned" });
+  expect(mock.monthLocks).toHaveBeenCalledWith(
+    tx,
+    "fictitious",
+    historicalMonths,
+  );
+  expect(mock.proof.mock.calls.map(([, , month]) => month)).toEqual(
+    historicalMonths,
+  );
+  expect(mock.unlock).toHaveBeenCalledWith(tx, "first-verified");
+  expect(values).toHaveBeenCalledWith({
+    userId: "fictitious",
+    lastBalanceReferenceId: historical.id,
+    proofDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
+  });
+});
+
+it("rejects using a historical reference for an anchored crossing", async () => {
+  const { insert } = fixture({
+    anchor: { lastBalanceReferenceId: legacy.id, proofDigest: digest(30_000n) },
+    balances: [[historical]],
+  });
+  await expect(verify()).resolves.toEqual({ status: "balance-unavailable" });
+  expect(mock.proof).not.toHaveBeenCalled();
+  expect(insert).not.toHaveBeenCalled();
+});
+
+it.each([null, { amountCents: 0n, revision: "fiction" }])(
+  "never anchors incomplete historical proof",
+  async (missing) => {
+    const { insert } = fixture({ balances: [[historical]] });
+    mock.proof.mockResolvedValueOnce(missing);
+    await expect(verify()).resolves.toEqual({ status: "expenses-unverified" });
+    expect(insert).not.toHaveBeenCalled();
+  },
+);
+
+it("honors a higher goal demonstrably configured as of the historical reference, without anchoring a miss", async () => {
+  const { insert } = fixture({
+    settings: {
+      monthlyExpenses: "150.00",
+      targetMonths: 3,
+      // 23:59 on 14 November in São Paulo.
+      updatedAt: new Date("2026-11-15T02:59:59Z"),
+    },
+    balances: [[historical]],
+  });
+  await expect(verify()).resolves.toEqual({ status: "below-threshold" });
+  expect(mock.unlock).not.toHaveBeenCalled();
+  expect(insert).not.toHaveBeenCalled();
+});
+
+it.each([
+  {
+    observedOn: "2026-11-14",
+    recordedAt: "2026-12-15T14:00:00Z",
+    updatedAt: "2026-11-15T03:00:00Z",
+  },
+  {
+    observedOn: "2026-11-14",
+    recordedAt: "2026-11-14T12:00:00Z",
+    updatedAt: "2026-11-14T12:00:00Z",
+  },
+  {
+    observedOn: "2026-11-14",
+    recordedAt: "2026-11-14T12:00:00Z",
+    updatedAt: "2026-11-14T13:00:00Z",
+  },
+])(
+  "rejects a setting that cannot be established as of both historical observation and recording (%j)",
+  async ({ observedOn, recordedAt, updatedAt }) => {
+    const { insert } = fixture({
+      settings: {
+        monthlyExpenses: "2.00",
+        targetMonths: null,
+        updatedAt: new Date(updatedAt),
+      },
+      balances: [
+        [{ ...historical, observedOn, recordedAt: new Date(recordedAt) }],
+      ],
+    });
+    await expect(verify()).resolves.toEqual({ status: "crossing-unproven" });
+    expect(mock.unlock).not.toHaveBeenCalled();
+    expect(insert).not.toHaveBeenCalled();
+  },
+);
+
+it("uses three times the saved expense as a floor even when no paid month has been formally classified", async () => {
+  const { values } = fixture({
+    settings: {
+      monthlyExpenses: "100.00",
+      targetMonths: null,
+      updatedAt: new Date("2026-11-10T12:00:00Z"),
+    },
+    balances: [[historical]],
+  });
+  mock.proof.mockResolvedValue(null);
+  await expect(verify()).resolves.toEqual({ status: "earned" });
+  expect(values).toHaveBeenCalledWith({
+    userId: "fictitious",
+    lastBalanceReferenceId: historical.id,
+    proofDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
+  });
+  expect(mock.unlock).toHaveBeenCalledWith(
+    expect.any(Object),
+    "first-verified",
+  );
+});
+
+it.each(["0.00", "-1.00"])(
+  "rejects a non-positive expense baseline (%s) without complete classifications",
+  async (monthlyExpenses) => {
+    const { insert } = fixture({
+      settings: {
+        monthlyExpenses,
+        targetMonths: 6,
+        updatedAt: new Date("2026-11-10T12:00:00Z"),
+      },
+      balances: [[historical]],
+    });
+    mock.proof.mockResolvedValue(null);
+    await expect(verify()).resolves.toEqual({ status: "expenses-unverified" });
+    expect(insert).not.toHaveBeenCalled();
+  },
+);
+
+it("does not sum a partial paid-month series into the recorded baseline", async () => {
+  fixture({
+    settings: {
+      monthlyExpenses: "100.00",
+      targetMonths: 1,
+      updatedAt: new Date("2026-11-10T12:00:00Z"),
+    },
+    balances: [[historical]],
+  });
+  mock.proof
+    .mockResolvedValueOnce({ amountCents: 50000n, revision: "not-all" })
+    .mockResolvedValueOnce(null);
+  await expect(verify()).resolves.toEqual({ status: "earned" });
+});
+
+it("does not let complete lower paid expenses replace a higher recorded baseline", async () => {
+  const { insert } = fixture({
+    settings: {
+      monthlyExpenses: "110.00",
+      targetMonths: null,
+      updatedAt: new Date("2026-11-10T12:00:00Z"),
+    },
+    balances: [[historical]],
+  });
+  await expect(verify()).resolves.toEqual({ status: "below-threshold" });
+  expect(insert).not.toHaveBeenCalled();
+});
+
+it("does not let a lower recorded baseline replace the complete paid-expense floor", async () => {
+  const { insert } = fixture({
+    settings: {
+      monthlyExpenses: "90.00",
+      targetMonths: 2,
+      updatedAt: new Date("2026-11-10T12:00:00Z"),
+    },
+    balances: [[{ ...historical, amountCents: "29999" }]],
+  });
+  await expect(verify()).resolves.toEqual({ status: "below-threshold" });
+  expect(insert).not.toHaveBeenCalled();
+});

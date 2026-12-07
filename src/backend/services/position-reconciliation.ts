@@ -39,6 +39,7 @@ type Position = {
   closingUnitPrice?: string | null;
   closingTotalValue?: string | null;
   assetKey?: string;
+  reconciliationAssetKey?: string;
   updatedAt?: Date | string;
   referenceDate?: string | null;
 };
@@ -113,7 +114,9 @@ export function getReconciliationCandidates(
       return [
         {
           manualAssetKey: position.assetKey!,
-          importedAssetKey: importedReconciliationKey(incoming),
+          importedAssetKey:
+            incoming.reconciliationAssetKey ??
+            importedReconciliationKey(incoming),
           status,
           manualUpdatedAt,
           manualProduct: position.product,

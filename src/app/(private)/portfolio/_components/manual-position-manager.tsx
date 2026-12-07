@@ -1,5 +1,6 @@
 "use client";
 
+import { notifyAchievementEvidenceUpdated } from "@/components/achievements/use-automatic-achievement-evaluation";
 import {
   useCallback,
   useEffect,
@@ -370,6 +371,7 @@ export function ManualPositionManager({
       );
       setOpen(false);
       window.dispatchEvent(new Event("portfolio:updated"));
+      notifyAchievementEvidenceUpdated();
     } catch {
       toast.error("Não foi possível salvar a posição.");
     } finally {
@@ -392,6 +394,7 @@ export function ManualPositionManager({
       toast.success(getApiMessage(body, "Posição removida."));
       setPositionToRemove(null);
       window.dispatchEvent(new Event("portfolio:updated"));
+      notifyAchievementEvidenceUpdated();
     } catch {
       toast.error("Não foi possível remover a posição.");
     } finally {

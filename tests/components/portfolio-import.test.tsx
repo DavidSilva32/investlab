@@ -745,43 +745,64 @@ describe("PortfolioImport", () => {
     );
   });
 
-  it("shows success, clears previews, and notifies the portfolio after confirmation", async () => {
-    const portfolioUpdated = vi.fn();
-    window.addEventListener("portfolio:updated", portfolioUpdated);
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValueOnce({ ok: true, json: async () => positionPreview })
-        .mockResolvedValueOnce({ ok: true, json: async () => ({}) }),
-    );
-    const { container } = render(<PortfolioImport />);
+  it.each([true, false])(
+    "shows success, clears previews, and queues a proof check only for a changed position (%j)",
+    async (positionEvidenceChanged) => {
+      const portfolioUpdated = vi.fn();
+      const evidenceUpdated = vi.fn();
+      window.addEventListener(
+        "investlab:achievement-evidence-updated",
+        evidenceUpdated,
+      );
+      window.addEventListener("portfolio:updated", portfolioUpdated);
+      vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockResolvedValueOnce({
+            ok: true,
+            json: async () => positionPreview,
+          })
+          .mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({ positionEvidenceChanged }),
+          }),
+      );
+      const { container } = render(<PortfolioImport />);
 
-    fireEvent.change(container.querySelector("input[type=file]")!, {
-      target: { files: [spreadsheet("posicoes.xlsx")] },
-    });
-    fireEvent.change(
-      await screen.findByRole("textbox", {
-        name: /^Data exibida na B3/,
-      }),
-      {
-        target: { value: "18/09/2026" },
-      },
-    );
-    fireEvent.click(
-      await screen.findByRole("button", { name: /Confirmar 1 arquivo/ }),
-    );
+      fireEvent.change(container.querySelector("input[type=file]")!, {
+        target: { files: [spreadsheet("posicoes.xlsx")] },
+      });
+      fireEvent.change(
+        await screen.findByRole("textbox", {
+          name: /^Data exibida na B3/,
+        }),
+        {
+          target: { value: "18/09/2026" },
+        },
+      );
+      fireEvent.click(
+        await screen.findByRole("button", { name: /Confirmar 1 arquivo/ }),
+      );
 
-    await waitFor(() => expect(portfolioUpdated).toHaveBeenCalledOnce());
-    expect(toast.success).toHaveBeenCalledWith("Atualização concluída.");
-    expect(screen.getByRole("alert").textContent).toContain(
-      "snapshot de posição mais recente",
-    );
-    expect(screen.queryByText("ETF")).toBeNull();
-    expect(screen.getByRole("status").textContent).toContain("Import");
-    expect(screen.queryByText(/prévia aparecer/i)).toBeNull();
-    window.removeEventListener("portfolio:updated", portfolioUpdated);
-  });
+      await waitFor(() => expect(portfolioUpdated).toHaveBeenCalledOnce());
+      expect(toast.success).toHaveBeenCalledWith("Atualização concluída.");
+      expect(screen.getByRole("alert").textContent).toContain(
+        "snapshot de posição mais recente",
+      );
+      expect(screen.queryByText("ETF")).toBeNull();
+      expect(screen.getByRole("status").textContent).toContain("Import");
+      expect(screen.queryByText(/prévia aparecer/i)).toBeNull();
+      expect(evidenceUpdated).toHaveBeenCalledTimes(
+        positionEvidenceChanged ? 1 : 0,
+      );
+      window.removeEventListener("portfolio:updated", portfolioUpdated);
+      window.removeEventListener(
+        "investlab:achievement-evidence-updated",
+        evidenceUpdated,
+      );
+    },
+  );
 
   it("explains position changes without treating missing snapshot rows as sales", async () => {
     vi.stubGlobal(

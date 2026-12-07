@@ -10,15 +10,8 @@ import { PortfolioObjectiveDetail } from "@/app/(private)/portfolio/_components/
 import { PortfolioObjectiveForm } from "@/app/(private)/portfolio/_components/portfolio-objective-form";
 import { PortfolioObjectivesOverview } from "@/app/(private)/portfolio/_components/portfolio-objectives-overview";
 import { EmergencyReserveEditor } from "@/app/(private)/portfolio/_components/emergency-reserve-editor";
-import {
-  useAdminSupportView,
-  useShellAuthenticatedUserId,
-} from "@/components/app-shell";
-import { ReserveAchievementCheck } from "./reserve-achievement-check";
-import {
-  notifyAchievementsUpdated,
-  useAchievementExperience,
-} from "@/components/achievements/achievement-host";
+import { notifyReserveBalanceSaved } from "@/components/achievements/achievement-host";
+import { notifyAchievementEvidenceUpdated } from "@/components/achievements/use-automatic-achievement-evaluation";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest } from "@/lib/api-client";
@@ -48,9 +41,6 @@ export function PortfolioObjectives({
     screen?: string | null,
   ) => void;
 } = {}) {
-  const own = useShellAuthenticatedUserId();
-  const support = useAdminSupportView();
-  const achievements = useAchievementExperience();
   const objectivesQuery = useQuery({
     queryKey: queryKeys.portfolio.objectives(),
     queryFn: () =>
@@ -172,8 +162,9 @@ export function PortfolioObjectives({
     } finally {
       setSaving(false);
       if (confirmed && activeObjective?.kind === "RESERVE") {
-        // UI and refetch finish before the optional account queue is checked.
-        notifyAchievementsUpdated();
+        // Retry with the recorded balance, not form input or a settings edit.
+        notifyReserveBalanceSaved();
+        notifyAchievementEvidenceUpdated();
       }
     }
   }
@@ -364,11 +355,6 @@ export function PortfolioObjectives({
               onSaveBalance={saveObservedBalance}
             />
           )}
-          {view.kind === "detail" &&
-            activeObjective?.kind === "RESERVE" &&
-            own &&
-            !support &&
-            achievements && <ReserveAchievementCheck key={own} owner={own} />}
           {view.kind === "detail" && !activeObjective && (
             <p role="status" className="text-sm text-muted-foreground">
               Este objetivo não está mais disponível.

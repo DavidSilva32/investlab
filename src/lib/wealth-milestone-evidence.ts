@@ -15,7 +15,7 @@ export type WealthObservation = {
   owner: string;
   observationId: string;
   scopeVersion: string;
-  coverage: "verified-complete" | "partial" | "unknown";
+  coverage: "verified-complete" | "verified-recorded" | "partial" | "unknown";
   referenceDate: string;
   displayedValueCents: bigint | null;
   expectedPositions: number;
@@ -57,12 +57,16 @@ function referenceMonth(date: string) {
     : null;
 }
 
-function verifiedTotal(owner: string, observation: WealthObservation) {
+function verifiedTotal(
+  owner: string,
+  observation: WealthObservation,
+  coverage: "verified-complete" | "verified-recorded" = "verified-complete",
+) {
   const month = referenceMonth(observation.referenceDate);
   if (
     !owner ||
     observation.owner !== owner ||
-    observation.coverage !== "verified-complete" ||
+    observation.coverage !== coverage ||
     !observation.observationId.trim() ||
     !observation.scopeVersion.trim() ||
     !month ||
@@ -136,4 +140,50 @@ export function evaluateWealthMilestones(input: {
     celebration: codes.at(-1) ?? null,
     recognition: earlier === null ? "first-verified" : "crossing",
   };
+}
+
+/** Recognize documented holdings inside InvestLab. Crossing requires a real
+ * comparable preceding observation; otherwise record the threshold as reached
+ * without claiming when it was crossed. This does not attest outside scope. */
+export function evaluateRecordedWealthMilestones(input: {
+  owner: string;
+  current: WealthObservation;
+  previous: WealthObservation | null;
+  evaluatedOn: string;
+  earned: readonly WealthCode[];
+}) {
+  const current = verifiedTotal(
+    input.owner,
+    input.current,
+    "verified-recorded",
+  );
+  if (
+    !current ||
+    !referenceMonth(input.evaluatedOn) ||
+    input.current.referenceDate > input.evaluatedOn
+  )
+    return [];
+  const previous =
+    input.previous &&
+    verifiedTotal(input.owner, input.previous, "verified-recorded");
+  const earlier =
+    previous &&
+    input.previous &&
+    input.current.scopeVersion === input.previous.scopeVersion &&
+    input.current.observationId !== input.previous.observationId &&
+    monthAfter(previous.month) === current.month
+      ? previous.total
+      : null;
+  return levels
+    .filter(
+      ({ code, cents }) =>
+        !input.earned.includes(code) && current.total >= cents,
+    )
+    .map(({ code, cents }) => ({
+      code,
+      recognition:
+        earlier !== null && earlier < cents
+          ? ("crossing" as const)
+          : ("first-verified" as const),
+    }));
 }

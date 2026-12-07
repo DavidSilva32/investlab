@@ -76,6 +76,13 @@ function fixture({
   saved,
 }: { current?: boolean; saved?: Existing } = {}) {
   let currentSaved = saved;
+  type Historical = {
+    entryId: string;
+    recurrenceId: string;
+    createdAt: string;
+    updatedAt: string;
+  };
+  let historical: Historical[] = [];
   const banks = [
     {
       account,
@@ -92,6 +99,8 @@ function fixture({
     if (compiled.sql.includes(' as "paidOn"')) return { rows: entries };
     if (compiled.sql.includes('from "financial_entry_relations"'))
       return { rows: [] };
+    if (compiled.sql.includes(' as "recurrenceId"'))
+      return { rows: historical };
     throw new Error("Unexpected synthetic SQL");
   });
   const readWhere = vi.fn(async (_condition: SQL) =>
@@ -109,6 +118,9 @@ function fixture({
   return {
     tx,
     db: tx as unknown as DbRead,
+    historical: (rows: Historical[]) => {
+      historical = rows;
+    },
     execute,
     readWhere,
     queries,
@@ -258,4 +270,48 @@ it("accepts only complete saved choices for the same revision and never awards z
     revision: expect.stringMatching(/^[a-f0-9]{64}$/),
   });
   expect(verified?.revision).not.toBe(review.revision);
+});
+
+it("falls back only when all remaining paid rows have historical owner-bound essential recurrence evidence", async () => {
+  const { db, historical, queries, insert, save } = fixture();
+  const review = await asOwner(() => getPaidEssentialReview(month));
+  if (review.status !== "reviewable") throw Error(review.reason);
+  const rows = entries.map(({ id }) => ({
+    entryId: id,
+    recurrenceId: "owned-historical-recurrence",
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-02-01T00:00:00Z",
+  }));
+  const load = () => loadConfirmedPaidEssentialMonth(db, owner, month, today);
+  historical(rows.slice(0, 1));
+  await expect(load()).resolves.toBeNull();
+  const sql = queries.find((query) =>
+    query.sql.includes(' as "recurrenceId"'),
+  )!;
+  expect(sql.params).toEqual(
+    expect.arrayContaining([owner, ...entries.map(({ id }) => id)]),
+  );
+  expect(sql.sql).toContain('r."userId" = "financial_entries"."userId"');
+  expect(sql.sql).toContain("r.essential is true");
+  expect(sql.sql.match(/America\/Sao_Paulo/g)).toHaveLength(2);
+  expect(sql.sql.match(/<= "financial_entries"."actualDate"/g)).toHaveLength(2);
+  historical(
+    rows.map((row, index) =>
+      index === 1 ? { ...row, entryId: "unrelated" } : row,
+    ),
+  );
+  await expect(load()).resolves.toBeNull();
+  historical(rows);
+  const first = await load();
+  expect(first).toMatchObject({
+    amountCents: 5010n,
+    revision: expect.stringMatching(/^[a-f0-9]{64}$/),
+  });
+  historical(
+    rows.map((row) => ({ ...row, updatedAt: "2026-03-01T00:00:00Z" })),
+  );
+  expect((await load())?.revision).not.toBe(first?.revision);
+  save({ revision: review.revision, choices });
+  expect(await load()).toMatchObject({ amountCents: 3500n });
+  expect(insert).not.toHaveBeenCalled();
 });

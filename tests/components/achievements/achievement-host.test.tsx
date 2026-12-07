@@ -18,6 +18,10 @@ const { push, chime, stageGate } = vi.hoisted(() => ({
 vi.mock("@/lib/achievement-chimes", () => ({
   createAchievementChimePlayer: () => chime,
 }));
+vi.mock(
+  "@/components/achievements/use-automatic-achievement-evaluation",
+  () => ({ useAutomaticAchievementEvaluation: vi.fn() }),
+);
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/components/achievements/celebration-stage", async () => {
   await stageGate.pending;
@@ -43,6 +47,7 @@ vi.mock("@/components/achievements/celebration-stage", async () => {
 import {
   AchievementHost,
   notifyAchievementsUpdated,
+  notifyReserveBalanceSaved,
   ReserveAchievement,
   useReserveAchievementFrame,
   useAchievementExperience,
@@ -356,6 +361,10 @@ it("waits while a reserve form is dirty even when focus leaves, then releases af
   await user.click(screen.getByText("Fora do formulário"));
   expect(request).toHaveBeenCalledTimes(1);
   act(notifyAchievementsUpdated);
+  expect(
+    screen.queryByRole("complementary", { name: "Cena de teste" }),
+  ).toBeNull();
+  act(notifyReserveBalanceSaved);
   await screen.findByRole("complementary", { name: "Cena de teste" });
   expect(
     request.mock.calls.filter(([, init]) => init.method === "POST"),
@@ -737,4 +746,15 @@ it("an enabled visual reward decorates only the reserve detail card", async () =
       .closest('[data-reserve-frame="farol"]'),
   ).toBeNull();
   expect(screen.queryByRole("region", { name: "Farol da Reserva" })).toBeNull();
+});
+
+it("ignores a completed balance form after navigation removed that form", async () => {
+  request.mockImplementation(async () => status(false, false));
+  render(layout());
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+  act(notifyReserveBalanceSaved);
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(
+    screen.queryByRole("complementary", { name: "Cena de teste" }),
+  ).toBeNull();
 });

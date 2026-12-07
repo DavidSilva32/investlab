@@ -3,7 +3,7 @@
   "buildCommand": "node scripts/vercel-build.mjs",
   "git": {
     "deploymentEnabled": {
-      "feat/investlab-conquistas-release": false
+      "feat/investlab-conquistas-automaticas-release": false
     }
   },
   "crons": [

@@ -27,6 +27,7 @@ import {
   WalletCards,
 } from "lucide-react";
 import { AchievementHost } from "@/components/achievements/achievement-host";
+import type { AchievementEvaluationScope } from "@/components/achievements/use-automatic-achievement-evaluation";
 import { BrandLogo } from "@/components/brand-logo";
 import { LogoutButton } from "@/components/logout-button";
 import { PortfolioChatAssistant } from "@/components/portfolio-chat-assistant";
@@ -72,6 +73,7 @@ const ShellUserContext = createContext<{
   supportWhatsAppUrl: string | null;
   achievementsEnabled: boolean;
   achievementDelivery: React.RefObject<string | null>;
+  achievementEvaluation: React.RefObject<AchievementEvaluationScope | null>;
   updateName: (name: string) => void;
   updatePhone: (phone: string | null) => void;
   sidebarCollapsed: boolean;
@@ -100,6 +102,7 @@ export function ShellUserProvider({
   achievementsEnabled?: boolean;
 }) {
   const achievementDelivery = useRef<string | null>(null);
+  const achievementEvaluation = useRef<AchievementEvaluationScope | null>(null);
   const [currentUser, setCurrentUser] = useState(user);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   return (
@@ -110,6 +113,7 @@ export function ShellUserProvider({
         supportWhatsAppUrl,
         achievementsEnabled,
         achievementDelivery,
+        achievementEvaluation,
         sidebarCollapsed,
         setSidebarCollapsed,
         updateName: (name) =>
@@ -352,6 +356,7 @@ export function AppShell({
     supportWhatsAppUrl,
     achievementsEnabled,
     achievementDelivery,
+    achievementEvaluation,
     updateName,
     updatePhone,
     sidebarCollapsed,
@@ -504,6 +509,7 @@ export function AppShell({
             accountId={user.id ?? ""}
             enabled={canShowAchievements}
             deliveryRef={achievementDelivery}
+            evaluationSession={achievementEvaluation}
             mobileMenuOpen={mobileMenuOpen}
           >
             <main

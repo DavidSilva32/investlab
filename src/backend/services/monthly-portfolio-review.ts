@@ -8,6 +8,8 @@ import {
 } from "@/backend/services/portfolio-source-evidence";
 import {
   activeReconciliationLinks,
+  getReconciliationCandidates,
+  unresolvedReconciliationCandidates,
   type ReconciliationEvent,
 } from "@/backend/services/position-reconciliation";
 import { decimalToCents } from "@/lib/portfolio-money";
@@ -21,6 +23,8 @@ export type MonthlyPortfolioSnapshot = {
   positions: Array<{
     identity: string | null;
     label?: string;
+    product?: string;
+    assetCode?: string | null;
     reconciliationAssetKey?: string;
     totalValue: string | null;
     valuationSource: string | null;
@@ -538,6 +542,7 @@ export function calculateMonthlyPortfolioReview(
   includeEvidence = false,
   proof?: {
     owner: string;
+    recordedScope?: boolean;
     capture: (proof: AttestableWealthObservation | null) => void;
   },
 ): MonthlyPortfolioReview {
@@ -644,25 +649,58 @@ export function calculateMonthlyPortfolioReview(
       }
     : {};
   if (proof) {
+    const effectiveDate =
+      currentSnapshot?.referenceDate ?? current.referenceDate;
+    const imported = currentSnapshot?.positions ?? [];
+    const manual = currentManual.filter(({ status }) => status === "ACTIVE");
+    const links = activeReconciliationLinks(
+      reconciliationEvents,
+      currentSnapshot?.referenceDate ?? `${period}-31`,
+    );
+    const overlappingLinks =
+      new Set(links.map(({ importedAssetKey }) => importedAssetKey)).size !==
+      links.length;
+
+    const unresolved =
+      proof.recordedScope &&
+      (overlappingLinks ||
+        (imported.length > 0 &&
+          manual.length > 0 &&
+          (imported.some(
+            ({ product, reconciliationAssetKey }) =>
+              !product?.trim() || !reconciliationAssetKey,
+          ) ||
+            unresolvedReconciliationCandidates(
+              getReconciliationCandidates(
+                imported.map((position) => ({
+                  product: position.product!,
+                  assetCode: position.assetCode,
+                  reconciliationAssetKey: position.reconciliationAssetKey,
+                })),
+                manual,
+              ),
+              reconciliationEvents.filter(
+                ({ effectiveFrom }) => effectiveFrom <= effectiveDate,
+              ),
+            ).length > 0)));
     proof.capture(
-      buildAttestableWealthObservation({
-        owner: proof.owner,
-        period,
-        referenceDate: current.referenceDate,
-        snapshot: currentSnapshot ?? null,
-        b3Known: datedSnapshots.some(
-          (row) => monthOf(row.referenceDate!) <= period,
-        ),
-        manual: currentManual,
-        liveManual: currentManualPositions,
-        links: activeReconciliationLinks(
-          reconciliationEvents,
-          currentSnapshot?.referenceDate ?? `${period}-31`,
-        ),
-        total: current.knownValueCents,
-        positionCount: current.positionCount,
-        untrackedManualCount: untrackedManualPositionCount,
-      }),
+      unresolved
+        ? null
+        : buildAttestableWealthObservation({
+            owner: proof.owner,
+            period,
+            referenceDate: current.referenceDate,
+            snapshot: currentSnapshot ?? null,
+            b3Known: datedSnapshots.some(
+              (row) => monthOf(row.referenceDate!) <= period,
+            ),
+            manual: currentManual,
+            liveManual: currentManualPositions,
+            links,
+            total: current.knownValueCents,
+            positionCount: current.positionCount,
+            untrackedManualCount: untrackedManualPositionCount,
+          }),
     );
   }
   const previousPeriod = availablePeriods.find(

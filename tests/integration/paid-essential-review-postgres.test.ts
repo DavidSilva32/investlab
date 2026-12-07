@@ -126,6 +126,61 @@ describe.skipIf(!dbUrl)(
       ).investLabDatabasePool?.end();
     });
 
+    it("uses the verified paid ledger only when the owned recurrence was essential by its São Paulo payment date", async () => {
+      const current = await seed();
+      const foreign = await seed();
+      await current.prove();
+      const scope = await current.asOwner(() =>
+        loadFinancialSourceScope(month),
+      );
+      await current.asOwner(() =>
+        declareFinancialSourceScope(month, scope.revision, "none-known"),
+      );
+      const load = () =>
+        loadConfirmedPaidEssentialMonth(
+          getDatabaseClient(),
+          current.owner,
+          month,
+          today,
+        );
+      async function configureRecurrence(
+        owner: string,
+        essential: boolean,
+        when: string,
+      ) {
+        const id = randomUUID();
+        await pool.query(
+          `insert into financial_recurrences(id,"userId",description,amount,kind,frequency,"firstDueDate",essential,"createdAt","updatedAt")
+           values ($1,$2,'synthetic',9999,'EXPENSE','MONTHLY','2026-10-01',$3,'2026-10-01T00:00:00Z',$4)`,
+          [id, owner, essential, when],
+        );
+        await pool.query(
+          'update financial_entries set "recurrenceId"=$1 where id=$2',
+          [id, current.entry],
+        );
+        return id;
+      }
+      await expect(load()).resolves.toBeNull();
+      await configureRecurrence(foreign.owner, true, "2026-11-15T00:00:00Z");
+      await expect(load()).resolves.toBeNull();
+      await configureRecurrence(current.owner, false, "2026-11-15T00:00:00Z");
+      await expect(load()).resolves.toBeNull();
+      const id = await configureRecurrence(
+        current.owner,
+        true,
+        "2026-11-16T03:00:00Z",
+      );
+      await expect(load()).resolves.toBeNull();
+      await pool.query(
+        'update financial_recurrences set "updatedAt"=$1 where id=$2',
+        ["2026-11-16T02:59:59Z", id],
+      );
+      await expect(load()).resolves.toMatchObject({
+        amountCents: 3500n,
+        revision: expect.stringMatching(/^[a-f0-9]{64}$/),
+      });
+    });
+
     it("binds explicit choices to current linked evidence, not mere card presence or another owner", async () => {
       const current = await seed();
       const other = await seed();

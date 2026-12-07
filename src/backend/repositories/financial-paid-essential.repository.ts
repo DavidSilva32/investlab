@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { financialMonthCloseRepository } from "@/backend/repositories/financial-month-close.repository";
 import { readFinancialSourceScope } from "@/backend/repositories/financial-source-scope.repository";
 import { requireDataOwnerId } from "@/infrastructure/auth/data-owner-context";
@@ -9,6 +9,7 @@ import {
   financialEntryRelations,
   financialMonthReviewConfirmations,
   financialPaidEssentialReviews,
+  financialRecurrences,
   financialStatementImportRows,
   financialStatementImports,
 } from "@/infrastructure/database/schema";
@@ -150,7 +151,50 @@ export async function loadConfirmedPaidEssentialMonth(
   today: string,
 ): Promise<{ amountCents: bigint; revision: string } | null> {
   const review = await readPaidEssentialReview(db, owner, month, today);
-  if (review.status !== "reviewable" || !review.confirmed) return null;
+  if (review.status !== "reviewable") return null;
+  if (!review.confirmed) {
+    const ids = review.rows.map(({ entryId }) => entryId);
+    const { rows: historical } = await db.execute<{
+      entryId: string;
+      recurrenceId: string;
+      createdAt: string;
+      updatedAt: string;
+    }>(sql`
+      select ${financialEntries.id} as "entryId", r.id as "recurrenceId",
+        (r."createdAt" at time zone 'UTC')::text as "createdAt",
+        (r."updatedAt" at time zone 'UTC')::text as "updatedAt"
+      from ${financialEntries}
+      join ${financialRecurrences} r
+        on r.id = ${financialEntries.recurrenceId} and r."userId" = ${financialEntries.userId}
+      where ${financialEntries.userId} = ${owner}
+        and ${inArray(financialEntries.id, ids)}
+        and ${financialEntries.kind} = 'EXPENSE' and r.kind = 'EXPENSE'
+        and r.essential is true
+        and (r."createdAt" at time zone 'America/Sao_Paulo')::date <= ${financialEntries.actualDate}
+        and (r."updatedAt" at time zone 'America/Sao_Paulo')::date <= ${financialEntries.actualDate}
+      order by ${financialEntries.id}
+    `);
+    // Every paid expense still in the verified scope needs its own historical
+    // positive classification. A recurring plan is never payment evidence.
+    const covered = new Set(historical.map(({ entryId }) => entryId));
+    if (covered.size !== ids.length || !ids.every((id) => covered.has(id)))
+      return null;
+    return {
+      amountCents: review.rows.reduce(
+        (sum, { netPaidCents }) => sum + BigInt(netPaidCents),
+        0n,
+      ),
+      revision: createHash("sha256")
+        .update(
+          JSON.stringify([
+            "historical-essential-recurrence-v1",
+            review.revision,
+            historical,
+          ]),
+        )
+        .digest("hex"),
+    };
+  }
   const amountCents = tallyConfirmedEssentialChoices(
     review.rows,
     review.choices,

@@ -38,6 +38,7 @@ export class PortfolioService {
     includeEvidence = false,
     proof?: {
       owner: string;
+      recordedScope?: boolean;
       capture: (proof: AttestableWealthObservation | null) => void;
     },
     reader?: Pick<ReturnType<typeof getDatabaseClient>, "select">,

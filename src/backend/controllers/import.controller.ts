@@ -128,6 +128,14 @@ export class ImportController {
         importId: result.importId,
         count,
         ...(reprocessedExistingImport ? { enrichedPositionCount } : {}),
+        ...(preview.documentType === "B3_POSITION_XLSX"
+          ? {
+              positionEvidenceChanged:
+                !reprocessedExistingImport ||
+                referenceDateUpdated ||
+                enrichedPositionCount > 0,
+            }
+          : {}),
         ...("positionChangeSummary" in result
           ? { positionChangeSummary: result.positionChangeSummary }
           : {}),

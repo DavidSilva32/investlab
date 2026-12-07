@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 const badges = {
   "reserve-lighthouse": {
     name: "Farol da Reserva",
-    description: "Seu saldo registrado atingiu o critério do Farol.",
+    description: "Seu saldo observado atingiu a meta registrada da reserva.",
     icon: Lightbulb,
     colors:
       "border-amber-800/20 bg-amber-500/15 text-amber-900 dark:border-amber-300/25 dark:text-amber-200",
@@ -31,21 +31,24 @@ const badges = {
   },
   "wealth-10000": {
     name: "Primeira base",
-    description: "Sua carteira atingiu o primeiro marco de patrimônio.",
+    description:
+      "Seu patrimônio registrado no InvestLab chegou ao primeiro marco.",
     icon: Layers,
     colors:
       "border-teal-800/20 bg-teal-500/15 text-teal-900 dark:border-teal-300/25 dark:text-teal-200",
   },
   "wealth-50000": {
     name: "Novos horizontes",
-    description: "Sua carteira atingiu o segundo marco de patrimônio.",
+    description:
+      "Seu patrimônio registrado no InvestLab chegou ao segundo marco.",
     icon: Compass,
     colors:
       "border-blue-800/20 bg-blue-500/15 text-blue-900 dark:border-blue-300/25 dark:text-blue-200",
   },
   "wealth-100000": {
     name: "A constelação",
-    description: "Sua carteira atingiu o terceiro marco de patrimônio.",
+    description:
+      "Seu patrimônio registrado no InvestLab chegou ao terceiro marco.",
     icon: Sparkles,
     colors:
       "border-indigo-800/20 bg-indigo-500/15 text-indigo-900 dark:border-indigo-300/25 dark:text-indigo-200",
