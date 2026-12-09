@@ -2210,3 +2210,95 @@ export const adminAuditEvents = pgTable(
     ),
   ],
 );
+
+export const plannerClientLinks = pgTable(
+  "planner_client_links",
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    plannerId: text()
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    clientId: text().references(() => authUsers.id, { onDelete: "cascade" }),
+    inviteEmail: text().notNull(),
+    inviteHash: text(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    acceptedAt: timestamp({ withTimezone: true }),
+    revokedAt: timestamp({ withTimezone: true }),
+    lastReview: jsonb().$type<{
+      referenceDate: string;
+      savedAt: string;
+      knownValueCents: string | null;
+      complete: boolean;
+    }>(),
+    meetingDate: date(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("planner_client_links_invite_hash_uidx").on(table.inviteHash),
+    uniqueIndex("planner_client_links_active_pair_uidx")
+      .on(table.plannerId, table.clientId)
+      .where(
+        sql`${table.revokedAt} is null and ${table.acceptedAt} is not null`,
+      ),
+    index("planner_client_links_planner_idx").on(table.plannerId),
+    index("planner_client_links_client_idx").on(table.clientId),
+    check(
+      "planner_client_links_not_self",
+      sql`${table.plannerId} <> ${table.clientId}`,
+    ),
+    check(
+      "planner_client_links_consent_check",
+      sql`(${table.acceptedAt} is null and ${table.clientId} is null) or (${table.acceptedAt} is not null and ${table.clientId} is not null and ${table.inviteHash} is null)`,
+    ),
+  ],
+);
+
+export const plannerContactPreferences = pgTable(
+  "planner_contact_preferences",
+  {
+    userId: text()
+      .primaryKey()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    email: text(),
+    whatsapp: varchar({ length: 15 }),
+  },
+);
+
+export const monthlyImportChanges = pgTable(
+  "monthly_import_changes",
+  {
+    id: bigserial({ mode: "number" }).primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    month: varchar({ length: 7 }).notNull(),
+    source: varchar({ length: 4 }).$type<"bank" | "b3">().notNull(),
+    importId: uuid().notNull(),
+    changeKey: varchar({ length: 80 }).notNull(),
+    resultLabel: text(),
+    observedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("monthly_import_changes_idempotency").on(
+      t.userId,
+      t.month,
+      t.source,
+      t.importId,
+      t.changeKey,
+    ),
+    index("monthly_import_changes_owner_month_idx").on(t.userId, t.month, t.id),
+  ],
+);
+export const monthlyImportReviewMarkers = pgTable(
+  "monthly_import_review_markers",
+  {
+    userId: text()
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    month: varchar({ length: 7 }).notNull(),
+    bankCursor: bigint({ mode: "number" }).notNull(),
+    b3Cursor: bigint({ mode: "number" }).notNull(),
+    reviewedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.month] })],
+);

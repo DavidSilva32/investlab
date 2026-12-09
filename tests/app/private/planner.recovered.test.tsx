@@ -1,0 +1,338 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+vi.mock("@/components/app-shell", () => ({
+  useShellAuthenticatedUserId: () => "fixture",
+  AppShell: ({
+    title,
+    children,
+  }: {
+    title: string;
+    children: React.ReactNode;
+  }) => <main aria-label={title}>{children}</main>,
+}));
+import PlannerPage from "@/app/(private)/mesa-do-planejador/page";
+import { PlannerDemo } from "@/app/(public)/demonstracao/_components/planner-demo";
+
+const id = "d5536890-b77d-4c7f-841a-1c013b85b347";
+const second = "4da0f69d-c864-44ac-85d8-c2008de6af70";
+const code = "a".repeat(32);
+const fetcher = vi.fn();
+const base = {
+  own: [],
+  sharedWith: [],
+  contact: { email: null, whatsapp: null },
+};
+const point = {
+  referenceDate: "2026-11-30",
+  savedAt: "2026-12-01T12:00:00Z",
+  knownValueCents: "4455000",
+  complete: true,
+};
+const record = {
+  name: "Cliente de Exemplo",
+  email: "cliente@example.test",
+  whatsapp: "5521999999999",
+  current: point,
+  previous: {
+    ...point,
+    referenceDate: "2026-10-31",
+    knownValueCents: "4200000",
+  },
+  positionCount: 4,
+  sourceReferences: [{ source: "B3", referenceDate: "2026-11-30" }],
+  goals: [
+    {
+      name: "Viagem",
+      targetAmount: "1000",
+      monthlyPlannedAmount: "100",
+      progressCents: "20000",
+      observedOn: "2026-11-30",
+    },
+    {
+      name: "Meta sem valores",
+      targetAmount: null,
+      monthlyPlannedAmount: null,
+      progressCents: null,
+      observedOn: null,
+    },
+    {
+      name: "Meta sem data",
+      targetAmount: null,
+      monthlyPlannedAmount: null,
+      progressCents: "0",
+      observedOn: null,
+    },
+  ],
+  meetingDate: "2026-12-18",
+  draft: "Revisão fictícia.",
+};
+const one = { id, email: "cliente@example.test", acceptedAt: "2026-11-01" };
+const waiting = { id: second, email: "convite@example.test", acceptedAt: null };
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+type DeskShape = {
+  own: unknown[];
+  sharedWith: unknown[];
+  contact: Record<string, unknown>;
+};
+function mockApi(desk: DeskShape = base, detail: unknown = record) {
+  fetcher.mockImplementation(async (path, options) => {
+    if (options?.method === "POST" || options?.method === "DELETE") {
+      const action = JSON.parse(options.body).action;
+      if (action === "invite") return json({ code });
+      if (action === "preview")
+        return json({
+          plannerName: "Planejador fictício",
+          plannerEmail: "planejador@example.test",
+        });
+      return json({ ok: true });
+    }
+    return json(String(path).includes("?id=") ? detail : desk);
+  });
+}
+function renderDesk() {
+  return render(
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
+      <PlannerPage />
+    </QueryClientProvider>,
+  );
+}
+const button = (name: string) => screen.getByRole("button", { name });
+beforeEach(() => {
+  fetcher.mockReset();
+  vi.stubGlobal("fetch", fetcher);
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+describe("Mesa do Planejador", () => {
+  it("shows the empty state, adds a code and confirms who is requesting consent", async () => {
+    mockApi();
+    const user = userEvent.setup();
+    const clipboard = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue();
+    renderDesk();
+    await screen.findByText(/Nenhum cliente ainda/);
+    expect(
+      screen.getByRole("heading", { name: "A ficha do cliente aparece aqui" }),
+    ).toBeTruthy();
+    await user.type(
+      screen.getByLabelText("E-mail do cliente"),
+      "cliente@example.test",
+    );
+    await user.click(button("Criar convite"));
+    expect(
+      ((await screen.findByLabelText(/Código do convite/)) as HTMLInputElement)
+        .value,
+    ).toBe(code);
+    await user.click(button("Copiar código"));
+    expect(clipboard).toHaveBeenCalledWith(code);
+    await screen.findByText("Código copiado.");
+    await user.click(button("Meu acesso"));
+    await screen.findByText("Nenhum planejador tem acesso agora.");
+    await user.type(screen.getByLabelText("Código recebido"), code);
+    await user.click(button("Conferir convite"));
+    await screen.findByText("Solicitado por Planejador fictício");
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(button("Aceitar e autorizar"));
+    await screen.findByText("Acesso autorizado.");
+    expect(fetcher).toHaveBeenCalledWith(
+      "/api/planner",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ action: "accept", code, consent: true }),
+      }),
+    );
+  });
+  it("renders complete evidence and contacts; enables editing and removing access", async () => {
+    mockApi({
+      own: [one, waiting],
+      sharedWith: [{ id: "sharing", name: "Outro planejador" }],
+      contact: { email: "my@example.test", whatsapp: "5521980000000" },
+    });
+    const user = userEvent.setup();
+    const clipboard = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockRejectedValueOnce(new Error("permission"));
+    Element.prototype.scrollIntoView = vi.fn();
+    renderDesk();
+    await screen.findByText("Aguardando aceite");
+    expect(screen.getByText("cliente ativo", { exact: false })).toBeTruthy();
+    expect(screen.getByText("convite pendente", { exact: false })).toBeTruthy();
+    await user.click(button("Abrir ficha"));
+    await screen.findByRole("heading", { name: "Cliente de Exemplo" });
+    expect(screen.getByText("R$ 2.550,00")).toBeTruthy();
+    expect(screen.getByText(/Saldo observado: R\$ 200,00/)).toBeTruthy();
+    expect(screen.getByText(/B3 \(30\/11\/2026\)/)).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "WhatsApp" }).getAttribute("href"),
+    ).toBe("https://wa.me/5521999999999");
+    expect(
+      screen.getByRole("link", { name: "E-mail" }).getAttribute("href"),
+    ).toBe("mailto:cliente%40example.test");
+    await user.click(button("Gerar resumo"));
+    const draft = screen.getByLabelText("Resumo para revisar");
+    await user.clear(draft);
+    await user.type(draft, "Texto revisado");
+    await user.click(button("Copiar resumo"));
+    expect(clipboard).toHaveBeenCalledWith("Texto revisado");
+    await screen.findByText(/Não foi possível copiar/);
+    await user.click(button("Registrar revisão"));
+    await screen.findByText("Revisão registrada.");
+    await user.click(button("Salvar data"));
+    await screen.findByText("Data atualizada.");
+    fireEvent.change(screen.getByRole("textbox", { name: "Próxima reunião" }), {
+      target: { value: "" },
+    });
+    await user.click(button("Salvar data"));
+    await screen.findByText("Data atualizada.");
+    await user.click(button("Meu acesso"));
+    expect(screen.getByText("Outro planejador")).toBeTruthy();
+    await user.click(button("Salvar contatos"));
+    await screen.findByText("Contatos atualizados.");
+    await user.click(button("Revogar acesso"));
+    await screen.findByText("Acesso encerrado.");
+    await user.click(button("Meus clientes"));
+    await user.click(button("Cancelar convite"));
+    await screen.findByText("Acesso encerrado.");
+    await user.click(button("Encerrar acesso"));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("heading", { name: "Cliente de Exemplo" }),
+      ).toBeNull(),
+    );
+  });
+  it("keeps unknown and incomplete values separate; a revoked read shows only the error", async () => {
+    mockApi(
+      { own: [one], sharedWith: [], contact: { email: null, whatsapp: null } },
+      {
+        ...record,
+        current: { ...point, complete: false },
+        previous: null,
+        email: null,
+        whatsapp: null,
+        goals: [],
+        positionCount: null,
+        sourceReferences: [],
+        meetingDate: null,
+      },
+    );
+    const user = userEvent.setup();
+    renderDesk();
+    await user.click(
+      await screen.findByRole("button", { name: "Abrir ficha" }),
+    );
+    await screen.findByText("Saldo parcial");
+    expect(screen.getByText("Sem revisão anterior")).toBeTruthy();
+    expect(screen.getByText("Nenhuma meta cadastrada.")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "WhatsApp" })).toBeNull();
+    await user.click(button("Meu acesso"));
+    await user.click(button("Salvar contatos"));
+    await screen.findByText("Contatos atualizados.");
+    expect(fetcher).toHaveBeenCalledWith(
+      "/api/planner",
+      expect.objectContaining({
+        body: JSON.stringify({
+          action: "contact",
+          email: null,
+          whatsapp: null,
+        }),
+      }),
+    );
+    await user.click(button("Meus clientes"));
+    cleanup();
+    mockApi(
+      { own: [one], sharedWith: [], contact: { email: null, whatsapp: null } },
+      {
+        ...record,
+        current: null,
+        previous: null,
+        email: null,
+        whatsapp: null,
+        goals: [],
+        sourceReferences: [],
+        meetingDate: null,
+      },
+    );
+    renderDesk();
+    await user.click(
+      await screen.findByRole("button", { name: "Abrir ficha" }),
+    );
+    await screen.findByText("Sem posição cadastrada");
+    cleanup();
+    mockApi({
+      own: [one],
+      sharedWith: [],
+      contact: { email: null, whatsapp: null },
+    });
+    const original = fetcher.getMockImplementation()!;
+    fetcher.mockImplementation((path, opts) =>
+      String(path).includes("?id=")
+        ? Promise.resolve(json({ message: "Acesso revogado." }, 404))
+        : original(path, opts),
+    );
+    renderDesk();
+    await user.click(
+      await screen.findByRole("button", { name: "Abrir ficha" }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Acesso revogado.",
+    );
+  });
+  it("shows loading/API errors and network errors without prior records leaking", async () => {
+    fetcher.mockResolvedValue(json({}, 503));
+    renderDesk();
+    expect(screen.getByText("Carregando vínculos…")).toBeTruthy();
+    await screen.findByText("Não foi possível continuar.");
+    await userEvent.click(button("Meu acesso"));
+    cleanup();
+    mockApi();
+    const user = userEvent.setup();
+    renderDesk();
+    await screen.findByText(/Nenhum cliente ainda/);
+    await user.type(
+      screen.getByLabelText("E-mail do cliente"),
+      "cliente@example.test",
+    );
+    fetcher.mockRejectedValueOnce("network");
+    await user.click(button("Criar convite"));
+    await screen.findByText("Não foi possível continuar.");
+    fetcher.mockRejectedValueOnce(new Error("Conexão interrompida."));
+    await user.click(button("Criar convite"));
+    await screen.findByText("Conexão interrompida.");
+  });
+});
+
+describe("fictitious public demo", () => {
+  it("shows a comparable synthetic change and permits reviewing and editing", async () => {
+    const user = userEvent.setup();
+    render(<PlannerDemo />);
+    expect(screen.getByText("R$ 2.550,00")).toBeTruthy();
+    await user.click(button("Gerar resumo de exemplo"));
+    const draft = screen.getByLabelText(
+      "Resumo para revisar",
+    ) as HTMLTextAreaElement;
+    expect(draft.value).toContain("Extrato fictício");
+    await user.type(draft, " final");
+    expect(draft.value).toContain(" final");
+  });
+});

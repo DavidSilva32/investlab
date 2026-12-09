@@ -1562,50 +1562,55 @@ describe("import repository", () => {
       importRepository.getPositionImportReferenceDateByHash("conflict-hash"),
     ).resolves.toMatchObject({ conflict: true });
   });
-  it("updates one B3 reference date as both snapshot and estimation metadata", async () => {
-    const changes: unknown[] = [];
-    const tx = {
-      execute: vi.fn().mockResolvedValue(undefined),
-      select: () => ({
-        from: () => ({
-          where: () => ({ limit: async () => [{ id: "import-1" }] }),
+  it.each([null, "2026-09-18"])(
+    "updates one B3 reference date as both snapshot and estimation metadata: prior %s",
+    async (referenceDate) => {
+      const changes: unknown[] = [];
+      const tx = {
+        execute: vi.fn().mockResolvedValue(undefined),
+        select: () => ({
+          from: () => ({
+            where: () => ({
+              limit: async () => [{ id: "import-1", referenceDate }],
+            }),
+          }),
         }),
-      }),
-      update: vi
-        .fn()
-        .mockImplementationOnce(() => ({
-          set: (values: unknown) => {
-            changes.push(values);
-            return {
-              where: () => ({
-                returning: async () => [{ id: "snapshot-1" }],
-              }),
-            };
-          },
-        }))
-        .mockImplementationOnce(() => ({
-          set: (values: unknown) => {
-            changes.push(values);
-            return { where: async () => undefined };
-          },
-        })),
-    };
-    mocks.client.transaction.mockImplementation(
-      (callback: (transaction: typeof tx) => unknown) => callback(tx),
-    );
+        update: vi
+          .fn()
+          .mockImplementationOnce(() => ({
+            set: (values: unknown) => {
+              changes.push(values);
+              return {
+                where: () => ({
+                  returning: async () => [{ id: "snapshot-1" }],
+                }),
+              };
+            },
+          }))
+          .mockImplementationOnce(() => ({
+            set: (values: unknown) => {
+              changes.push(values);
+              return { where: async () => undefined };
+            },
+          })),
+      };
+      mocks.client.transaction.mockImplementation(
+        (callback: (transaction: typeof tx) => unknown) => callback(tx),
+      );
 
-    await expect(
-      importRepository.updatePositionReferenceDate(
-        "same-file-hash",
-        "2026-09-18",
-        "request-1",
-      ),
-    ).resolves.toEqual({ importId: "import-1", snapshotId: "snapshot-1" });
-    expect(changes).toEqual([
-      { referenceDate: "2026-09-18", estimationBaseDate: "2026-09-18" },
-      { referenceDate: "2026-09-18", estimationBaseDate: "2026-09-18" },
-    ]);
-  });
+      await expect(
+        importRepository.updatePositionReferenceDate(
+          "same-file-hash",
+          "2026-09-18",
+          "request-1",
+        ),
+      ).resolves.toEqual({ importId: "import-1", snapshotId: "snapshot-1" });
+      expect(changes).toEqual([
+        { referenceDate: "2026-09-18", estimationBaseDate: "2026-09-18" },
+        { referenceDate: "2026-09-18", estimationBaseDate: "2026-09-18" },
+      ]);
+    },
+  );
 
   it("does not update metadata when a duplicate has no position snapshot", async () => {
     const update = vi.fn(() => ({
@@ -3382,3 +3387,12 @@ describe("import repository", () => {
     );
   });
 });
+
+vi.mock("@/backend/repositories/monthly-import-review.repository", () => ({
+  lockMonthlyImportReview: vi.fn(),
+  recordMonthlyImportChanges: vi.fn(),
+  importChangeKey: vi.fn(),
+  recordB3Position: vi.fn(),
+  recordB3Rows: vi.fn(),
+  recordB3Proventos: vi.fn(),
+}));

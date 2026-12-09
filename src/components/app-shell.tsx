@@ -19,6 +19,7 @@ import {
   Compass,
   CircleAlert,
   CalendarClock,
+  ClipboardList,
   LayoutDashboard,
   Menu,
   PanelLeftClose,
@@ -132,6 +133,11 @@ const navigation = [
   { href: "/financas", label: "Finanças", Icon: CalendarClock },
   { href: "/carteira", label: "Carteira", Icon: WalletCards },
   { href: "/planejamento", label: "Planejamento", Icon: Calculator },
+  {
+    href: "/mesa-do-planejador",
+    label: "Mesa do Planejador",
+    Icon: ClipboardList,
+  },
   { href: "/estrategia", label: "Estratégia", Icon: Compass },
   { href: "/aprender", label: "Aprender", Icon: BookOpen },
   { href: "/analises", label: "Análises", Icon: BarChart3 },
@@ -200,9 +206,13 @@ function Navigation({
     (item) => item.href === "/dashboard" || item.href === "/financas",
   );
   const investmentNavigation = visibleNavigation.filter((item) =>
-    ["/carteira", "/planejamento", "/estrategia", "/analises"].includes(
-      item.href,
-    ),
+    [
+      "/carteira",
+      "/planejamento",
+      "/mesa-do-planejador",
+      "/estrategia",
+      "/analises",
+    ].includes(item.href),
   );
   const learningNavigation = visibleNavigation.filter(
     (item) => item.href === "/aprender",

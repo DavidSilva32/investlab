@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, ChartNoAxesCombined } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FinancialDemoTour } from "./_components/financial-demo-tour";
 import { PortfolioDemo } from "./_components/portfolio-demo";
+import { PlannerDemo } from "./_components/planner-demo";
 import { publicPageMetadata } from "@/lib/public-seo";
 
 export const metadata = publicPageMetadata("/demonstracao");
@@ -45,6 +46,7 @@ export default function DemoPage() {
       </div>
 
       <FinancialDemoTour />
+      <PlannerDemo />
       <section
         id="explorar-demonstracao"
         aria-label="Explore os dados de exemplo"

@@ -1,3 +1,8 @@
+import {
+  importChangeKey,
+  lockMonthlyImportReview,
+  recordMonthlyImportChanges,
+} from "@/backend/repositories/monthly-import-review.repository";
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import {
   financialEntries,
@@ -258,6 +263,7 @@ export class FinancialStatementImportRepository {
     const coverageStart = input.coverageStart ?? null;
     const coverageEnd = input.coverageEnd ?? null;
     return database.transaction(async (transaction) => {
+      await lockMonthlyImportReview(transaction, userId);
       await financialMonthCloseRepository.acquireFinancialWriteLock(
         transaction,
         userId,
@@ -611,6 +617,19 @@ export class FinancialStatementImportRepository {
         transaction,
         userId,
         importedDates,
+      );
+      await recordMonthlyImportChanges(
+        transaction,
+        userId,
+        "bank",
+        resolvedImport.id,
+        Object.fromEntries(
+          Object.entries(entriesByMonth).map(([month, ids]) => [
+            month,
+            importChangeKey(ids),
+          ]),
+        ),
+        input.accountAlias ?? resolvedImport.accountAlias,
       );
       return {
         importedCount,

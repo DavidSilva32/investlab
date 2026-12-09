@@ -51,6 +51,42 @@ function setup(month = "2026-11") {
 
 const sourceDate = "2026-11-22T12:30:00.000Z";
 
+it("invalidates the owner’s review after a B3 confirmation", async () => {
+  mocks.api.mockImplementation(async (url) =>
+    url.includes("month-evidence")
+      ? { bank: null, b3: null }
+      : { reviewedAt: null, changes: [] },
+  );
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const invalidated = vi.spyOn(client, "invalidateQueries");
+  const user = userEvent.setup();
+  render(
+    <QueryClientProvider client={client}>
+      <FinancialMonthlyUpdate
+        month="2026-11"
+        ownerScope="owner-ficticio"
+        onBankImport={() => {}}
+      />
+    </QueryClientProvider>,
+  );
+  await user.click(screen.getByRole("button", { name: "Atualizar este mês" }));
+  await user.click(screen.getByRole("button", { name: "Arquivo da B3" }));
+  const importer = await screen.findByRole("dialog", { name: "Arquivo da B3" });
+  await user.click(
+    within(importer).getByRole("button", { name: "Confirmar B3 (um arquivo)" }),
+  );
+  expect(invalidated).toHaveBeenCalledWith({
+    queryKey: [
+      ...queryKeys.finances.all,
+      "month-import-changes",
+      "owner-ficticio",
+      "2026-11",
+    ],
+  });
+});
+
 describe("monthly source actions", () => {
   it("starts with bank, reports only dated signals and offers the optional B3 action", async () => {
     mocks.api

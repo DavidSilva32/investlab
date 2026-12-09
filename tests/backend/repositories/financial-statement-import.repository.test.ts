@@ -1821,3 +1821,12 @@ describe("FinancialStatementImportRepository", () => {
     },
   );
 });
+
+vi.mock("@/backend/repositories/monthly-import-review.repository", () => ({
+  lockMonthlyImportReview: vi.fn(),
+  recordMonthlyImportChanges: vi.fn(),
+  importChangeKey: vi.fn(),
+  recordB3Position: vi.fn(),
+  recordB3Rows: vi.fn(),
+  recordB3Proventos: vi.fn(),
+}));
