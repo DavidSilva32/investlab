@@ -32,7 +32,7 @@ it("redirects anonymous requests before reading workspace data", async () => {
   await expect(Layout({ children })).rejects.toThrow("/entrar");
   expect(m.grant).not.toHaveBeenCalled();
 });
-it("does not trust admin role, support impersonation or grant lookup errors", async () => {
+it("defers to server eligibility and blocks support view or lookup errors", async () => {
   m.user.mockResolvedValue({ id: "user", role: "ADMIN" });
   m.grant.mockResolvedValueOnce(false).mockRejectedValueOnce(new Error("db"));
   await expect(Layout({ children })).rejects.toThrow(redirectTarget);
@@ -41,7 +41,7 @@ it("does not trust admin role, support impersonation or grant lookup errors", as
   await expect(Layout({ children })).rejects.toThrow(redirectTarget);
   expect(m.grant).toHaveBeenCalledTimes(2);
 });
-it("renders only after an active explicit workspace grant", async () => {
+it("renders when server confirms eligibility", async () => {
   m.user.mockResolvedValue({ id: "user" });
   m.grant.mockResolvedValue(true);
   expect(await Layout({ children })).toBe(children);

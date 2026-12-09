@@ -1,4 +1,5 @@
 import { and, desc, eq, gt, isNotNull, isNull, or, exists } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { createHash, randomBytes } from "node:crypto";
 import { getDatabaseClient } from "@/infrastructure/database/client";
 import {
@@ -17,19 +18,35 @@ export const canonicalPlannerEmail = (email: string) =>
 const hashInvite = (code: string) =>
   createHash("sha256").update(code).digest("hex");
 
+const plannerUsers = alias(authUsers, "planner_users");
+
+function eligiblePlanner(
+  account: typeof authUsers | typeof plannerUsers,
+  db: Pick<ReturnType<typeof getDatabaseClient>, "select">,
+) {
+  return and(
+    eq(account.accountStatus, "ACTIVE"),
+    or(
+      eq(account.role, "ADMIN"),
+      exists(
+        db
+          .select({ id: plannerAccessGrants.userId })
+          .from(plannerAccessGrants)
+          .where(eq(plannerAccessGrants.userId, account.id))
+          .for("share"),
+      ),
+    ),
+  );
+}
+
 export const plannerRepository = {
   async canUseWorkspace(actor: string) {
-    const [grant] = await getDatabaseClient()
-      .select({ userId: plannerAccessGrants.userId })
-      .from(plannerAccessGrants)
-      .innerJoin(authUsers, eq(authUsers.id, plannerAccessGrants.userId))
-      .where(
-        and(
-          eq(plannerAccessGrants.userId, actor),
-          eq(authUsers.accountStatus, "ACTIVE"),
-        ),
-      );
-    return Boolean(grant);
+    const db = getDatabaseClient();
+    const [account] = await db
+      .select({ userId: authUsers.id })
+      .from(authUsers)
+      .where(and(eq(authUsers.id, actor), eligiblePlanner(authUsers, db)));
+    return Boolean(account);
   },
 
   async invite(actor: string, intendedEmail: string, ownEmail: string) {
@@ -50,14 +67,11 @@ export const plannerRepository = {
   },
 
   async previewInvite(email: string, code: string) {
-    const [invitation] = await getDatabaseClient()
+    const db = getDatabaseClient();
+    const [invitation] = await db
       .select({ plannerName: authUsers.name, plannerEmail: authUsers.email })
       .from(links)
       .innerJoin(authUsers, eq(authUsers.id, links.plannerId))
-      .innerJoin(
-        plannerAccessGrants,
-        eq(plannerAccessGrants.userId, links.plannerId),
-      )
       .where(
         and(
           eq(links.inviteHash, hashInvite(code)),
@@ -65,7 +79,7 @@ export const plannerRepository = {
           isNull(links.acceptedAt),
           isNull(links.revokedAt),
           gt(links.expiresAt, new Date()),
-          eq(authUsers.accountStatus, "ACTIVE"),
+          eligiblePlanner(authUsers, db),
         ),
       );
     return invitation;
@@ -86,18 +100,15 @@ export const plannerRepository = {
             eq(links.inviteHash, hashInvite(code)),
             exists(
               db
-                .select({ id: plannerAccessGrants.userId })
-                .from(plannerAccessGrants)
-                .innerJoin(
-                  authUsers,
-                  eq(authUsers.id, plannerAccessGrants.userId),
-                )
+                .select({ id: authUsers.id })
+                .from(authUsers)
                 .where(
                   and(
-                    eq(plannerAccessGrants.userId, links.plannerId),
-                    eq(authUsers.accountStatus, "ACTIVE"),
+                    eq(authUsers.id, links.plannerId),
+                    eligiblePlanner(authUsers, db),
                   ),
-                ),
+                )
+                .for("share"),
             ),
 
             eq(links.inviteEmail, canonicalPlannerEmail(email)),
@@ -219,20 +230,18 @@ export const plannerRepository = {
         })
         .from(links)
         .innerJoin(authUsers, eq(authUsers.id, links.clientId))
-        .innerJoin(
-          plannerAccessGrants,
-          eq(plannerAccessGrants.userId, links.plannerId),
-        )
+        .innerJoin(plannerUsers, eq(plannerUsers.id, links.plannerId))
         .where(
           and(
             eq(links.id, id),
             eq(links.plannerId, actor),
+            eligiblePlanner(plannerUsers, tx),
             isNotNull(links.acceptedAt),
             isNull(links.revokedAt),
             eq(authUsers.accountStatus, "ACTIVE"),
           ),
         )
-        .for("update", { of: [links, plannerAccessGrants] });
+        .for("update", { of: [links, plannerUsers] });
       if (!link?.clientId) return null;
       const [contact] = await tx
         .select({ email: contacts.email, whatsapp: contacts.whatsapp })

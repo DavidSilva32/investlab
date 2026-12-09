@@ -131,7 +131,28 @@ describe("PrivateLayout", () => {
     },
   );
 
-  it("includes only explicitly granted planner capabilities and fails closed", async () => {
+  it("exposes the eligible administrator’s own planner navigation but never in support mode", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      id: "admin",
+      role: "ADMIN",
+      email: "admin@example.test",
+    } as never);
+    vi.mocked(privacyCenterService.hasAcceptedCurrentTerms).mockResolvedValue(
+      true,
+    );
+    vi.mocked(readAdminSupportViewToken)
+      .mockReturnValueOnce(null)
+      .mockReturnValueOnce("support");
+    vi.mocked(plannerRepository.canUseWorkspace).mockResolvedValueOnce(true);
+    const own = await ValidatedPrivateLayout({ children: "own" });
+    expect(own.props.user.plannerEnabled).toBe(true);
+    expect(own.props.user.role).toBe("ADMIN");
+    expect(plannerRepository.canUseWorkspace).toHaveBeenLastCalledWith("admin");
+    const support = await ValidatedPrivateLayout({ children: "support" });
+    expect(support.props.user.plannerEnabled).toBe(false);
+  });
+
+  it("includes granted planner capabilities for normal accounts and fails closed", async () => {
     vi.mocked(privacyCenterService.hasAcceptedCurrentTerms)
       .mockResolvedValueOnce(true)
       .mockResolvedValueOnce(true);
