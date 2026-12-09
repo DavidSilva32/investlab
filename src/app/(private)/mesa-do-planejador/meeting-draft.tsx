@@ -1,0 +1,57 @@
+"use client";
+
+import { useId, useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+
+export function MeetingDraft({
+  template,
+  copy,
+  children,
+}: {
+  template: string;
+  copy: (text: string, success: string) => Promise<void>;
+  children: ReactNode;
+}) {
+  const id = useId();
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <section aria-label="Resumo da reunião" className="min-w-0 space-y-3">
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          disabled={draft !== null}
+          onClick={() => setDraft(template)}
+        >
+          Gerar resumo
+        </Button>
+        {children}
+      </div>
+      {draft !== null && (
+        <div className="space-y-2 rounded-xl border bg-muted/30 p-3">
+          <Label htmlFor={id}>Resumo para revisar</Label>
+          <p id={id + "-hint"} className="text-sm text-muted-foreground">
+            Edite à vontade. Nada é enviado automaticamente.
+          </p>
+          <Textarea
+            id={id}
+            aria-describedby={id + "-hint"}
+            rows={10}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={!draft.trim()}
+            onClick={() => void copy(draft, "Resumo copiado.")}
+          >
+            Copiar resumo
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}

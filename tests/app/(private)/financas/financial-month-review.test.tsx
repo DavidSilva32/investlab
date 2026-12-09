@@ -15,7 +15,10 @@ import { FinancialAccountReconciliation } from "@/app/(private)/financas/_compon
 import { queryKeys } from "@/lib/query-keys";
 
 const mocks = vi.hoisted(() => ({ api: vi.fn() }));
-vi.mock("@/lib/api-client", () => ({ apiRequest: mocks.api }));
+vi.mock("@/lib/api-client", async (original) => ({
+  ...(await original<typeof import("@/lib/api-client")>()),
+  apiRequest: mocks.api,
+}));
 vi.mock("@/components/portfolio-import", () => ({
   PortfolioImport: ({
     singleFile,
@@ -55,7 +58,7 @@ it("invalidates the owner’s review after a B3 confirmation", async () => {
   mocks.api.mockImplementation(async (url) =>
     url.includes("month-evidence")
       ? { bank: null, b3: null }
-      : { reviewedAt: null, changes: [] },
+      : { reviewedAt: null, changes: [], snapshot: "a".repeat(64) },
   );
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },

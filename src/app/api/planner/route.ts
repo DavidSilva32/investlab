@@ -113,7 +113,7 @@ async function readClient(actor: string, id: string, save = false) {
           name,
           current,
           previous,
-          sources: snapshot?.sources ?? [],
+          sources: snapshot?.sourceReferences ?? [],
           goals,
         }),
       };

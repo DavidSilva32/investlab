@@ -16,7 +16,7 @@ import { DatePickerField } from "@/components/ui/date-picker-field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Textarea } from "@/components/ui/textarea";
+import { MeetingDraft } from "./meeting-draft";
 import { comparePlannerReview, plannerCurrency } from "@/lib/planner-summary";
 
 type Point =
@@ -381,7 +381,6 @@ function ClientPanel({
   act: Act;
   copy: (value: string, success: string) => Promise<void>;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
   const [meetingDate, setMeetingDate] = useState(row.meetingDate ?? "");
   const change = comparePlannerReview(row.current, row.previous);
   const observed = row.current?.allocation ?? [];
@@ -556,8 +555,7 @@ function ClientPanel({
             Salvar data
           </Button>
         </form>
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={() => setDraft(row.draft)}>Gerar resumo</Button>
+        <MeetingDraft template={row.draft} copy={copy}>
           <Button
             variant="outline"
             disabled={!row.current || busy}
@@ -567,26 +565,7 @@ function ClientPanel({
           >
             Registrar revisão
           </Button>
-        </div>
-        {draft !== null && (
-          <div className="space-y-2 rounded-xl border bg-muted/30 p-3">
-            <Field name="meeting-draft" label="Resumo para revisar">
-              <Textarea
-                id="meeting-draft"
-                rows={7}
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-              />
-            </Field>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void copy(draft, "Resumo copiado.")}
-            >
-              Copiar resumo
-            </Button>
-          </div>
-        )}
+        </MeetingDraft>
       </CardContent>
     </Card>
   );
