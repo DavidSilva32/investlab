@@ -58,6 +58,7 @@ const record = {
       { label: "Fundos", valueCents: "8000" },
     ],
   },
+  contributionMonth: "2026-11",
   positionCount: 4,
   sourceReferences: [{ source: "B3", referenceDate: "2026-11-30" }],
   goals: [
@@ -131,6 +132,28 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe("Área do Planejador", () => {
+  it("shows the declared monthly amount and provenance without an edit action", async () => {
+    mockApi(
+      { ...base, own: [one] },
+      {
+        ...record,
+        contribution: {
+          month: "2026-11",
+          amountCents: "0",
+          source: "client_reported",
+          confirmedAt: "2026-11-02T00:00:00Z",
+        },
+      },
+    );
+    Element.prototype.scrollIntoView = vi.fn();
+    renderDesk();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Abrir ficha" }),
+    );
+    expect(await screen.findByText("Aporte de novembro de 2026")).toBeTruthy();
+    expect(screen.getByText(/R\$ 0,00 · informado pelo cliente/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Editar aporte/ })).toBeNull();
+  });
   it("shows goal balance changes separately from planned contributions", async () => {
     mockApi({ ...base, own: [one] });
     Element.prototype.scrollIntoView = vi.fn();
@@ -190,9 +213,7 @@ describe("Área do Planejador", () => {
     await screen.findByRole("heading", { name: "Cliente de Exemplo" });
     expect(screen.getByText("R$ 2.550,00")).toBeTruthy();
     expect(screen.getByText(/Saldo observado: R\$ 200,00/)).toBeTruthy();
-    expect(
-      screen.getByText("Aportes realizados: não confirmados"),
-    ).toBeTruthy();
+    expect(screen.getByText("Não informado")).toBeTruthy();
     expect(screen.getByText(/Na revisão anterior: R\$ 100,00/)).toBeTruthy();
     expect(screen.getByText("Não observado neste período")).toBeTruthy();
     expect(screen.getByText(/B3 \(30\/11\/2026\)/)).toBeTruthy();

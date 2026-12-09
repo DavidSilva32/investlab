@@ -12,6 +12,7 @@ const m = vi.hoisted(() => ({
   setContact: vi.fn(),
   withAuthorizedClient: vi.fn(),
   listGoals: vi.fn(),
+  contribution: vi.fn(),
   monthly: vi.fn(),
   owner: vi.fn(),
 }));
@@ -32,6 +33,9 @@ vi.mock("@/infrastructure/database/client", () => ({
 }));
 vi.mock("@/backend/repositories/planner.repository", () => ({
   plannerRepository: m,
+}));
+vi.mock("@/backend/repositories/monthly-contribution.repository", () => ({
+  monthlyContributionRepository: { read: m.contribution },
 }));
 import { GET, POST, DELETE } from "@/app/api/planner/route";
 import {
@@ -125,8 +129,32 @@ beforeEach(() => {
   m.terms.mockResolvedValue(true);
   m.canUseWorkspace.mockResolvedValue(true);
   m.owner.mockResolvedValue([{ email: actor.email }]);
+  m.contribution.mockImplementation(async () => {
+    expect(getDataOwnerId()).toBe("client");
+    return null;
+  });
 });
 describe("planner API", () => {
+  it("reads the customer's recorded aporte only inside the authorized linked lookup", async () => {
+    m.withAuthorizedClient.mockResolvedValueOnce(null);
+    expect((await get(id)).status).toBe(404);
+    expect(m.contribution).not.toHaveBeenCalled();
+    read();
+    const empty = await (await get(id)).json();
+    expect(empty).toMatchObject({
+      contribution: null,
+      contributionMonth: expect.stringMatching(/^\d{4}-\d{2}$/),
+    });
+    m.contribution.mockResolvedValueOnce({
+      amountCents: "0",
+      source: "client_reported",
+      month: empty.contributionMonth,
+      confirmedAt: "2026-11-01T00:00:00.000Z",
+    });
+    expect(await (await get(id)).json()).toMatchObject({
+      contribution: { amountCents: "0" },
+    });
+  });
   it("protects reads and never caches data", async () => {
     m.user.mockResolvedValueOnce(null);
     expect((await get()).status).toBe(401);
