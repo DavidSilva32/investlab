@@ -984,3 +984,32 @@ it("does not manufacture a zero close when the only reconciled source is absent"
       .current?.knownValueCents,
   ).toBeNull();
 });
+
+it("groups observed dated positions once by asset class and skips unknown values", () => {
+  const input = snapshot("allocation", "2026-01-31", [
+    "10.00",
+    "5.00",
+    null,
+    "7.00",
+  ]);
+  input.positions[0].product = "CDB";
+  input.positions[1].product = "CDB";
+  input.positions[0].assetCode = "CDB1";
+  const captured: unknown[] = [];
+  calculateMonthlyPortfolioReview(
+    [input],
+    "2026-01",
+    [manualObservation({ product: "CDB", convertedValueBrl: "8.00" })],
+    [],
+    [],
+    false,
+    undefined,
+    (point) => captured.push(point),
+  );
+  expect(captured).toEqual([
+    [
+      { label: "Renda fixa", valueCents: "2300" },
+      { label: "Sem classificação", valueCents: "700" },
+    ],
+  ]);
+});

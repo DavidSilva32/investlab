@@ -13,6 +13,7 @@ import {
   unresolvedReconciliationCandidates,
   type ReconciliationEvent,
 } from "@/backend/services/position-reconciliation";
+import { inferPortfolioAssetClassification } from "@/backend/services/portfolio-classification";
 import { decimalToCents } from "@/lib/portfolio-money";
 
 export type MonthlyPortfolioSnapshot = {
@@ -111,6 +112,8 @@ export type MonthlyPortfolioReview = {
     explanation: string;
   };
 };
+
+export type ObservedAllocation = { label: string; valueCents: string }[];
 
 type SummarizedClose = MonthlyPortfolioSnapshotSummary & {
   compositionKeys: string[];
@@ -240,6 +243,7 @@ function summarize(
   period: string,
   manualPositions: ManualPortfolioObservation[],
   reconciliationEvents: ReconciliationEvent[],
+  captureAllocation?: (allocation: ObservedAllocation) => void,
 ): SummarizedClose {
   const links = activeReconciliationLinks(
     reconciliationEvents,
@@ -286,6 +290,36 @@ function summarize(
         : position.convertedValueBrl,
     ),
   );
+  if (captureAllocation) {
+    const observedAllocation = new Map<string, bigint>();
+    const group = (
+      position: { product?: string; assetCode?: string | null },
+      value: bigint | null,
+    ) => {
+      if (value === null) return;
+      const label =
+        inferPortfolioAssetClassification({
+          product: position.product ?? "",
+          assetCode: position.assetCode ?? null,
+          issuer: null,
+          institution: null,
+          indexer: null,
+          regimeType: null,
+        }).assetClass ?? "Sem classificação";
+      observedAllocation.set(
+        label,
+        (observedAllocation.get(label) ?? 0n) + value,
+      );
+    };
+    b3Positions.forEach((position, i) => group(position, b3Values[i]));
+    activeManual.forEach((position, i) => group(position, manualValues[i]));
+    captureAllocation(
+      Array.from(observedAllocation, ([label, value]) => ({
+        label,
+        valueCents: value.toString(),
+      })).sort((a, b) => a.label.localeCompare(b.label, "pt-BR")),
+    );
+  }
   const values = [...b3Values, ...manualValues];
   const knownValues = values.filter((value) => value !== null);
   const knownValueCents = knownValues.reduce(
@@ -548,6 +582,7 @@ export function calculateMonthlyPortfolioReview(
     assembleAsOf?: string;
     capture: (proof: AttestableWealthObservation | null) => void;
   },
+  captureAllocation?: (allocation: ObservedAllocation) => void,
 ): MonthlyPortfolioReview {
   const datedSnapshots = snapshots.filter((snapshot) =>
     validReferenceDate(snapshot.referenceDate),
@@ -648,6 +683,7 @@ export function calculateMonthlyPortfolioReview(
     period,
     currentManual,
     reconciliationEvents,
+    captureAllocation,
   );
   const current = publicSummary(currentClose);
   const evidence = includeEvidence

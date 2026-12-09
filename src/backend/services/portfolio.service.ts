@@ -22,7 +22,10 @@ import {
 import { getPortfolioInsights } from "@/lib/portfolio-insights";
 import { personalInvestmentStrategyRepository } from "@/backend/repositories/personal-investment-strategy.repository";
 import { personalInvestmentStrategyService } from "@/backend/services/personal-investment-strategy.service";
-import { calculateMonthlyPortfolioReview } from "@/backend/services/monthly-portfolio-review";
+import {
+  calculateMonthlyPortfolioReview,
+  type ObservedAllocation,
+} from "@/backend/services/monthly-portfolio-review";
 
 const unavailableGuidance: ContributionGuidance = {
   status: "unavailable",
@@ -43,6 +46,7 @@ export class PortfolioService {
       capture: (proof: AttestableWealthObservation | null) => void;
     },
     reader?: Pick<ReturnType<typeof getDatabaseClient>, "select">,
+    captureAllocation?: (allocation: ObservedAllocation) => void,
   ) {
     // A node-postgres transaction uses one physical connection. Sequence
     // its reads, while the existing non-transactional screen reads in parallel.
@@ -92,6 +96,7 @@ export class PortfolioService {
       reconciliationEvents as ReconciliationEvent[],
       includeEvidence,
       proof,
+      captureAllocation,
     );
   }
 

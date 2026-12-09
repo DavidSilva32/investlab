@@ -2228,6 +2228,7 @@ export const plannerClientLinks = pgTable(
       referenceDate: string;
       savedAt: string;
       knownValueCents: string | null;
+      allocation?: { label: string; valueCents: string }[];
       complete: boolean;
     }>(),
     meetingDate: date(),

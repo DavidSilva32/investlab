@@ -42,11 +42,21 @@ const record = {
   name: "Cliente de Exemplo",
   email: "cliente@example.test",
   whatsapp: "5521999999999",
-  current: point,
+  current: {
+    ...point,
+    allocation: [
+      { label: "Renda fixa", valueCents: "20000" },
+      { label: "Renda variável", valueCents: "25000" },
+    ],
+  },
   previous: {
     ...point,
     referenceDate: "2026-10-31",
     knownValueCents: "4200000",
+    allocation: [
+      { label: "Renda fixa", valueCents: "10000" },
+      { label: "Fundos", valueCents: "8000" },
+    ],
   },
   positionCount: 4,
   sourceReferences: [{ source: "B3", referenceDate: "2026-11-30" }],
@@ -165,6 +175,11 @@ describe("Área do Planejador", () => {
     await screen.findByRole("heading", { name: "Cliente de Exemplo" });
     expect(screen.getByText("R$ 2.550,00")).toBeTruthy();
     expect(screen.getByText(/Saldo observado: R\$ 200,00/)).toBeTruthy();
+    expect(
+      screen.getByText("Aportes realizados: não confirmados"),
+    ).toBeTruthy();
+    expect(screen.getByText(/Na revisão anterior: R\$ 100,00/)).toBeTruthy();
+    expect(screen.getByText("Não observado neste período")).toBeTruthy();
     expect(screen.getByText(/B3 \(30\/11\/2026\)/)).toBeTruthy();
     expect(
       screen.getByRole("link", { name: "WhatsApp" }).getAttribute("href"),

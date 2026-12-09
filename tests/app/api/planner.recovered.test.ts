@@ -97,7 +97,8 @@ const read = (value: unknown = point, complete = true) => {
       tx,
     );
   });
-  m.monthly.mockImplementation(async () => {
+  m.monthly.mockImplementation(async (...args) => {
+    args[5]([{ label: "Renda fixa", valueCents: "100" }]);
     expect(getDataOwnerId()).toBe("client");
     return {
       current: value,
@@ -219,7 +220,10 @@ describe("planner API", () => {
     const checked = await (await post({ action: "review", id })).json();
     expect(checked.previous).toEqual(checked.current);
     expect(update).toHaveBeenCalledWith({
-      lastReview: expect.objectContaining({ referenceDate: "2026-11-30" }),
+      lastReview: expect.objectContaining({
+        referenceDate: "2026-11-30",
+        allocation: [{ label: "Renda fixa", valueCents: "100" }],
+      }),
     });
     expect(
       (await post({ action: "meeting", id, date: "2026-12-19" })).status,
