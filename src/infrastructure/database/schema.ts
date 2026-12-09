@@ -2225,6 +2225,8 @@ export const plannerClientLinks = pgTable(
     acceptedAt: timestamp({ withTimezone: true }),
     revokedAt: timestamp({ withTimezone: true }),
     lastReview: jsonb().$type<{
+      contributionAtReview?:
+        import("@/lib/monthly-contribution").MonthlyContribution | null;
       goalObservations?: import("@/lib/planner-summary").PlannerGoalObservation[];
       referenceDate: string;
       savedAt: string;

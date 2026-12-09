@@ -22,6 +22,7 @@ import { comparePlannerReview, plannerCurrency } from "@/lib/planner-summary";
 import {
   contributionMonthLabel,
   type MonthlyContribution,
+  type plannerContributionComparison,
 } from "@/lib/monthly-contribution";
 
 type Point =
@@ -49,6 +50,7 @@ type Client = Contact & {
   meetingDate: string | null;
   contributionMonth?: string;
   contribution?: MonthlyContribution | null;
+  contributionComparison?: ReturnType<typeof plannerContributionComparison>;
   draft: string;
 };
 type Act = (
@@ -460,17 +462,42 @@ function ClientPanel({
           </div>
         </div>
         {row.contributionMonth && (
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-y py-2 text-sm">
-            <span>
-              Aporte de {contributionMonthLabel(row.contributionMonth)}
-            </span>
-            <span className="text-muted-foreground">
-              {row.contribution
-                ? plannerCurrency(row.contribution.amountCents) +
-                  " · informado pelo cliente"
-                : "Não informado"}
-            </span>
-          </div>
+          <section
+            aria-label="Aportes informados"
+            className="space-y-1 border-y py-2 text-sm"
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <span>
+                Aporte de {contributionMonthLabel(row.contributionMonth)}
+              </span>
+              <span className="text-muted-foreground">
+                {row.contribution
+                  ? plannerCurrency(row.contribution.amountCents) +
+                    " · informado pelo cliente"
+                  : "Não informado"}
+              </span>
+            </div>
+            {row.contributionComparison && (
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                <span>
+                  Na revisão:{" "}
+                  {contributionMonthLabel(row.contributionComparison.month)}
+                </span>
+                <span>
+                  {row.contributionComparison.previous
+                    ? plannerCurrency(
+                        row.contributionComparison.previous.amountCents,
+                      )
+                    : row.contributionComparison.wasCaptured
+                      ? "Não informado na época"
+                      : "Sem registro na revisão salva"}
+                  {row.contributionComparison.changeCents !== null &&
+                    " · Diferença: " +
+                      plannerCurrency(row.contributionComparison.changeCents)}
+                </span>
+              </div>
+            )}
+          </section>
         )}
         <section aria-label="Alocação observada" className="space-y-2">
           <h3 className="font-semibold">Alocação observada</h3>

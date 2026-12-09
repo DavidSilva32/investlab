@@ -154,6 +154,44 @@ describe("Área do Planejador", () => {
     expect(screen.getByText(/R\$ 0,00 · informado pelo cliente/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Editar aporte/ })).toBeNull();
   });
+  it.each([
+    [
+      {
+        previous: { amountCents: "0" },
+        wasCaptured: true,
+        changeCents: "1000000",
+      },
+      /R\$ 0,00 · Diferença: R\$ 10.000,00/,
+    ],
+    [
+      { previous: null, wasCaptured: true, changeCents: null },
+      /Não informado na época/,
+    ],
+    [
+      { previous: null, wasCaptured: false, changeCents: null },
+      /Sem registro na revisão salva/,
+    ],
+  ])(
+    "labels confirmed comparison and historical gaps",
+    async (comparison, label) => {
+      mockApi(
+        { ...base, own: [one] },
+        {
+          ...record,
+          contributionComparison: { ...comparison, month: "2026-10" },
+        },
+      );
+      Element.prototype.scrollIntoView = vi.fn();
+      renderDesk();
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Abrir ficha" }),
+      );
+      expect(
+        await screen.findByText("Na revisão: outubro de 2026"),
+      ).toBeTruthy();
+      expect(screen.getByText(label)).toBeTruthy();
+    },
+  );
   it("shows goal balance changes separately from planned contributions", async () => {
     mockApi({ ...base, own: [one] });
     Element.prototype.scrollIntoView = vi.fn();

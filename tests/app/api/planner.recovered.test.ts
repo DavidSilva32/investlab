@@ -78,7 +78,11 @@ const point = {
   sources: ["B3"],
   sourceReferences: [{ source: "B3", referenceDate: "2026-11-30" }],
 };
-const read = (value: unknown = point, complete = true) => {
+const read = (
+  value: unknown = point,
+  complete = true,
+  lastReview: unknown = null,
+) => {
   const update = vi.fn();
   const tx = {
     update: () => ({
@@ -95,7 +99,7 @@ const read = (value: unknown = point, complete = true) => {
         name: "Pessoa fictícia",
         email: null,
         whatsapp: null,
-        lastReview: null,
+        lastReview,
         meetingDate: null,
       },
       tx,
@@ -153,6 +157,54 @@ describe("planner API", () => {
     });
     expect(await (await get(id)).json()).toMatchObject({
       contribution: { amountCents: "0" },
+    });
+  });
+  it("captures only the saved review month under the linked customer and never backfills an old review", async () => {
+    const update = read({ ...point, referenceDate: "2025-10-31" });
+    const saved = {
+      month: "2025-10",
+      amountCents: "0",
+      source: "client_reported",
+      confirmedAt: "2025-10-31T12:00:00Z",
+    };
+    m.contribution.mockImplementation(async (month) => {
+      expect(getDataOwnerId()).toBe("client");
+      return month === saved.month ? saved : null;
+    });
+    expect((await post({ action: "review", id })).status).toBe(200);
+    expect(update.mock.calls[0][0].lastReview).toMatchObject({
+      contributionAtReview: saved,
+    });
+    const count = m.contribution.mock.calls.length;
+    read({ ...point, referenceDate: "2025-10-31" }, true, {
+      referenceDate: "2025-10-31",
+      knownValueCents: "100",
+      complete: true,
+    });
+    expect(await (await get(id)).json()).toMatchObject({
+      contributionComparison: { previous: null, wasCaptured: false },
+    });
+    expect(m.contribution.mock.calls.length).toBe(count + 1);
+  });
+  it("reuses the current declared amount when saving a review for the same month", async () => {
+    const same = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "America/Sao_Paulo",
+      year: "numeric",
+      month: "2-digit",
+    }).format(new Date());
+    const update = read({ ...point, referenceDate: same + "-01" });
+    const current = {
+      month: same,
+      amountCents: "0",
+      source: "client_reported",
+      confirmedAt: "2025-10-31T12:00:00Z",
+    };
+    m.contribution.mockResolvedValueOnce(current);
+    const reply = await post({ action: "review", id });
+    expect(await reply.json()).toMatchObject({ contributionComparison: null });
+    expect(m.contribution).toHaveBeenCalledTimes(1);
+    expect(update.mock.calls[0][0].lastReview).toMatchObject({
+      contributionAtReview: current,
     });
   });
   it("protects reads and never caches data", async () => {
