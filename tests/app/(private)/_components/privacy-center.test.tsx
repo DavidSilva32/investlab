@@ -267,7 +267,9 @@ describe("PrivacyCenter", () => {
     expect(help.getAttribute("target")).toBe("_blank");
     expect(help.getAttribute("rel")).toBe("noopener noreferrer");
     expect(screen.getByText(/Não envie senha, token, extrato/)).toBeTruthy();
-    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(
+      screen.getByRole("textbox", { name: "Código recebido" }),
+    ).toBeTruthy();
     expect(screen.queryByText(/Se você recebeu um convite/)).toBeNull();
   });
 
@@ -282,6 +284,7 @@ describe("PrivacyCenter", () => {
     );
     const page = await PrivacyCenterPage();
     expect(page.props.supportUrl).toBeNull();
+    expect(page.props.children).toBe(false);
   });
 
   it.each([

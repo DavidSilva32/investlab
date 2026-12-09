@@ -39,8 +39,10 @@ function formatAcceptedAt(value: string) {
 
 export function PrivacyCenter({
   supportUrl = null,
+  children,
 }: {
   supportUrl?: string | null;
+  children?: React.ReactNode;
 }) {
   const acceptancesQuery = useQuery({
     queryKey: ["privacy", "terms-acceptances"],
@@ -172,6 +174,7 @@ export function PrivacyCenter({
           </CardContent>
         </Card>
 
+        {children}
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>Solicitações e direitos</CardTitle>

@@ -19,31 +19,16 @@ import { plannerMeetingSummary } from "@/lib/planner-summary";
 export const runtime = "nodejs";
 const path = "/api/planner";
 const idSchema = z.uuid();
-const codeSchema = z.string().regex(/^[A-Za-z0-9_-]{32}$/);
 const inputSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("invite"),
     email: z.string().trim().max(254).pipe(z.email()),
-  }),
-  z.object({ action: z.literal("preview"), code: codeSchema }),
-  z.object({
-    action: z.literal("accept"),
-    code: codeSchema,
-    consent: z.literal(true),
   }),
   z.object({ action: z.literal("review"), id: idSchema }),
   z.object({
     action: z.literal("meeting"),
     id: idSchema,
     date: z.iso.date().nullable(),
-  }),
-  z.object({
-    action: z.literal("contact"),
-    email: z.string().trim().max(254).pipe(z.email()).nullable(),
-    whatsapp: z
-      .string()
-      .regex(/^[1-9][0-9]{9,14}$/)
-      .nullable(),
   }),
 ]);
 const headers = {
@@ -58,6 +43,8 @@ const unavailable = () =>
   json({ message: "Não foi possível concluir agora. Tente novamente." }, 503);
 const unexpectedFormat = () =>
   json({ message: "Formato de dados inválido." }, 415);
+const noPlanner = () =>
+  json({ message: "Acesso restrito a planejadores autorizados." }, 403);
 const invalid = () => json({ message: "Confira os dados informados." }, 400);
 const isJSON = (request: Request) =>
   request.headers.get("content-type")?.split(";")[0] === "application/json";
@@ -134,8 +121,10 @@ export const GET = withApiRequestLogging(
   async (request: Request) => {
     const actor = requireDataOwnerId();
     try {
+      if (!(await plannerRepository.canUseWorkspace(actor))) return noPlanner();
       const id = new URL(request.url).searchParams.get("id");
-      if (id === null) return json(await plannerRepository.list(actor));
+      if (id === null)
+        return json(await plannerRepository.listWorkspace(actor));
       if (!idSchema.safeParse(id).success) return notFound();
       const record = await readClient(actor, id);
       return record ? json(record) : notFound();
@@ -150,15 +139,18 @@ export const POST = withApiRequestLogging(
   path,
   async (request: Request) => {
     const actor = requireDataOwnerId();
+    const allowed = await plannerRepository
+      .canUseWorkspace(actor)
+      .catch(() => null);
+    if (allowed === null) return unavailable();
+    if (!allowed) return noPlanner();
     if (!isJSON(request)) return unexpectedFormat();
     const input = inputSchema.safeParse(await request.json().catch(() => null));
     if (!input.success) return invalid();
     const { data } = input;
     try {
       switch (data.action) {
-        case "invite":
-        case "preview":
-        case "accept": {
+        case "invite": {
           const user = await getAuthenticatedUser(request.headers);
           if (!user || user.id !== actor || user.accountStatus !== "ACTIVE")
             return json({ message: "Use sua própria conta ativa." }, 403);
@@ -167,21 +159,10 @@ export const POST = withApiRequestLogging(
             .from(authUsers)
             .where(eq(authUsers.id, actor));
           if (!owner) return notFound();
-          if (data.action === "invite")
-            return json(
-              await plannerRepository.invite(actor, data.email, owner.email),
-              201,
-            );
-          const invitation = await plannerRepository.previewInvite(
-            owner.email,
-            data.code,
+          return json(
+            await plannerRepository.invite(actor, data.email, owner.email),
+            201,
           );
-          if (!invitation) return notFound();
-          if (data.action === "preview") return json(invitation);
-          return (await plannerRepository.accept(actor, owner.email, data.code))
-            .length
-            ? json({ ok: true })
-            : notFound();
         }
         case "review": {
           const record = await readClient(actor, data.id, true);
@@ -201,12 +182,6 @@ export const POST = withApiRequestLogging(
           );
           return updated ? json({ ok: true }) : notFound();
         }
-        case "contact":
-          await plannerRepository.setContact(actor, {
-            email: data.email,
-            whatsapp: data.whatsapp,
-          });
-          return json({ ok: true });
       }
     } catch (error) {
       if (error instanceof ApplicationError)
@@ -222,13 +197,19 @@ export const DELETE = withApiRequestLogging(
   path,
   async (request: Request) => {
     const actor = requireDataOwnerId();
+    const allowed = await plannerRepository
+      .canUseWorkspace(actor)
+      .catch(() => null);
+    if (allowed === null) return unavailable();
+    if (!allowed) return noPlanner();
     if (!isJSON(request)) return unexpectedFormat();
     const parsed = z
       .object({ id: idSchema })
       .safeParse(await request.json().catch(() => null));
     if (!parsed.success) return invalid();
     try {
-      return (await plannerRepository.revoke(actor, parsed.data.id)).length
+      return (await plannerRepository.revoke(actor, parsed.data.id, "planner"))
+        .length
         ? json({ ok: true })
         : notFound();
     } catch {

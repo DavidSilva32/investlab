@@ -1,5 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import { achievementsAvailable } from "@/backend/repositories/reserve-achievement.repository";
+import { plannerRepository } from "@/backend/repositories/planner.repository";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getAuthenticatedUser } from "@/infrastructure/auth/authorization";
@@ -36,6 +37,10 @@ export async function ValidatedPrivateLayout({
       }
       user={{
         id: user.id,
+        plannerEnabled:
+          hasAcceptedCurrentTerms &&
+          !inSupportView &&
+          (await plannerRepository.canUseWorkspace(user.id).catch(() => false)),
         name: user.name ?? "",
         email: user.email,
         phone: user.phone ?? null,

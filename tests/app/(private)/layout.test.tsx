@@ -7,6 +7,7 @@ import { SessionCheckLoading } from "@/app/(private)/_components/session-check-l
 import { ShellUserProvider } from "@/components/app-shell";
 import { readAdminSupportViewToken } from "@/backend/services/admin-support-view.service";
 import { privacyCenterService } from "@/backend/services/privacy-center.service";
+import { plannerRepository } from "@/backend/repositories/planner.repository";
 import { TermsAcceptanceGate } from "@/app/(private)/_components/terms-acceptance-gate";
 
 vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }));
@@ -20,6 +21,9 @@ vi.mock("@/infrastructure/auth/authorization", () => ({
 }));
 vi.mock("@/backend/services/admin-support-view.service", () => ({
   readAdminSupportViewToken: vi.fn(() => null),
+}));
+vi.mock("@/backend/repositories/planner.repository", () => ({
+  plannerRepository: { canUseWorkspace: vi.fn(async () => false) },
 }));
 vi.mock("@/backend/services/privacy-center.service", () => ({
   privacyCenterService: { hasAcceptedCurrentTerms: vi.fn() },
@@ -60,6 +64,7 @@ describe("PrivateLayout", () => {
       name: "Test User",
       email: "user@example.com",
       role: "USER",
+      plannerEnabled: false,
       phone: null,
       betaExpiresAt: null,
     });
@@ -89,6 +94,7 @@ describe("PrivateLayout", () => {
     expect(result.type).toBe(ShellUserProvider);
     expect(result.props.user).toEqual({
       id: "admin-1",
+      plannerEnabled: false,
       name: "",
       email: "admin@example.com",
       role: "ADMIN",
@@ -124,6 +130,31 @@ describe("PrivateLayout", () => {
       if (support) expect(result.props.achievementsEnabled).toBe(false);
     },
   );
+
+  it("includes only explicitly granted planner capabilities and fails closed", async () => {
+    vi.mocked(privacyCenterService.hasAcceptedCurrentTerms)
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(true);
+    const user = {
+      id: "granted",
+      role: "USER",
+      email: "granted@example.test",
+    } as never;
+    vi.mocked(getAuthenticatedUser)
+      .mockResolvedValueOnce(user)
+      .mockResolvedValueOnce(user);
+    vi.mocked(plannerRepository.canUseWorkspace)
+      .mockResolvedValueOnce(true)
+      .mockRejectedValueOnce(new Error("db"));
+    expect(
+      (await ValidatedPrivateLayout({ children: "user" })).props.user
+        .plannerEnabled,
+    ).toBe(true);
+    expect(
+      (await ValidatedPrivateLayout({ children: "user" })).props.user
+        .plannerEnabled,
+    ).toBe(false);
+  });
 
   it("renders only the required Terms gate until the current version is accepted", async () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValueOnce({

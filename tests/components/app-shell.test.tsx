@@ -91,6 +91,20 @@ afterEach(() => {
 });
 
 describe("AppShell", () => {
+  it("shows the planner entry only with the explicit capability", () => {
+    const initial = renderShell(regularUser);
+    expect(
+      screen.queryByRole("link", { name: "Área do Planejador" }),
+    ).toBeNull();
+    initial.unmount();
+    renderShell({ ...regularUser, plannerEnabled: true });
+    expect(
+      screen
+        .getByRole("link", { name: "Área do Planejador" })
+        .getAttribute("href"),
+    ).toBe("/mesa-do-planejador");
+  });
+
   it("keeps launchers clear of the open mobile navigation", async () => {
     const user = userEvent.setup();
     const launcher = () =>

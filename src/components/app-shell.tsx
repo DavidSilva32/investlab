@@ -64,6 +64,7 @@ export type ShellUser = {
   email: string;
   phone?: string | null;
   role: "USER" | "ADMIN";
+  plannerEnabled?: boolean;
   betaExpiresAt?: string | null;
   authenticatorEnabled?: boolean;
 };
@@ -135,7 +136,7 @@ const navigation = [
   { href: "/planejamento", label: "Planejamento", Icon: Calculator },
   {
     href: "/mesa-do-planejador",
-    label: "Mesa do Planejador",
+    label: "Área do Planejador",
     Icon: ClipboardList,
   },
   { href: "/estrategia", label: "Estratégia", Icon: Compass },
@@ -201,7 +202,10 @@ function Navigation({
   onExpandSidebar?: () => void;
 }) {
   const isAdmin = user.role === "ADMIN";
-  const visibleNavigation = navigation;
+  const visibleNavigation = navigation.filter(
+    (item) =>
+      item.href !== "/mesa-do-planejador" || user.plannerEnabled === true,
+  );
   const primaryNavigation = visibleNavigation.filter(
     (item) => item.href === "/dashboard" || item.href === "/financas",
   );
