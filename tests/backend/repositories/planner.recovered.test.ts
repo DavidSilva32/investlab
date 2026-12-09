@@ -160,8 +160,13 @@ describe("planner repository", () => {
       }),
     } as unknown as Parameters<typeof r.listGoals>[1];
     expect(await r.listGoals("b", reader)).toEqual([
-      { name: "Reserva", progressCents: "0", observedOn: "2026-11-30" },
-      { name: "Viagem", progressCents: null, observedOn: null },
+      {
+        id: "goal",
+        name: "Reserva",
+        progressCents: "0",
+        observedOn: "2026-11-30",
+      },
+      { id: "other", name: "Viagem", progressCents: null, observedOn: null },
     ]);
   });
 });
