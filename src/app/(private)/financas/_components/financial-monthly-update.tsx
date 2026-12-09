@@ -20,6 +20,7 @@ import { apiRequest } from "@/lib/api-client";
 import { queryKeys } from "@/lib/query-keys";
 
 import { MonthlyImportReview } from "./monthly-import-review";
+import { ContributionReviewLine } from "./monthly-contribution";
 
 type Evidence = { bank: string | null; b3: string | null };
 const dateLabel = new Intl.DateTimeFormat("pt-BR", {
@@ -134,11 +135,14 @@ export function FinancialMonthlyUpdate({
           })}
         </ul>
         {ownerScope && (
-          <MonthlyImportReview
-            month={month}
-            ownerScope={ownerScope}
-            open={open}
-          />
+          <>
+            <ContributionReviewLine month={month} owner={ownerScope} />
+            <MonthlyImportReview
+              month={month}
+              ownerScope={ownerScope}
+              open={open}
+            />
+          </>
         )}
         <Sheet open={b3Open} onOpenChange={setB3Open}>
           <SheetContent className="flex max-h-dvh w-full flex-col sm:max-w-4xl">

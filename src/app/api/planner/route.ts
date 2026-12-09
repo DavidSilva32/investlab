@@ -7,6 +7,8 @@ import {
 import { getAuthenticatedUser } from "@/infrastructure/auth/authorization";
 import { withApiRequestLogging } from "@/infrastructure/logging/api-request";
 import { plannerRepository } from "@/backend/repositories/planner.repository";
+import { monthlyContributionRepository } from "@/backend/repositories/monthly-contribution.repository";
+import { contributionMonthNow } from "@/lib/monthly-contribution";
 import { portfolioService } from "@/backend/services/portfolio.service";
 import {
   plannerClientLinks,
@@ -60,7 +62,8 @@ async function readClient(actor: string, id: string, save = false) {
     async (client, tx) => {
       const { name, email, whatsapp, lastReview, meetingDate } = client;
       let allocation: ObservedAllocation = [];
-      const [review, goals] = await runWithDataOwner(
+      const contributionMonth = contributionMonthNow();
+      const [review, goals, contribution] = await runWithDataOwner(
         client.clientId,
         async () =>
           [
@@ -75,6 +78,7 @@ async function readClient(actor: string, id: string, save = false) {
               },
             ),
             await plannerRepository.listGoals(client.clientId, tx),
+            await monthlyContributionRepository.read(contributionMonth, tx),
           ] as const,
       );
       const snapshot = review.current;
@@ -124,6 +128,8 @@ async function readClient(actor: string, id: string, save = false) {
         email,
         whatsapp,
         meetingDate,
+        contributionMonth,
+        contribution,
         current: publicPoint(current),
         previous: publicPoint(previous),
         sourceReferences: snapshot?.sourceReferences ?? [],

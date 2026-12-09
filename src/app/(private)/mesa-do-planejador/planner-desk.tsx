@@ -19,6 +19,11 @@ import { Badge } from "@/components/ui/badge";
 import { MeetingDraft } from "./meeting-draft";
 import { comparePlannerReview, plannerCurrency } from "@/lib/planner-summary";
 
+import {
+  contributionMonthLabel,
+  type MonthlyContribution,
+} from "@/lib/monthly-contribution";
+
 type Point =
   | (NonNullable<Parameters<typeof comparePlannerReview>[0]> & {
       allocation?: { label: string; valueCents: string }[];
@@ -42,6 +47,8 @@ type Client = Contact & {
     observedOn: string | null;
   }[];
   meetingDate: string | null;
+  contributionMonth?: string;
+  contribution?: MonthlyContribution | null;
   draft: string;
 };
 type Act = (
@@ -452,13 +459,21 @@ function ClientPanel({
             </p>
           </div>
         </div>
-        <section aria-label="Alocação observada" className="space-y-2">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 className="font-semibold">Alocação observada</h3>
-            <span className="text-xs text-muted-foreground">
-              Aportes realizados: não confirmados
+        {row.contributionMonth && (
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-y py-2 text-sm">
+            <span>
+              Aporte de {contributionMonthLabel(row.contributionMonth)}
+            </span>
+            <span className="text-muted-foreground">
+              {row.contribution
+                ? plannerCurrency(row.contribution.amountCents) +
+                  " · informado pelo cliente"
+                : "Não informado"}
             </span>
           </div>
+        )}
+        <section aria-label="Alocação observada" className="space-y-2">
+          <h3 className="font-semibold">Alocação observada</h3>
           {allocationLabels.length > 0 ? (
             <div className="grid gap-2 sm:grid-cols-2">
               {allocationLabels.map((label) => {

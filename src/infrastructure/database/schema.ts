@@ -2311,3 +2311,36 @@ export const plannerAccessGrants = pgTable("planner_access_grants", {
     .references(() => authUsers.id, { onDelete: "cascade" }),
   grantedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
+
+/* v8 ignore start -- declarative Drizzle schema */
+export const monthlyContributions = pgTable(
+  "monthly_contributions",
+  {
+    userId: text()
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    month: varchar({ length: 7 }).notNull(),
+    amountCents: bigint({ mode: "number" }).notNull(),
+    source: text()
+      .$type<"client_reported">()
+      .notNull()
+      .default("client_reported"),
+    confirmedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.month] }),
+    check(
+      "monthly_contributions_valid_month",
+      sql`${table.month} ~ '^(19[0-9]{2}|20[0-9]{2})-(0[1-9]|1[0-2])$'`,
+    ),
+    check(
+      "monthly_contributions_valid_cents",
+      sql`${table.amountCents} between 0 and 999999999999`,
+    ),
+    check(
+      "monthly_contributions_client_reported",
+      sql`${table.source} = 'client_reported'`,
+    ),
+  ],
+);
+/* v8 ignore stop */
