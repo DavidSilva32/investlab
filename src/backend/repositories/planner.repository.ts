@@ -295,6 +295,7 @@ export const plannerRepository = {
       );
     const map = new Map(refs.map((ref) => [ref.objectiveId, ref]));
     return goals.map(({ id, ...goal }) => ({
+      id,
       ...goal,
       progressCents: map.get(id)?.progressCents ?? null,
       observedOn: map.get(id)?.observedOn ?? null,
