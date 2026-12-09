@@ -19,7 +19,11 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { comparePlannerReview, plannerCurrency } from "@/lib/planner-summary";
 
-type Point = Parameters<typeof comparePlannerReview>[0];
+type Point =
+  | (NonNullable<Parameters<typeof comparePlannerReview>[0]> & {
+      allocation?: { label: string; valueCents: string }[];
+    })
+  | null;
 type Contact = { email: string | null; whatsapp: string | null };
 type ClientRow = { id: string; email: string; acceptedAt: string | null };
 type Desk = { own: ClientRow[] };
@@ -380,6 +384,11 @@ function ClientPanel({
   const [draft, setDraft] = useState<string | null>(null);
   const [meetingDate, setMeetingDate] = useState(row.meetingDate ?? "");
   const change = comparePlannerReview(row.current, row.previous);
+  const observed = row.current?.allocation ?? [];
+  const previous = row.previous?.allocation ?? [];
+  const allocationLabels = [
+    ...new Set([...observed, ...previous].map(({ label }) => label)),
+  ];
   return (
     <Card className="min-w-0">
       <CardHeader className="flex flex-col items-start justify-between gap-3 sm:flex-row">
@@ -443,6 +452,41 @@ function ClientPanel({
             </p>
           </div>
         </div>
+        <section aria-label="Alocação observada" className="space-y-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="font-semibold">Alocação observada</h3>
+            <span className="text-xs text-muted-foreground">
+              Aportes realizados: não confirmados
+            </span>
+          </div>
+          {allocationLabels.length > 0 ? (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {allocationLabels.map((label) => {
+                const current = observed.find((entry) => entry.label === label);
+                const prior = previous.find((entry) => entry.label === label);
+                return (
+                  <div key={label} className="rounded-lg border px-3 py-2">
+                    <p className="text-sm text-muted-foreground">{label}</p>
+                    <p className="font-semibold tabular-nums">
+                      {current
+                        ? plannerCurrency(current.valueCents)
+                        : "Não observado neste período"}
+                    </p>
+                    {prior && (
+                      <p className="text-xs text-muted-foreground">
+                        Na revisão anterior: {plannerCurrency(prior.valueCents)}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Sem alocação disponível para este período.
+            </p>
+          )}
+        </section>
         {row.sourceReferences.length > 0 && (
           <p className="break-words text-xs text-muted-foreground">
             Fontes:{" "}

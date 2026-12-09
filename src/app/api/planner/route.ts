@@ -14,6 +14,7 @@ import {
 } from "@/infrastructure/database/schema";
 import { getDatabaseClient } from "@/infrastructure/database/client";
 import { ApplicationError } from "@/backend/errors/application-error";
+import type { ObservedAllocation } from "@/backend/services/monthly-portfolio-review";
 import { plannerMeetingSummary } from "@/lib/planner-summary";
 
 export const runtime = "nodejs";
@@ -55,6 +56,7 @@ async function readClient(actor: string, id: string, save = false) {
     id,
     async (client, tx) => {
       const { name, email, whatsapp, lastReview, meetingDate } = client;
+      let allocation: ObservedAllocation = [];
       const [review, goals] = await runWithDataOwner(
         client.clientId,
         async () =>
@@ -65,6 +67,9 @@ async function readClient(actor: string, id: string, save = false) {
               false,
               undefined,
               tx,
+              (data) => {
+                allocation = data;
+              },
             ),
             await plannerRepository.listGoals(client.clientId, tx),
           ] as const,
@@ -78,6 +83,7 @@ async function readClient(actor: string, id: string, save = false) {
             referenceDate: snapshot.referenceDate,
             savedAt: new Date().toISOString(),
             complete,
+            allocation,
             knownValueCents: snapshot.knownValueCents,
           }
         : null;
