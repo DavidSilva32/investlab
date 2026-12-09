@@ -113,3 +113,45 @@ describe("planner aggregations", () => {
     ).toEqual([]);
   });
 });
+
+import { comparePlannerGoalProgress } from "@/lib/planner-summary";
+
+it("compares only separate dated observations of the same goal", () => {
+  const current = {
+    id: "goal",
+    progressCents: "250000",
+    observedOn: "2026-12-01",
+  };
+  const baseline = {
+    id: "goal",
+    progressCents: "200000",
+    observedOn: "2026-11-01",
+  };
+  expect(comparePlannerGoalProgress(current, [baseline])).toBe("50000");
+  expect(
+    comparePlannerGoalProgress(current, [
+      { ...baseline, progressCents: "250000" },
+    ]),
+  ).toBe("0");
+  expect(
+    comparePlannerGoalProgress({ ...current, progressCents: "0" }, [baseline]),
+  ).toBe("-200000");
+  expect(comparePlannerGoalProgress(current, undefined)).toBeNull();
+  expect(
+    comparePlannerGoalProgress(current, [{ ...baseline, id: "other" }]),
+  ).toBeNull();
+  expect(
+    comparePlannerGoalProgress(current, [
+      { ...baseline, observedOn: current.observedOn },
+    ]),
+  ).toBeNull();
+  expect(
+    comparePlannerGoalProgress(current, [{ ...baseline, progressCents: null }]),
+  ).toBeNull();
+  expect(
+    comparePlannerGoalProgress({ ...current, progressCents: null }, [baseline]),
+  ).toBeNull();
+  expect(
+    comparePlannerGoalProgress({ ...current, observedOn: null }, [baseline]),
+  ).toBeNull();
+});

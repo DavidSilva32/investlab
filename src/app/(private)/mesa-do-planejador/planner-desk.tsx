@@ -38,6 +38,7 @@ type Client = Contact & {
     targetAmount: string | null;
     monthlyPlannedAmount: string | null;
     progressCents: string | null;
+    progressChangeCents?: string | null;
     observedOn: string | null;
   }[];
   meetingDate: string | null;
@@ -504,6 +505,12 @@ function ClientPanel({
         )}
         <section aria-label="Metas do cliente" className="space-y-2">
           <h3 className="font-semibold">Metas do cliente</h3>
+          {row.goals.length > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Aportes planejados não são aportes confirmados. A ficha só compara
+              saldos de metas com observações em datas diferentes.
+            </p>
+          )}
           {row.goals.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               Nenhuma meta cadastrada.
@@ -530,6 +537,12 @@ function ClientPanel({
                           ? " em " + dateLabel(goal.observedOn)
                           : "")}
                   </div>
+                  {goal.progressChangeCents != null && (
+                    <div className="mt-1 font-medium">
+                      Variação do saldo desde a revisão:{" "}
+                      {plannerCurrency(goal.progressChangeCents)}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

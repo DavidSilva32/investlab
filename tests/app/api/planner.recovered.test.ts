@@ -108,7 +108,14 @@ const read = (value: unknown = point, complete = true) => {
         : [],
     };
   });
-  m.listGoals.mockResolvedValue([{ name: "Viagem" }]);
+  m.listGoals.mockResolvedValue([
+    {
+      id: "goal-1",
+      name: "Viagem",
+      progressCents: "300",
+      observedOn: "2026-11-30",
+    },
+  ]);
   return update;
 };
 
@@ -223,6 +230,9 @@ describe("planner API", () => {
       lastReview: expect.objectContaining({
         referenceDate: "2026-11-30",
         allocation: [{ label: "Renda fixa", valueCents: "100" }],
+        goalObservations: [
+          { id: "goal-1", progressCents: "300", observedOn: "2026-11-30" },
+        ],
       }),
     });
     expect(

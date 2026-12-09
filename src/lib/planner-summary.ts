@@ -1,3 +1,28 @@
+export type PlannerGoalObservation = {
+  id: string;
+  progressCents: string | null;
+  observedOn: string | null;
+};
+
+export function comparePlannerGoalProgress(
+  current: PlannerGoalObservation,
+  baseline: PlannerGoalObservation[] | undefined,
+): string | null {
+  const previous = baseline?.find(({ id }) => id === current.id);
+  if (
+    !previous?.observedOn ||
+    !current.observedOn ||
+    current.observedOn <= previous.observedOn ||
+    !/^-?\d+$/.test(current.progressCents ?? "") ||
+    !/^-?\d+$/.test(previous.progressCents ?? "")
+  )
+    return null;
+
+  return (
+    BigInt(current.progressCents!) - BigInt(previous.progressCents!)
+  ).toString();
+}
+
 type ReviewPoint = {
   referenceDate: string;
   savedAt: string;

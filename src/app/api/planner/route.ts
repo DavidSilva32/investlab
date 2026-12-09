@@ -15,7 +15,10 @@ import {
 import { getDatabaseClient } from "@/infrastructure/database/client";
 import { ApplicationError } from "@/backend/errors/application-error";
 import type { ObservedAllocation } from "@/backend/services/monthly-portfolio-review";
-import { plannerMeetingSummary } from "@/lib/planner-summary";
+import {
+  comparePlannerGoalProgress,
+  plannerMeetingSummary,
+} from "@/lib/planner-summary";
 
 export const runtime = "nodejs";
 const path = "/api/planner";
@@ -84,6 +87,13 @@ async function readClient(actor: string, id: string, save = false) {
             savedAt: new Date().toISOString(),
             complete,
             allocation,
+            goalObservations: goals.map(
+              ({ id, progressCents, observedOn }) => ({
+                id,
+                progressCents,
+                observedOn,
+              }),
+            ),
             knownValueCents: snapshot.knownValueCents,
           }
         : null;
@@ -99,15 +109,31 @@ async function readClient(actor: string, id: string, save = false) {
           .where(eq(plannerClientLinks.id, id));
       }
       const previous = save ? current : lastReview;
+      const publicPoint = (point: typeof previous) =>
+        point
+          ? {
+              referenceDate: point.referenceDate,
+              savedAt: point.savedAt,
+              complete: point.complete,
+              allocation: point.allocation,
+              knownValueCents: point.knownValueCents,
+            }
+          : null;
       return {
         name,
         email,
         whatsapp,
         meetingDate,
-        current,
-        previous,
+        current: publicPoint(current),
+        previous: publicPoint(previous),
         sourceReferences: snapshot?.sourceReferences ?? [],
-        goals,
+        goals: goals.map(({ id, ...goal }) => ({
+          ...goal,
+          progressChangeCents: comparePlannerGoalProgress(
+            { id, ...goal },
+            previous?.goalObservations,
+          ),
+        })),
         positionCount: snapshot?.positionCount ?? null,
         draft: plannerMeetingSummary({
           name,
