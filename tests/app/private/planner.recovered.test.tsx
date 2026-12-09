@@ -66,6 +66,7 @@ const record = {
       targetAmount: "1000",
       monthlyPlannedAmount: "100",
       progressCents: "20000",
+      progressChangeCents: "5000",
       observedOn: "2026-11-30",
     },
     {
@@ -130,6 +131,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe("Área do Planejador", () => {
+  it("shows goal balance changes separately from planned contributions", async () => {
+    mockApi({ ...base, own: [one] });
+    Element.prototype.scrollIntoView = vi.fn();
+    renderDesk();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Abrir ficha" }),
+    );
+    expect(
+      await screen.findByText(/Variação do saldo desde a revisão: R\$ 50,00/),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/Aportes planejados não são aportes confirmados/),
+    ).toBeTruthy();
+  });
   it("shows one useful empty state and creates and copies an invitation", async () => {
     mockApi();
     const user = userEvent.setup();
