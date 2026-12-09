@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SQL } from "drizzle-orm";
 const m = vi.hoisted(() => ({
   write: vi.fn(),
   returned: vi.fn(),
@@ -13,7 +14,7 @@ vi.mock("@/infrastructure/database/client", () => {
     where: vi.fn().mockReturnThis(),
     innerJoin: vi.fn().mockReturnThis(),
     orderBy: m.read,
-    for: m.lock,
+    for: (mode: string) => (mode === "share" ? read : m.lock()),
     then: (r: (value: unknown) => void) => r(m.read()),
   };
   const db = {
