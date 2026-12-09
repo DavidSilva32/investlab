@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PortfolioImport } from "@/components/portfolio-import";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,6 +19,8 @@ import {
 import { apiRequest } from "@/lib/api-client";
 import { queryKeys } from "@/lib/query-keys";
 
+import { MonthlyImportReview } from "./monthly-import-review";
+
 type Evidence = { bank: string | null; b3: string | null };
 const dateLabel = new Intl.DateTimeFormat("pt-BR", {
   dateStyle: "short",
@@ -28,10 +30,13 @@ const dateLabel = new Intl.DateTimeFormat("pt-BR", {
 export function FinancialMonthlyUpdate({
   month,
   onBankImport,
+  ownerScope,
 }: {
   month: string;
   onBankImport: () => void;
+  ownerScope?: string | null;
 }) {
+  const client = useQueryClient();
   const [open, setOpen] = useState(false);
   const [b3Open, setB3Open] = useState(false);
   const evidence = useQuery({
@@ -128,6 +133,13 @@ export function FinancialMonthlyUpdate({
             );
           })}
         </ul>
+        {ownerScope && (
+          <MonthlyImportReview
+            month={month}
+            ownerScope={ownerScope}
+            open={open}
+          />
+        )}
         <Sheet open={b3Open} onOpenChange={setB3Open}>
           <SheetContent className="flex max-h-dvh w-full flex-col sm:max-w-4xl">
             <SheetHeader className="shrink-0 pr-8">
@@ -143,7 +155,18 @@ export function FinancialMonthlyUpdate({
             >
               <PortfolioImport
                 singleFile
-                onConfirmed={() => void evidence.refetch()}
+                onConfirmed={() => {
+                  void evidence.refetch();
+                  if (ownerScope)
+                    void client.invalidateQueries({
+                      queryKey: [
+                        ...queryKeys.finances.all,
+                        "month-import-changes",
+                        ownerScope,
+                        month,
+                      ],
+                    });
+                }}
               />
             </div>
             <Button

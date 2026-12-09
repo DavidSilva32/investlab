@@ -638,6 +638,20 @@
       "when": 1796595660552,
       "tag": "0090_verified_portfolio_and_reserve_achievements",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1796831199110,
+      "tag": "0091_planner_pilot",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1796831652431,
+      "tag": "0092_monthly_import_review",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,9 @@
+import {
+  lockMonthlyImportReview,
+  recordB3Position,
+  recordB3Rows,
+  recordB3Proventos,
+} from "@/backend/repositories/monthly-import-review.repository";
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { ApplicationError } from "@/backend/errors/application-error";
@@ -193,8 +199,13 @@ export class ImportRepository {
     const userId = requireDataOwnerId();
     try {
       return await getDatabaseClient().transaction(async (transaction) => {
+        await lockMonthlyImportReview(transaction, userId);
         const [importRecord] = await transaction
-          .select({ id: imports.id })
+          .select({
+            id: imports.id,
+            referenceDate: imports.referenceDate,
+            fileName: imports.fileName,
+          })
           .from(imports)
           .where(
             and(
@@ -224,6 +235,16 @@ export class ImportRepository {
           .set({ referenceDate, estimationBaseDate: referenceDate })
           .where(
             and(eq(imports.id, importRecord.id), eq(imports.userId, userId)),
+          );
+        if (importRecord.referenceDate !== referenceDate)
+          await recordB3Position(
+            transaction,
+            userId,
+            importRecord.id,
+            snapshot.id,
+            referenceDate,
+            null,
+            importRecord.fileName,
           );
         return { importId: importRecord.id, snapshotId: snapshot.id };
       });
@@ -492,6 +513,16 @@ export class ImportRepository {
       enrichedPositionCount += 1;
     }
 
+    if (enrichedPositionCount || existingImport.referenceDate === null)
+      await recordB3Position(
+        transaction,
+        userId,
+        existingImport.id,
+        snapshot.id,
+        input.referenceDate,
+        null,
+        input.fileName,
+      );
     return {
       importId: existingImport.id,
       snapshotId: snapshot.id,
@@ -504,6 +535,7 @@ export class ImportRepository {
     const userId = requireDataOwnerId();
     try {
       return await getDatabaseClient().transaction(async (transaction) => {
+        await lockMonthlyImportReview(transaction, userId);
         if (input.documentType === "B3_POSITION_XLSX") {
           if (
             input.reprocessExistingImport &&
@@ -810,6 +842,16 @@ export class ImportRepository {
           })
           .returning();
         if (input.documentType === "B3_MOVEMENT_XLSX") {
+          await recordB3Rows(
+            transaction,
+            userId,
+            importRecord.id,
+            "movement",
+            input.movements.map(
+              (x) => [x.occurredAt, x.eventFingerprint] as const,
+            ),
+            input.fileName,
+          );
           await transaction.insert(movementItems).values(
             input.movements.map((movement) => ({
               userId,
@@ -820,6 +862,16 @@ export class ImportRepository {
           return { importId: importRecord.id };
         }
         if (input.documentType === "B3_TRADING_XLSX") {
+          await recordB3Rows(
+            transaction,
+            userId,
+            importRecord.id,
+            "trade",
+            input.trades.map(
+              (x) => [x.tradingDate, x.identityFingerprint] as const,
+            ),
+            input.fileName,
+          );
           await transaction.insert(tradingItems).values(
             input.trades.map((trade) => ({
               userId,
@@ -830,6 +882,13 @@ export class ImportRepository {
           return { importId: importRecord.id };
         }
         if (input.documentType === "B3_PROVENTO_XLSX") {
+          await recordB3Proventos(
+            transaction,
+            userId,
+            importRecord.id,
+            input.proventos.filter((x) => x.status === "RECEIVED"),
+            input.fileName,
+          );
           await transaction.insert(b3ProventoItems).values(
             input.proventos.map((provento) => ({
               userId,
@@ -848,6 +907,15 @@ export class ImportRepository {
             estimationBaseDate: input.estimationBaseDate ?? null,
           })
           .returning();
+        await recordB3Position(
+          transaction,
+          userId,
+          importRecord.id,
+          snapshot.id,
+          input.referenceDate,
+          input.positions,
+          input.fileName,
+        );
         const positionRows = input.positions.map((position, index) => ({
           id: randomUUID(),
           position,

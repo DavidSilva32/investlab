@@ -659,6 +659,8 @@ export function FinancialOverview() {
             {canEdit && (
               <div className="flex flex-wrap items-center gap-2">
                 <FinancialMonthlyUpdate
+                  key={month + ":" + ownScope}
+                  ownerScope={ownScope}
                   month={month}
                   onBankImport={() => {
                     setReviewImportMonth(month);

@@ -1,0 +1,244 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+const m = vi.hoisted(() => ({
+  user: vi.fn(),
+  terms: vi.fn(),
+  list: vi.fn(),
+  invite: vi.fn(),
+  previewInvite: vi.fn(),
+  accept: vi.fn(),
+  revoke: vi.fn(),
+  setContact: vi.fn(),
+  withAuthorizedClient: vi.fn(),
+  listGoals: vi.fn(),
+  monthly: vi.fn(),
+  owner: vi.fn(),
+}));
+vi.mock("@/infrastructure/auth/authorization", () => ({
+  getAuthenticatedUser: m.user,
+}));
+vi.mock("@/backend/services/privacy-center.service", () => ({
+  privacyCenterService: { hasAcceptedCurrentTerms: m.terms },
+}));
+vi.mock("@/backend/services/billing.service", () => ({ billingService: {} }));
+vi.mock("@/backend/services/portfolio.service", () => ({
+  portfolioService: { getMonthlyReview: m.monthly },
+}));
+vi.mock("@/infrastructure/database/client", () => ({
+  getDatabaseClient: () => ({
+    select: () => ({ from: () => ({ where: m.owner }) }),
+  }),
+}));
+vi.mock("@/backend/repositories/planner.repository", () => ({
+  plannerRepository: m,
+}));
+import { GET, POST, DELETE } from "@/app/api/planner/route";
+import { getDataOwnerId } from "@/infrastructure/auth/data-owner-context";
+import { ApplicationError } from "@/backend/errors/application-error";
+
+const path = "https://investlab.test/api/planner";
+const id = "d5536890-b77d-4c7f-841a-1c013b85b347";
+const code = "A".repeat(32);
+const actor = {
+  id: "planner",
+  accountStatus: "ACTIVE",
+  role: "USER",
+  email: "account@example.test",
+};
+const get = (id?: string) =>
+  GET(new Request(id === undefined ? path : path + "?id=" + id));
+const req = (
+  method: string,
+  data: unknown,
+  raw = false,
+  format = "application/json",
+) =>
+  new Request(path, {
+    method,
+    headers: { "Content-Type": format },
+    body: raw ? String(data) : JSON.stringify(data),
+  });
+const post = (body: unknown) => POST(req("POST", body));
+const revoke = (id: string) => DELETE(req("DELETE", { id }));
+const point = {
+  referenceDate: "2026-11-30",
+  knownValueCents: "100",
+  positionCount: 2,
+  sources: ["B3"],
+  sourceReferences: [{ source: "B3", referenceDate: "2026-11-30" }],
+};
+const read = (value: unknown = point, complete = true) => {
+  const update = vi.fn();
+  const tx = {
+    update: () => ({
+      set: update.mockReturnValue({
+        where: vi.fn().mockResolvedValue(undefined),
+      }),
+    }),
+  };
+  m.withAuthorizedClient.mockImplementation(async (owner, _id, handler) => {
+    expect(owner).toBe("planner");
+    return handler(
+      {
+        clientId: "client",
+        name: "Pessoa fictícia",
+        email: null,
+        whatsapp: null,
+        lastReview: null,
+        meetingDate: null,
+      },
+      tx,
+    );
+  });
+  m.monthly.mockImplementation(async () => {
+    expect(getDataOwnerId()).toBe("client");
+    return {
+      current: value,
+      selectedPeriod: "2026-11",
+      history: complete
+        ? [{ period: "2026-11", completeness: "complete" }]
+        : [],
+    };
+  });
+  m.listGoals.mockResolvedValue([{ name: "Viagem" }]);
+  return update;
+};
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  m.user.mockResolvedValue(actor);
+  m.terms.mockResolvedValue(true);
+  m.owner.mockResolvedValue([{ email: actor.email }]);
+});
+describe("planner API", () => {
+  it("protects reads and never caches data", async () => {
+    m.user.mockResolvedValueOnce(null);
+    expect((await get()).status).toBe(401);
+    m.terms.mockResolvedValueOnce(false);
+    expect((await get()).status).toBe(428);
+    m.list.mockResolvedValueOnce({ own: [], sharedWith: [] });
+    expect((await get()).headers.get("Cache-Control")).toBe("no-store");
+    expect(m.list).toHaveBeenCalledWith("planner");
+    expect((await get("invalid")).status).toBe(404);
+    m.withAuthorizedClient.mockResolvedValueOnce(null);
+    expect((await get(id)).status).toBe(404);
+    expect(m.monthly).not.toHaveBeenCalled();
+    m.list.mockRejectedValueOnce(new Error("db"));
+    expect((await get()).status).toBe(503);
+  });
+  it("uses the authorized owner scope and reports only observed data", async () => {
+    read();
+    const data = await (await get(id)).json();
+    expect(data).toMatchObject({
+      current: { complete: true, knownValueCents: "100" },
+      previous: null,
+      positionCount: 2,
+    });
+    expect(data.draft).toContain("Não há base comparável");
+    read(null, false);
+    expect(await (await get(id)).json()).toMatchObject({
+      current: null,
+      sourceReferences: [],
+      positionCount: null,
+    });
+  });
+  it("validates inputs, invitation source, recipient and one-time decision", async () => {
+    expect((await POST(new Request(path, { method: "POST" }))).status).toBe(
+      415,
+    );
+    expect((await POST(req("POST", "bad", true))).status).toBe(400);
+    expect((await post({ action: "accept", code })).status).toBe(400);
+    m.invite.mockResolvedValueOnce({ code });
+    expect(
+      (await post({ action: "invite", email: "client@example.test" })).status,
+    ).toBe(201);
+    expect(m.invite).toHaveBeenCalledWith(
+      "planner",
+      "client@example.test",
+      actor.email,
+    );
+    m.invite.mockRejectedValueOnce(
+      new ApplicationError("Use outro email", 400),
+    );
+    expect((await post({ action: "invite", email: actor.email })).status).toBe(
+      400,
+    );
+    for (const invalid of [
+      null,
+      { ...actor, id: "another" },
+      { ...actor, accountStatus: "PENDING" },
+    ]) {
+      m.user.mockResolvedValueOnce(actor).mockResolvedValueOnce(invalid);
+      expect((await post({ action: "preview", code })).status).toBe(403);
+    }
+    m.owner.mockResolvedValueOnce([]);
+    expect((await post({ action: "preview", code })).status).toBe(404);
+    expect((await post({ action: "preview", code })).status).toBe(404);
+    m.previewInvite.mockResolvedValue({
+      plannerName: "Fictício",
+      plannerEmail: "planner@example.test",
+    });
+    expect(
+      await (await post({ action: "preview", code })).json(),
+    ).toHaveProperty("plannerName", "Fictício");
+    m.accept.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id }]);
+    expect((await post({ action: "accept", code, consent: true })).status).toBe(
+      404,
+    );
+    expect((await post({ action: "accept", code, consent: true })).status).toBe(
+      200,
+    );
+  });
+  it("saves review only with an authorized observation and scopes meetings and contact", async () => {
+    m.withAuthorizedClient
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null);
+    expect((await post({ action: "review", id })).status).toBe(404);
+    expect((await post({ action: "meeting", id, date: null })).status).toBe(
+      404,
+    );
+    const update = read();
+    const checked = await (await post({ action: "review", id })).json();
+    expect(checked.previous).toEqual(checked.current);
+    expect(update).toHaveBeenCalledWith({
+      lastReview: expect.objectContaining({ referenceDate: "2026-11-30" }),
+    });
+    expect(
+      (await post({ action: "meeting", id, date: "2026-12-19" })).status,
+    ).toBe(200);
+    expect(update).toHaveBeenLastCalledWith({ meetingDate: "2026-12-19" });
+    read(null, false);
+    expect((await post({ action: "review", id })).status).toBe(422);
+    expect(
+      (
+        await post({
+          action: "contact",
+          email: null,
+          whatsapp: "5521999999999",
+        })
+      ).status,
+    ).toBe(200);
+    expect(m.setContact).toHaveBeenCalledWith("planner", {
+      email: null,
+      whatsapp: "5521999999999",
+    });
+    m.setContact.mockRejectedValueOnce(new Error("db"));
+    expect(
+      (await post({ action: "contact", email: null, whatsapp: null })).status,
+    ).toBe(503);
+  });
+  it("keeps valid revocation available after expiry", async () => {
+    expect((await DELETE(new Request(path, { method: "DELETE" }))).status).toBe(
+      415,
+    );
+    expect((await DELETE(req("DELETE", "bad", true))).status).toBe(400);
+    expect((await revoke("bad")).status).toBe(400);
+    m.revoke
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id }])
+      .mockRejectedValueOnce(new Error("db"));
+    expect((await revoke(id)).status).toBe(404);
+    m.user.mockResolvedValueOnce({ ...actor, betaExpiresAt: new Date(0) });
+    expect((await revoke(id)).status).toBe(200);
+    expect((await revoke(id)).status).toBe(503);
+  });
+});
