@@ -8,7 +8,10 @@ import { getAuthenticatedUser } from "@/infrastructure/auth/authorization";
 import { withApiRequestLogging } from "@/infrastructure/logging/api-request";
 import { plannerRepository } from "@/backend/repositories/planner.repository";
 import { monthlyContributionRepository } from "@/backend/repositories/monthly-contribution.repository";
-import { contributionMonthNow } from "@/lib/monthly-contribution";
+import {
+  contributionMonthNow,
+  plannerContributionComparison,
+} from "@/lib/monthly-contribution";
 import { portfolioService } from "@/backend/services/portfolio.service";
 import {
   plannerClientLinks,
@@ -101,15 +104,24 @@ async function readClient(actor: string, id: string, save = false) {
             knownValueCents: snapshot.knownValueCents,
           }
         : null;
+      let baseline = lastReview;
       if (save) {
         if (!current)
           throw new ApplicationError(
             "Não há posição para registrar nesta revisão.",
             422,
           );
+        const referenceMonth = current.referenceDate.slice(0, 7);
+        const contributionAtReview =
+          referenceMonth === contributionMonth
+            ? contribution
+            : await runWithDataOwner(client.clientId, () =>
+                monthlyContributionRepository.read(referenceMonth, tx),
+              );
+        baseline = { ...current, contributionAtReview };
         await tx
           .update(plannerClientLinks)
-          .set({ lastReview: current })
+          .set({ lastReview: baseline })
           .where(eq(plannerClientLinks.id, id));
       }
       const previous = save ? current : lastReview;
@@ -130,6 +142,11 @@ async function readClient(actor: string, id: string, save = false) {
         meetingDate,
         contributionMonth,
         contribution,
+        contributionComparison: plannerContributionComparison(
+          contributionMonth,
+          contribution,
+          baseline,
+        ),
         current: publicPoint(current),
         previous: publicPoint(previous),
         sourceReferences: snapshot?.sourceReferences ?? [],

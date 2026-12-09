@@ -30,3 +30,31 @@ export function contributionMonthLabel(month: string) {
 export function isContributionAmount(value: string) {
   return /^(0|[1-9]\d{0,11})$/.test(value);
 }
+
+export function plannerContributionComparison(
+  month: string,
+  current: MonthlyContribution | null,
+  baseline: {
+    referenceDate: string;
+    contributionAtReview?: MonthlyContribution | null;
+  } | null,
+) {
+  if (!baseline) return null;
+  const previousMonth = baseline.referenceDate.slice(0, 7);
+  if (!validFinanceReviewMonth(previousMonth) || previousMonth >= month)
+    return null;
+
+  const saved = baseline.contributionAtReview;
+  const previous = saved?.month === previousMonth ? saved : null;
+  return {
+    month: previousMonth,
+    previous,
+    wasCaptured: saved !== undefined,
+    changeCents:
+      current?.month === month && previous
+        ? (
+            BigInt(current.amountCents) - BigInt(previous.amountCents)
+          ).toString()
+        : null,
+  };
+}
