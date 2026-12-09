@@ -30,6 +30,7 @@ vi.mock("@/infrastructure/database/client", () => {
         return { where: () => ({ returning: m.returned }) };
       },
     }),
+    then: (resolve: (arg: unknown) => void) => resolve([]),
     transaction: <T>(op: (tx: unknown) => Promise<T>) => op(db),
   };
   return { getDatabaseClient: () => db };
@@ -48,6 +49,9 @@ beforeEach(() => {
 });
 describe("planner repository", () => {
   it("hashes a time-limited email-bound invitation", async () => {
+    expect(await r.canUseWorkspace("a")).toBe(false);
+    m.read.mockReturnValueOnce([{ userId: "a" }]);
+    expect(await r.canUseWorkspace("a")).toBe(true);
     expect(canonicalPlannerEmail(" A@EXAMPLE.TEST ")).toBe("a@example.test");
     await expect(
       r.invite("a", "A@example.test", "a@example.test"),
@@ -87,7 +91,8 @@ describe("planner repository", () => {
   });
   it("erases the financial baseline on revoke", async () => {
     m.returned.mockResolvedValueOnce([{ id: "x" }]);
-    expect(await r.revoke("b", "x")).toEqual([{ id: "x" }]);
+    expect(await r.revoke("b", "x", "client")).toEqual([{ id: "x" }]);
+    expect(await r.revoke("b", "x", "planner")).toEqual([]);
     expect(m.write).toHaveBeenCalledWith({
       revokedAt: expect.any(Date),
       inviteHash: null,
@@ -96,16 +101,15 @@ describe("planner repository", () => {
     });
   });
   it("reads and stores optional contact details", async () => {
-    expect(await r.list("b")).toEqual({
-      own: [],
+    expect(await r.listWorkspace("b")).toEqual({ own: [] });
+    expect(await r.listConsent("b")).toEqual({
       sharedWith: [],
       contact: { email: null, whatsapp: null },
     });
     m.read
-      .mockReturnValueOnce([{ id: "x" }])
       .mockReturnValueOnce([{ name: "Fictício" }])
       .mockReturnValueOnce([{ email: "share@example.test", whatsapp: null }]);
-    expect(await r.list("b")).toMatchObject({
+    expect(await r.listConsent("b")).toMatchObject({
       contact: { email: "share@example.test" },
     });
     await r.setContact("b", { email: null, whatsapp: "5521999999999" });

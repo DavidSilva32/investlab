@@ -46,7 +46,7 @@ export function withApiRequestLogContext<T>(
 function isOwnerScopedPrivateApi(route: string) {
   return (
     route === "/api/proventos" ||
-    /^\/api\/(portfolio|imports|positions|emergency-reserve|financial-recurrences|financial-entries|financial-categories|financial-statement-import|finance-overview|finance-capacity|finance-close|finance-review|planner|cdb-rates|learning|billing)(\/|$)/.test(
+    /^\/api\/(portfolio|imports|positions|emergency-reserve|financial-recurrences|financial-entries|financial-categories|financial-statement-import|finance-overview|finance-capacity|finance-close|finance-review|planner|planner-consent|cdb-rates|learning|billing)(\/|$)/.test(
       route,
     ) ||
     route.startsWith("/api/analyses/portfolio-opportunities") ||
@@ -235,7 +235,10 @@ export function withApiRequestLogging<Arguments extends unknown[]>(
             isWriteRequest &&
             // POST keeps private search terms in the body; this one route never writes.
             !(method === "POST" && route === financialEntrySearchPath) &&
-            !(method === "DELETE" && route === "/api/planner") &&
+            !(
+              method === "DELETE" &&
+              ["/api/planner", "/api/planner-consent"].includes(route)
+            ) &&
             !isReadOnlySupportRequest(method.toUpperCase(), route) &&
             !(await billingService.hasPaidAccess(user.id))
           ) {

@@ -2302,3 +2302,10 @@ export const monthlyImportReviewMarkers = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.month] })],
 );
+
+export const plannerAccessGrants = pgTable("planner_access_grants", {
+  userId: text()
+    .primaryKey()
+    .references(() => authUsers.id, { onDelete: "cascade" }),
+  grantedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+});
