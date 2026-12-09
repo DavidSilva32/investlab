@@ -35,28 +35,50 @@ export function plannerCurrency(cents: string | null): string {
   return `${scaled < 0 ? "−" : ""}R$ ${units.toLocaleString("pt-BR")},${(abs % 100n).toString().padStart(2, "0")}`;
 }
 
+const displayDate = (value: string) => value.split("-").reverse().join("/");
+
 export function plannerMeetingSummary(input: {
   name: string;
   current: ReviewPoint | null;
   previous: ReviewPoint | null;
-  sources: string[];
+  sources: { source: string; referenceDate: string }[];
   goals: { name: string }[];
 }): string {
   const change = comparePlannerReview(input.current, input.previous);
+  const sources = input.sources.map(
+    ({ source, referenceDate }) =>
+      source + " (" + displayDate(referenceDate) + ")",
+  );
+  const period = input.current
+    ? "Posição em " +
+      displayDate(input.current.referenceDate) +
+      (input.previous
+        ? " | Base da última revisão: " +
+          displayDate(input.previous.referenceDate)
+        : "")
+    : "Não há posição disponível para este período.";
   return [
-    `Revisão de ${input.name}`,
+    "Revisão de " + input.name,
+    period,
+    "Fontes da posição atual: " + (sources.join(", ") || "Não informadas"),
     input.current
-      ? `Dados de ${input.current.referenceDate.split("-").reverse().join("/")} • ${input.sources.join(", ") || "Fonte indisponível"}`
-      : "Não há posição disponível para este período.",
-    input.current
-      ? `Saldo ${input.current.complete ? "observado" : "parcial"}: ${plannerCurrency(input.current.knownValueCents)}.`
+      ? "Saldo " +
+        (input.current.complete ? "observado" : "parcial") +
+        ": " +
+        plannerCurrency(input.current.knownValueCents) +
+        "."
       : null,
     change !== null
-      ? `Variação observada desde a revisão anterior: ${plannerCurrency(change)}. Não separa aportes de rendimento.`
+      ? "Variação observada: " +
+        plannerCurrency(change) +
+        ". Não separa aportes de rendimento."
       : "Não há base comparável para calcular a variação.",
     input.goals.length
-      ? `Metas para conversar: ${input.goals.map((goal) => goal.name).join(", ")}.`
-      : "Ponto de conversa: confirmar as metas e os próximos passos do cliente.",
+      ? "Metas cadastradas: " +
+        input.goals.map((goal) => goal.name).join(", ") +
+        "."
+      : "Nenhuma meta cadastrada.",
+    "Pontos de conversa: o que mudou desde a última reunião? Quais metas continuam prioritárias? Combine os próximos passos.",
   ]
     .filter(Boolean)
     .join("\n\n");

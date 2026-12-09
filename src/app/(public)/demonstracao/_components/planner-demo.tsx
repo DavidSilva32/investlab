@@ -74,7 +74,12 @@ export function PlannerDemo() {
                 name: "Marina Costa",
                 current,
                 previous,
-                sources: ["Extrato fictício"],
+                sources: [
+                  {
+                    source: "Extrato fictício",
+                    referenceDate: current.referenceDate,
+                  },
+                ],
                 goals: [{ name: "Reserva de emergência" }],
               }),
             )

@@ -102,41 +102,18 @@ export async function readMonthlyImportReceipt(month: string, id: number) {
     return receipt ?? null;
   });
 }
-export async function readMonthlyImportReview(month: string, mark: boolean) {
+export async function readMonthlyImportReview(
+  month: string,
+  expectedSnapshot: string | null,
+) {
   const owner = requireDataOwnerId();
   return getDatabaseClient().transaction(async (tx) => {
     await lockMonthlyImportReview(tx, owner);
     const byMonth = and(eq(changes.userId, owner), eq(changes.month, month));
-    if (mark) {
-      const [cursor = { bank: 0, b3: 0 }] = await tx
-        .select({
-          bank: sql<number>`coalesce(max(${changes.id}) filter(where ${changes.source}='bank'),0)`.mapWith(
-            Number,
-          ),
-          b3: sql<number>`coalesce(max(${changes.id}) filter(where ${changes.source}='b3'),0)`.mapWith(
-            Number,
-          ),
-        })
-        .from(changes)
-        .where(byMonth);
-      const cursorFields = {
-        bankCursor: cursor.bank,
-        b3Cursor: cursor.b3,
-        reviewedAt: new Date(),
-      };
-      await tx
-        .insert(markers)
-        .values({ userId: owner, month, ...cursorFields })
-        .onConflictDoUpdate({
-          target: [markers.userId, markers.month],
-          set: cursorFields,
-        });
-    }
     const [marker] = await tx
       .select()
       .from(markers)
       .where(and(eq(markers.userId, owner), eq(markers.month, month)));
-    if (!marker) return { reviewedAt: null, changes: [] };
     const updated = await tx
       .select(fields)
       .from(changes)
@@ -144,11 +121,44 @@ export async function readMonthlyImportReview(month: string, mark: boolean) {
         and(
           byMonth,
           liveSource(tx, owner),
-          sql`${changes.id} > case when ${changes.source}='bank' then ${marker.bankCursor}::bigint else ${marker.b3Cursor}::bigint end`,
+          sql`${changes.id} > case when ${changes.source}='bank' then ${marker?.bankCursor ?? 0}::bigint else ${marker?.b3Cursor ?? 0}::bigint end`,
         ),
       )
       .orderBy(asc(changes.id));
-    return { reviewedAt: marker.reviewedAt.toISOString(), changes: updated };
+    const cursorFields = {
+      bankCursor: marker?.bankCursor ?? 0,
+      b3Cursor: marker?.b3Cursor ?? 0,
+    };
+    for (const change of updated) {
+      const cursor = change.source === "bank" ? "bankCursor" : "b3Cursor";
+      cursorFields[cursor] = change.id;
+    }
+    const signature = (reviewedAt: string | null, ids: number[]) =>
+      createHash("sha256")
+        .update(JSON.stringify([owner, month, reviewedAt, cursorFields, ids]))
+        .digest("hex");
+    const reviewedAt = marker?.reviewedAt.toISOString() ?? null;
+    const snapshot = signature(
+      reviewedAt,
+      updated.map(({ id }) => id),
+    );
+    if (expectedSnapshot === null)
+      return { reviewedAt, changes: marker ? updated : [], snapshot };
+    if (expectedSnapshot !== snapshot) return null;
+    const next = new Date();
+    const nextFields = { ...cursorFields, reviewedAt: next };
+    await tx
+      .insert(markers)
+      .values({ userId: owner, month, ...nextFields })
+      .onConflictDoUpdate({
+        target: [markers.userId, markers.month],
+        set: nextFields,
+      });
+    return {
+      reviewedAt: next.toISOString(),
+      changes: [],
+      snapshot: signature(next.toISOString(), []),
+    };
   });
 }
 

@@ -28,7 +28,22 @@ const handle = (mark: boolean) => async (request: Request) => {
     const result = await readMonthlyImportReceipt(month, id);
     return result ? Response.json(result, options) : notFound();
   }
-  return Response.json(await readMonthlyImportReview(month, mark), options);
+  const snapshot = mark ? params.get("snapshot") : null;
+  if (mark && !/^[a-f0-9]{64}$/.test(snapshot ?? ""))
+    return Response.json(
+      { message: "Atualize a revisão antes de marcar." },
+      { ...options, status: 400 },
+    );
+  const result = await readMonthlyImportReview(month, snapshot);
+  return result
+    ? Response.json(result, options)
+    : Response.json(
+        {
+          message:
+            "Há uma atualização na revisão. Atualize a lista e confira antes de marcar.",
+        },
+        { ...options, status: 409 },
+      );
 };
 export const GET = withApiRequestLogging("GET", path, handle(false));
 export const POST = withApiRequestLogging("POST", path, handle(true));

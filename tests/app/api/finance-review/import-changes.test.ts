@@ -36,13 +36,22 @@ it("sanitizes month and receipt, returns no-store and marks only on POST", async
   expect(receipt).toHaveBeenLastCalledWith("2026-11", 5);
   read.mockResolvedValue({ reviewedAt: null, changes: [] });
   expect((await GET(new Request(url + "?month=2026-11"))).status).toBe(200);
-  expect(read).toHaveBeenLastCalledWith("2026-11", false);
+  expect(read).toHaveBeenLastCalledWith("2026-11", null);
   expect(
     (
       await POST(
         new Request(url + "?month=2026-11&receipt=5", { method: "POST" }),
       )
     ).status,
-  ).toBe(200);
-  expect(read).toHaveBeenLastCalledWith("2026-11", true);
+  ).toBe(400);
+  const mark = () =>
+    POST(
+      new Request(url + "?month=2026-11&snapshot=" + "a".repeat(64), {
+        method: "POST",
+      }),
+    );
+  expect((await mark()).status).toBe(200);
+  expect(read).toHaveBeenLastCalledWith("2026-11", "a".repeat(64));
+  read.mockResolvedValueOnce(null);
+  expect((await mark()).status).toBe(409);
 });

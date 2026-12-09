@@ -47,10 +47,15 @@ describe("planner aggregations", () => {
       name: "Marina Fictícia",
       current,
       previous,
-      sources: ["Extrato fictício"],
+      sources: [{ source: "Extrato fictício", referenceDate: "2026-11-28" }],
       goals: [{ name: "Reserva" }],
     });
-    expect(draft).toContain("Extrato fictício");
+    expect(draft).toContain(
+      "Posição em 30/11/2026 | Base da última revisão: 31/10/2026",
+    );
+    expect(draft).toContain("Extrato fictício (28/11/2026)");
+    expect(draft).toContain("Metas cadastradas: Reserva.");
+    expect(draft).toContain("Pontos de conversa:");
     expect(draft).toContain("Não separa aportes de rendimento");
     const empty = plannerMeetingSummary({
       name: "Marina Fictícia",
@@ -69,6 +74,16 @@ describe("planner aggregations", () => {
       goals: [],
     });
     expect(partial).toContain("Saldo parcial: Indisponível");
+    const first = plannerMeetingSummary({
+      name: "Marina Fictícia",
+      current,
+      previous: null,
+      sources: [],
+      goals: [],
+    });
+    expect(first).toContain("Posição em 30/11/2026");
+    expect(first).not.toContain("Base da última revisão");
+    expect(first).toContain("Não há base comparável");
   });
   it("distinguishes overdue data and upcoming meetings from unknowns", () => {
     const today = "2026-12-10";

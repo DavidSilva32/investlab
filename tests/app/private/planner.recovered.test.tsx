@@ -190,7 +190,10 @@ describe("Área do Planejador", () => {
     await user.click(button("Gerar resumo"));
     const draft = screen.getByLabelText("Resumo para revisar");
     await user.clear(draft);
+    expect(button("Copiar resumo")).toHaveProperty("disabled", true);
     await user.type(draft, "Texto revisado");
+    expect(button("Gerar resumo")).toHaveProperty("disabled", true);
+    await user.click(button("Gerar resumo"));
     await user.click(button("Copiar resumo"));
     expect(clipboard).toHaveBeenCalledWith("Texto revisado");
     await screen.findByText(/Não foi possível copiar/);

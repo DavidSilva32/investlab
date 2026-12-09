@@ -32,11 +32,13 @@ describe.skipIf(!url)("durable monthly receipt", () => {
     );
     const as = <T>(fn: () => T) => runWithDataOwner(owner, fn);
     const month = "2026-11";
-    expect(await as(() => readMonthlyImportReview(month, false))).toEqual({
+    const read = () => as(() => readMonthlyImportReview(month, null));
+    const initial = await read();
+    expect(initial).toMatchObject({
       reviewedAt: null,
       changes: [],
     });
-    await as(() => readMonthlyImportReview(month, true));
+    await as(() => readMonthlyImportReview(month, initial!.snapshot));
     const repository = new ImportRepository();
     const input = {
       documentType: "B3_MOVEMENT_XLSX",
@@ -70,10 +72,34 @@ describe.skipIf(!url)("durable monthly receipt", () => {
         movements: [...input.movements],
       }),
     );
-    const review = await as(() => readMonthlyImportReview(month, false));
+    const review = (await read())!;
     expect(review.changes).toHaveLength(1);
     const id = review.changes[0]!.id;
-    await as(() => readMonthlyImportReview(month, true));
+    const importChanged = (ownerId: string, date: string, key: string) =>
+      runWithDataOwner(ownerId, () =>
+        repository.create({
+          ...input,
+          fileHash: key.repeat(64),
+          movements: [
+            {
+              ...input.movements[0],
+              occurredAt: date,
+              eventFingerprint: key.repeat(32),
+            },
+          ],
+        }),
+      );
+    await importChanged(other, "2026-11-05", "c");
+    await importChanged(owner, "2026-12-05", "d");
+    expect((await read())!.snapshot).toBe(review.snapshot);
+    await importChanged(owner, "2026-11-06", "e");
+    expect(
+      await as(() => readMonthlyImportReview(month, review.snapshot)),
+    ).toBeNull();
+    const refreshed = (await read())!;
+    expect(refreshed.changes).toHaveLength(2);
+    await as(() => readMonthlyImportReview(month, refreshed.snapshot));
+    expect((await read())!.changes).toEqual([]);
     await pool.query('update imports set "fileName"=$1 where id=$2', [
       "alterado.xlsx",
       first.importId,

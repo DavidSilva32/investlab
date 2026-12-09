@@ -55,40 +55,45 @@ beforeEach(() => {
   mocks.insert.values.mockReturnValue(mocks.insert);
 });
 describe("monthly import review repository", () => {
-  it("marks the last committed cursors and returns current changes", async () => {
-    mocks.queue.push([{ bank: 1, b3: 3 }], [marker], [{ id: 2 }]);
-    expect(await readMonthlyImportReview(month, true)).toEqual({
-      reviewedAt: marker.reviewedAt.toISOString(),
-      changes: [{ id: 2 }],
-    });
+  it("rejects unseen events and uses the exact snapshot for each source", async () => {
+    const a = { id: 2, source: "bank" };
+    const b = { id: 3, source: "b3" };
+    mocks.queue.push([marker], [a]);
+    const seen = await readMonthlyImportReview(month, null);
+    mocks.queue.push([marker], [a, b]);
+    expect(await readMonthlyImportReview(month, seen!.snapshot)).toBeNull();
+    expect(mocks.tx.insert).not.toHaveBeenCalled();
+    mocks.queue.push([marker], [a, b]);
+    const refreshed = await readMonthlyImportReview(month, null);
+    mocks.queue.push([marker], [a, b]);
+    expect(
+      await readMonthlyImportReview(month, refreshed!.snapshot),
+    ).toMatchObject({ changes: [] });
     expect(mocks.tx.execute).toHaveBeenCalledBefore(mocks.tx.insert);
     expect(mocks.insert.values).toHaveBeenCalledWith(
       expect.objectContaining({
         userId: "ficticio",
         month,
-        bankCursor: 1,
+        bankCursor: 2,
         b3Cursor: 3,
       }),
     );
-    mocks.queue.push([], [], []);
-    expect(await readMonthlyImportReview(month, true)).toEqual({
-      reviewedAt: null,
-      changes: [],
-    });
-    await lockMonthlyImportReview(tx, "outro");
-    expect(mocks.tx.execute).toHaveBeenCalledTimes(3);
   });
-  it("reads missing and populated receipts separately from the marker", async () => {
-    mocks.queue.push([], [], [{ id: 1, result: "resultado fictício" }]);
-    expect(await readMonthlyImportReview(month, false)).toEqual({
-      reviewedAt: null,
-      changes: [],
-    });
+  it("reads and marks a first visit without a marker and reads scoped receipts", async () => {
+    mocks.queue.push([], []);
+    const first = await readMonthlyImportReview(month, null);
+    expect(first).toMatchObject({ reviewedAt: null, changes: [] });
+    mocks.queue.push([], []);
+    expect(await readMonthlyImportReview(month, first!.snapshot)).toMatchObject(
+      { changes: [] },
+    );
+    mocks.queue.push([], [{ id: 1, result: "resultado fictício" }]);
     expect(await readMonthlyImportReceipt(month, 2)).toBeNull();
     expect(await readMonthlyImportReceipt(month, 1)).toEqual({
       id: 1,
       result: "resultado fictício",
     });
+    await lockMonthlyImportReview(tx, "outro");
   });
   it("writes an event only for months that changed and keeps the original label", async () => {
     await recordMonthlyImportChanges(tx, "owner", "bank", "id", {}, null);
