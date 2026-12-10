@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CheckCircle2, ChevronDown, FileSpreadsheet } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -257,6 +259,9 @@ export function FinancialStatementImportDialog({
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
   const [reviewRows, setReviewRows] = useState<ReviewRow[]>([]);
   const [rememberCategories, setRememberCategories] = useState(true);
+  const [statementSource, setStatementSource] = useState<"GENERAL" | "INTER">(
+    "GENERAL",
+  );
   const [accountAlias, setAccountAlias] = useState("");
   const [accountChoice, setAccountChoice] = useState("unknown");
   const [linkLegacyDuplicates, setLinkLegacyDuplicates] = useState(false);
@@ -629,6 +634,7 @@ export function FinancialStatementImportDialog({
   function handleOpenChange(next: boolean) {
     if (confirmingRequest.current) return;
     onOpenChange(next);
+    setStatementSource("GENERAL");
     reset();
   }
   if (receipt)
@@ -745,14 +751,67 @@ export function FinancialStatementImportDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="box-border max-h-[92dvh] w-[calc(100vw-1rem)] min-w-0 max-w-4xl overflow-x-hidden overflow-y-auto overscroll-contain sm:w-[calc(100vw-2rem)]">
         <DialogHeader>
-          <DialogTitle>Importar extrato</DialogTitle>
-          {preview?.detectedBank === "INTER" && (
-            <p className="w-fit rounded-full bg-orange-100 px-2.5 py-1 text-xs font-medium text-orange-900 dark:bg-orange-950 dark:text-orange-200">
-              Formato compatível com Inter
-            </p>
+          {statementSource === "INTER" ? (
+            <div className="rounded-xl bg-[#ff7a12] px-4 py-4 text-[#241105] sm:flex sm:items-center sm:justify-between sm:gap-5 sm:px-6">
+              <span className="inline-flex rounded-lg bg-white p-2.5 align-middle">
+                <Image
+                  src="/brands/inter/logo.jpg"
+                  alt=""
+                  width={132}
+                  height={34}
+                  style={{ height: "auto" }}
+                  unoptimized
+                />
+              </span>
+              <DialogTitle className="mt-2 text-base sm:mt-0">
+                Importar extrato do Inter
+              </DialogTitle>
+            </div>
+          ) : (
+            <DialogTitle>Importar extrato</DialogTitle>
           )}
+          {statementSource === "GENERAL" &&
+            preview?.detectedBank === "INTER" && (
+              <p className="w-fit rounded-full bg-orange-100 px-2.5 py-1 text-xs font-medium text-orange-900 dark:bg-orange-950 dark:text-orange-200">
+                Formato compatível com Inter
+              </p>
+            )}
         </DialogHeader>
         <fieldset disabled={confirming} className="min-w-0 space-y-3">
+          <div
+            className="flex flex-wrap gap-2"
+            role="group"
+            aria-label="Banco do extrato"
+          >
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-pressed={statementSource === "INTER"}
+              onClick={() => setStatementSource("INTER")}
+              className={
+                statementSource === "INTER"
+                  ? "border-orange-600 text-orange-900 dark:text-orange-200"
+                  : undefined
+              }
+            >
+              Inter
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-pressed={statementSource === "GENERAL"}
+              className={
+                statementSource === "GENERAL"
+                  ? "border-primary bg-primary/10 font-semibold"
+                  : undefined
+              }
+              onClick={() => setStatementSource("GENERAL")}
+            >
+              Qualquer banco
+            </Button>
+          </div>
           <label className="relative flex min-w-0 cursor-pointer flex-wrap items-center gap-3 rounded-lg border border-dashed p-3 text-sm focus-within:ring-2 focus-within:ring-ring hover:bg-muted/40 sm:flex-nowrap sm:p-4">
             <FileSpreadsheet className="size-5 shrink-0 text-primary" />
             <span className="min-w-0 flex-1 break-words">
