@@ -45,6 +45,26 @@ function isInterCreditCardStatement(headers: string[]) {
   return expected.every((header) => normalized.includes(header));
 }
 
+export type DetectedStatementBank = "INTER";
+
+function detectInterCheckingFormat(
+  preamble: StatementRawValue[][],
+  headers: string[],
+): DetectedStatementBank | null {
+  if (
+    headers.map(normalizeHeader).join("|") !==
+    "data lancamento|descricao|valor|saldo"
+  ) {
+    return null;
+  }
+  const labels = preamble.map((row) => normalizeHeader(row[0]));
+  return ["extrato conta corrente", "conta", "periodo", "saldo:"].every(
+    (label) => labels.includes(label),
+  )
+    ? "INTER"
+    : null;
+}
+
 const MAX_STATEMENT_ROWS = 500;
 const MAX_HEADER_SEARCH_ROWS = 20;
 const MAX_STATEMENT_COLUMNS = 200;
@@ -261,6 +281,7 @@ export function parseStatementFile(
   headers: string[];
   rows: StatementRawRow[];
   detectedAccountLabel: string | null;
+  detectedBank: DetectedStatementBank | null;
   declaredPeriod: DeclaredStatementPeriod | null;
 } {
   if (!/\.(csv|xls|xlsx)$/i.test(fileName)) {
@@ -271,9 +292,11 @@ export function parseStatementFile(
   }
 
   let matrix: StatementRawValue[][];
+  let csvDelimiter: string | undefined;
   if (/\.csv$/i.test(fileName)) {
     const text = new TextDecoder("utf-8").decode(buffer).replace(/^\uFEFF/, "");
     const selected = chooseCsvDelimiter(text);
+    csvDelimiter = selected.delimiter;
     matrix = parseCsv(text, selected.delimiter, {
       maxRows: selected.headerRow + MAX_STATEMENT_ROWS + 1,
     });
@@ -316,7 +339,6 @@ export function parseStatementFile(
     });
   }
   const headerRow = headerIndex(matrix);
-  const detectedAccountLabel = explicitAccountLabel(matrix, headerRow);
   const rows = matrix.slice(headerRow);
   if (rows.length < 2) {
     throw new ApplicationError(
@@ -346,6 +368,14 @@ export function parseStatementFile(
       400,
     );
   }
+  const detectedBank =
+    csvDelimiter === ";"
+      ? detectInterCheckingFormat(matrix.slice(0, headerRow), headers)
+      : null;
+  const accountLabel = explicitAccountLabel(matrix, headerRow);
+  // Bank recognition is a format hint, not proof of the destination account.
+  const detectedAccountLabel =
+    accountLabel && /^[\d.\s-]+$/.test(accountLabel) ? null : accountLabel;
   const rawRows: StatementRawRow[] = rows.slice(1).flatMap((row, index) =>
     row.some((value) => String(value).trim() !== "")
       ? [
@@ -369,6 +399,7 @@ export function parseStatementFile(
     headers,
     rows: rawRows,
     detectedAccountLabel,
+    detectedBank,
     declaredPeriod: explicitStatementPeriod(matrix, headerRow),
   };
 }

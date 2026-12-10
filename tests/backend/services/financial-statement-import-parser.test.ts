@@ -19,6 +19,42 @@ import {
 } from "@/backend/services/financial-statement-import-parser";
 
 describe("financial statement import parser", () => {
+  it("recognizes the Inter checking format without exposing or selecting the account number", () => {
+    const parsed = parseStatementFile(
+      "arquivo.csv",
+      Buffer.from(
+        [
+          "Extrato Conta Corrente",
+          "Conta ;12345678",
+          "Período ;01/11/2026 a 30/11/2026",
+          "Saldo: ;320,00",
+          "Data Lançamento;Descrição;Valor;Saldo",
+          "14/11/2026;Mercado fictício;-15,00;305,00",
+        ].join("\r\n"),
+      ),
+    );
+    expect(parsed.detectedBank).toBe("INTER");
+    expect(parsed.detectedAccountLabel).toBeNull();
+    expect(parsed.rows).toHaveLength(1);
+  });
+
+  it.each([
+    "Extrato Conta Corrente\nConta;12345678\nPeríodo;01/11/2026 a 30/11/2026",
+    "Extrato da conta\nConta;12345678\nPeríodo;01/11/2026 a 30/11/2026\nSaldo:;320,00",
+  ])(
+    "does not guess a bank from generic or incomplete metadata",
+    (preamble) => {
+      const parsed = parseStatementFile(
+        "inter.csv",
+        Buffer.from(
+          `${preamble}\nData Lançamento;Descrição;Valor;Saldo\n14/11/2026;Mercado fictício;-15,00;305,00`,
+        ),
+      );
+      expect(parsed.detectedBank).toBeNull();
+      expect(parsed.detectedAccountLabel).toBeNull();
+    },
+  );
+
   it("detects a semicolon CSV header after preamble and preserves quoted descriptions", () => {
     const file = Buffer.from(
       [

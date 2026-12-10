@@ -492,7 +492,6 @@ export function FinancialOverview() {
             </Button>
           </div>
           <Button
-            variant="outline"
             disabled={!canEdit}
             onClick={() => {
               setReviewImportMonth(null);
@@ -503,6 +502,7 @@ export function FinancialOverview() {
             Importar extrato
           </Button>
           <Button
+            variant="outline"
             disabled={!canEdit}
             onClick={() => {
               setEditingRecurrenceId(null);
@@ -513,6 +513,7 @@ export function FinancialOverview() {
             Recorrências
           </Button>
           <Button
+            variant="outline"
             disabled={!canEdit}
             onClick={() => {
               setEditingEntry(null);
@@ -640,7 +641,10 @@ export function FinancialOverview() {
                       : "text-foreground border-l-border",
                 },
               ].map(({ label, value, tone }) => (
-                <Card key={label} className={`border-l-2 ${tone}`}>
+                <Card
+                  key={label}
+                  className={`border-l-2 ${value == null ? "border-l-border text-muted-foreground" : tone}`}
+                >
                   <CardContent className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-3 py-2.5 sm:block sm:p-4">
                     <p className="text-sm opacity-85">{label}</p>
                     <div className="text-lg font-semibold tabular-nums sm:mt-2 sm:text-2xl">

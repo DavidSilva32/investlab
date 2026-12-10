@@ -94,7 +94,7 @@ async function chooseFileAccountSuggestion(label: string) {
   );
   await user.click(
     await screen.findByRole("option", {
-      name: `Usar identificação do arquivo: ${label}`,
+      name: `Usar conta sugerida: ${label}`,
     }),
   );
 }
@@ -136,6 +136,76 @@ afterEach(() => {
 });
 
 describe("FinancialStatementImportDialog", () => {
+  it("keeps a 40-line Inter preview compact without skipping unresolved duplicates", async () => {
+    const rows = Array.from({ length: 40 }, (_, i) => ({
+      sourceRow: i + 2,
+      kind: "EXPENSE",
+      description: "Synthetic transaction " + (i + 1),
+      actualDate: "2026-11-14",
+      amount: i + 1,
+      errors: [],
+      categoryId: categories[0].id,
+      categorySource: "saved",
+      possibleDuplicate: i >= 14,
+    }));
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          Response.json({ hash: "h".repeat(64), detectedBank: "INTER", rows }),
+        ),
+    );
+    render(
+      <FinancialStatementImportDialog
+        open
+        onOpenChange={() => {}}
+        categories={categories}
+        onReview={vi.fn()}
+        onImported={() => {}}
+      />,
+    );
+    fireEvent.change(
+      screen.getByLabelText("Selecionar extrato CSV, XLS ou XLSX"),
+      { target: { files: [new File(["synthetic"], "test.csv")] } },
+    );
+
+    expect(
+      await screen.findByText(/Formato compatível com Inter/),
+    ).toBeTruthy();
+    expect(screen.getByRole("dialog").textContent).toMatch(
+      /14 para importar.*26 para revisar/,
+    );
+    expect(screen.queryByDisplayValue("Synthetic transaction 1")).toBeNull();
+    expect(
+      screen.getAllByDisplayValue("Synthetic transaction 15"),
+    ).toHaveLength(2);
+    expect(screen.queryByDisplayValue("Synthetic transaction 23")).toBeNull();
+    expect(
+      (
+        screen.getByRole("button", {
+          name: /Confirmar importa/,
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Mostrar mais (18)" }),
+    );
+    expect(
+      screen.getAllByDisplayValue("Synthetic transaction 23"),
+    ).toHaveLength(2);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Ver todas as linhas" }),
+    );
+    expect(screen.getAllByDisplayValue("Synthetic transaction 1")).toHaveLength(
+      2,
+    );
+    expect(screen.getByRole("dialog").textContent).toMatch(
+      /14 para importar.*26 para revisar/,
+    );
+  });
+
   it("does not ignore selected account duplicate IDs while manual review is unresolved", () => {
     expect(
       isStatementImportRowIgnored({
@@ -406,10 +476,12 @@ describe("FinancialStatementImportDialog", () => {
       },
     );
 
-    expect(await screen.findByText(/O arquivo informa “Inter”/)).toBeTruthy();
+    expect(
+      await screen.findByRole("combobox", { name: "Conta do extrato" }),
+    ).toBeTruthy();
     expect(
       screen.getByRole("combobox", { name: "Conta do extrato" }).textContent,
-    ).toContain("Não identificar esta conta agora");
+    ).toContain("Sem conta selecionada");
     expect(
       screen.getByRole("button", { name: "Confirmar importação" }),
     ).toHaveProperty("disabled", true);
@@ -488,7 +560,7 @@ describe("FinancialStatementImportDialog", () => {
         screen.getByLabelText("Selecionar extrato CSV, XLS ou XLSX"),
         { target: { files: [file] } },
       );
-      await screen.findByText(/O arquivo informa “Inter”/);
+      await screen.findByRole("combobox", { name: "Conta do extrato" });
       expect(onImported).not.toHaveBeenCalled();
       await chooseFileAccountSuggestion("Inter");
       await userEvent.click(
@@ -582,7 +654,9 @@ describe("FinancialStatementImportDialog", () => {
         },
       },
     );
-    await screen.findByText(/Este arquivo não identifica a conta/);
+    await screen.findByText(
+      "Escolha uma conta para reconhecer lançamentos repetidos.",
+    );
     await chooseSavedAccount("Inter");
     expect(screen.getByRole("dialog").textContent).toContain(
       "0 para importar · 1 associados ou ignorados · 0 para revisar",
@@ -864,11 +938,11 @@ describe("FinancialStatementImportDialog", () => {
     );
 
     expect(
-      await screen.findByText(/O arquivo informa “Banco Inter”/),
+      await screen.findByRole("combobox", { name: "Conta do extrato" }),
     ).toBeTruthy();
     expect(
       screen.getByRole("combobox", { name: "Conta do extrato" }).textContent,
-    ).toContain("Não identificar esta conta agora");
+    ).toContain("Sem conta selecionada");
     await chooseFileAccountSuggestion("Banco Inter");
     await userEvent.click(
       screen.getByRole("button", { name: "Confirmar importação" }),
