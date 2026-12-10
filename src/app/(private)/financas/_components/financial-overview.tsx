@@ -465,9 +465,6 @@ export function FinancialOverview() {
           <h2 className="mt-1 text-2xl font-semibold tracking-tight">
             Fluxo do mês
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Receitas, despesas e compromissos registrados em um só lugar.
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center rounded-lg border bg-card p-1">
@@ -618,34 +615,34 @@ export function FinancialOverview() {
               Lançamentos registrados, não saldo bancário.
             </p>
             <div
-              className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+              className="divide-y overflow-hidden rounded-xl border bg-card sm:grid sm:grid-cols-3 sm:divide-x sm:divide-y-0"
               aria-busy={monthLoading}
             >
               {[
                 {
                   label: "Entradas realizadas",
                   value: data?.summary.realizedIncome,
-                  tone: "text-status-success border-l-status-success",
+                  tone: "text-status-success",
                 },
                 {
                   label: "Saídas realizadas",
                   value: data?.summary.realizedExpenses,
-                  tone: "text-status-danger border-l-status-danger",
+                  tone: "text-status-danger",
                 },
                 {
                   label: "Resultado do período",
                   value: data?.summary.recordedBalance,
                   tone:
                     Number(data?.summary.recordedBalance) < 0
-                      ? "text-status-danger border-l-status-danger"
-                      : "text-foreground border-l-border",
+                      ? "text-status-danger"
+                      : "text-foreground",
                 },
               ].map(({ label, value, tone }) => (
-                <Card
+                <div
                   key={label}
-                  className={`border-l-2 ${value == null ? "border-l-border text-muted-foreground" : tone}`}
+                  className={`min-w-0 ${value == null ? "text-muted-foreground" : tone}`}
                 >
-                  <CardContent className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-3 py-2.5 sm:block sm:p-4">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-4 py-3 sm:block sm:p-4">
                     <p className="text-sm opacity-85">{label}</p>
                     <div className="text-lg font-semibold tabular-nums sm:mt-2 sm:text-2xl">
                       {monthLoading ? (
@@ -660,10 +657,15 @@ export function FinancialOverview() {
                         money(value ?? null)
                       )}
                     </div>
-                  </CardContent>
-                </Card>
+                  </div>
+                </div>
               ))}
             </div>
+          </section>
+          {canEdit && month === monthNow() && (data || ownScope) && (
+            <DashboardBillsCard />
+          )}
+          <section aria-label="Organizar este mês" className="space-y-3">
             {ownScope && (
               <>
                 <MonthlyContributionRow
@@ -801,9 +803,7 @@ export function FinancialOverview() {
               </div>
             )}
           </section>
-          {canEdit && month === monthNow() && (data || ownScope) && (
-            <DashboardBillsCard />
-          )}
+
           {data?.summary.completeness === "no_data" && (
             <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
               Ainda não há registros neste mês. Cadastre uma receita, despesa ou
