@@ -758,8 +758,8 @@ export function FinancialStatementImportDialog({
                   src="/brands/inter/logo.jpg"
                   alt=""
                   width={132}
-                  height={33}
-                  className="h-auto w-[132px]"
+                  height={34}
+                  style={{ height: "auto" }}
                   unoptimized
                 />
               </span>
