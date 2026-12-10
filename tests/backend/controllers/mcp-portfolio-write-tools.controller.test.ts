@@ -67,6 +67,23 @@ describe("McpPortfolioWriteToolsController", () => {
     );
   });
 
+  it("declares both OAuth grants in all write tool descriptors", () => {
+    controller.register(
+      { registerTool: mocks.registerTool } as never,
+      "owner",
+      "request",
+    );
+
+    expect(mocks.registerTool).toHaveBeenCalledTimes(7);
+    for (const [, descriptor] of mocks.registerTool.mock.calls) {
+      expect(descriptor._meta).toEqual({
+        securitySchemes: [
+          { type: "oauth2", scopes: ["mcp:read", "mcp:write"] },
+        ],
+      });
+    }
+  });
+
   it("marks only permanent deletion tools as destructive", () => {
     controller.register(
       { registerTool: mocks.registerTool } as never,

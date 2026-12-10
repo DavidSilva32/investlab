@@ -84,6 +84,10 @@ const deleteManualPositionSchema = z
     }
   });
 
+const writeToolMeta = {
+  securitySchemes: [{ type: "oauth2", scopes: ["mcp:read", "mcp:write"] }],
+};
+
 export class McpPortfolioWriteToolsController {
   register(server: McpServer, userId: string, requestId: string) {
     server.registerTool(
@@ -92,6 +96,7 @@ export class McpPortfolioWriteToolsController {
         description:
           "Cria um objetivo pessoal ou de longo prazo. Envie os campos de nome, finalidade, meta e aporte planejado, usando null para valores não definidos, e uma chave idempotencyKey UUID. Repetir a mesma chave e os mesmos dados retorna o objetivo criado; reutilizar a chave com outros dados é recusado.",
         inputSchema: createObjectiveSchema,
+        _meta: writeToolMeta,
         annotations: { readOnlyHint: false, openWorldHint: false },
       },
       async (input) => {
@@ -118,6 +123,7 @@ export class McpPortfolioWriteToolsController {
         description:
           "Atualiza nome, finalidade, meta e aporte mensal planejado de um objetivo. O saldo e a data observados são gerenciados separadamente. Envie expectedUpdatedAt e idempotencyKey UUID; meta e aporte podem ser null. Reenviar a mesma chave e os mesmos dados retorna o resultado original.",
         inputSchema: updateObjectiveSchema,
+        _meta: writeToolMeta,
         annotations: { readOnlyHint: false, openWorldHint: false },
       },
       async (input) => {
@@ -146,6 +152,7 @@ export class McpPortfolioWriteToolsController {
         description:
           "Exclui permanentemente um objetivo pessoal ou de longo prazo e o histórico de saldo observado associado. Posições da carteira não são vinculadas a objetivos e permanecem inalteradas. Nunca chame sem pedido explícito e direto do titular para excluir esse objetivo específico. Envie nome e ID exatos, expectedUpdatedAt, idempotencyKey UUID e confirmation no formato exigido. Reenviar a mesma chave e os mesmos dados retorna o recibo original. A frase de confirmação não prova interação humana.",
         inputSchema: deleteObjectiveSchema,
+        _meta: writeToolMeta,
         annotations: {
           readOnlyHint: false,
           openWorldHint: false,
@@ -175,6 +182,7 @@ export class McpPortfolioWriteToolsController {
         description:
           "Registra somente o saldo informado e sua data. O objetivo acompanha esse saldo; as posições da carteira permanecem independentes. Reenvie a mesma chave idempotencyKey somente com os mesmos dados para receber a resposta original; use uma nova chave para uma nova atualização. Não aceita identificação de usuário nem altera posições.",
         inputSchema: saveBalanceSchema,
+        _meta: writeToolMeta,
         annotations: { readOnlyHint: false, openWorldHint: false },
       },
       async (input) => {
@@ -201,6 +209,7 @@ export class McpPortfolioWriteToolsController {
         description:
           "Cria uma posição informada manualmente. Envie os campos da posição e uma chave idempotencyKey UUID. Repetir a chave com os mesmos dados retorna a posição original; usar a chave com outros dados é recusado.",
         inputSchema: createManualPositionSchema,
+        _meta: writeToolMeta,
         annotations: { readOnlyHint: false, openWorldHint: false },
       },
       async (input) => {
@@ -224,6 +233,7 @@ export class McpPortfolioWriteToolsController {
         description:
           "Atualiza uma posição manual da conta conectada. Envie a posição completa, positionId, expectedUpdatedAt obtido na consulta e idempotencyKey UUID. Reenviar a mesma chave e os mesmos dados retorna o resultado original; outra carga com a mesma chave é recusada. Não move a posição entre objetivos.",
         inputSchema: updateManualPositionSchema,
+        _meta: writeToolMeta,
         annotations: { readOnlyHint: false, openWorldHint: false },
       },
       async (input) => {
@@ -250,6 +260,7 @@ export class McpPortfolioWriteToolsController {
         description:
           "Exclui permanentemente uma posição manual ativa; os snapshots históricos permanecem. Nunca chame sem pedido explícito e direto do titular para excluir essa posição específica. Envie identidade exata, ID, expectedUpdatedAt atual, idempotencyKey UUID e confirmation no formato exigido. Reenviar a mesma chave e os mesmos dados retorna o recibo original. A frase de confirmação não prova interação humana.",
         inputSchema: deleteManualPositionSchema,
+        _meta: writeToolMeta,
         annotations: {
           readOnlyHint: false,
           openWorldHint: false,
