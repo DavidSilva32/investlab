@@ -2031,11 +2031,13 @@ describe("FinancialOverview", () => {
     state.searchParams = "mes=2026-11";
     renderFinance();
     const update = await screen.findByRole("button", {
-      name: "Atualizar este mês",
+      name: "Importações do mês",
     });
     await user.click(update);
     expect(screen.getByText("Resumo do mês")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Extrato do banco" }));
+    await user.click(
+      screen.getByRole("button", { name: "Importar extrato neste mês" }),
+    );
     const dialog = await screen.findByRole("dialog", {
       name: "Importar extrato",
     });
