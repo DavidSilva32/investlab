@@ -250,7 +250,6 @@ describe("McpPortfolioWriteToolsController", () => {
       input.confirmation,
       input.idempotencyKey,
       "request-1",
-      true,
     );
   });
 
@@ -287,7 +286,6 @@ describe("McpPortfolioWriteToolsController", () => {
       },
       input.idempotencyKey,
       "request-1",
-      true,
     );
   });
 
@@ -322,7 +320,6 @@ describe("McpPortfolioWriteToolsController", () => {
       expect.objectContaining({ product: input.product, assetCode: "VT" }),
       input.idempotencyKey,
       "request-1",
-      true,
     );
   });
 
@@ -362,7 +359,6 @@ describe("McpPortfolioWriteToolsController", () => {
       position.expectedUpdatedAt,
       position.idempotencyKey,
       "request-1",
-      true,
     );
 
     const deletion = {
@@ -388,7 +384,6 @@ describe("McpPortfolioWriteToolsController", () => {
       deletion.confirmation,
       deletion.idempotencyKey,
       "request-1",
-      true,
     );
   });
 
