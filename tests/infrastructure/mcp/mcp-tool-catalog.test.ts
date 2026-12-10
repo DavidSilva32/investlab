@@ -13,7 +13,12 @@ describe("MCP documentation catalog", () => {
     } as unknown as McpServer;
 
     new McpPortfolioReadToolsController().register(server, "owner", "request");
-    new McpPortfolioWriteToolsController().register(server, "owner", "request");
+    new McpPortfolioWriteToolsController().register(
+      server,
+      "owner",
+      "request",
+      false,
+    );
     new McpAdminReadToolsController().register(
       server,
       { sub: "admin", scope: ["mcp:admin:read"] },
