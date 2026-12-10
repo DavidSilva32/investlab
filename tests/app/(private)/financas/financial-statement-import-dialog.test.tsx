@@ -233,6 +233,12 @@ describe("FinancialStatementImportDialog", () => {
       screen.getByRole("heading", { name: "Importar extrato" }),
     ).toBeTruthy();
     expect(inter.getAttribute("aria-pressed")).toBe("false");
+    await user.click(inter);
+    await user.click(screen.getByRole("button", { name: /^Cancelar$/ }));
+    expect(
+      screen.getByRole("heading", { name: "Importar extrato" }),
+    ).toBeTruthy();
+    expect(inter.getAttribute("aria-pressed")).toBe("false");
   });
   it("does not ignore selected account duplicate IDs while manual review is unresolved", () => {
     expect(

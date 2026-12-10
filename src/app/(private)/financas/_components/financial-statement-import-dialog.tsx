@@ -634,7 +634,7 @@ export function FinancialStatementImportDialog({
   function handleOpenChange(next: boolean) {
     if (confirmingRequest.current) return;
     onOpenChange(next);
-    if (!next) setStatementSource("GENERAL");
+    setStatementSource("GENERAL");
     reset();
   }
   if (receipt)
