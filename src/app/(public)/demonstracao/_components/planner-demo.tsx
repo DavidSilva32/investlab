@@ -72,7 +72,9 @@ export function PlannerDemo() {
         </div>
         <div className="flex flex-wrap items-baseline justify-between gap-x-5 gap-y-2 rounded-xl border bg-card px-4 py-3">
           <div>
-            <p className="text-sm font-medium">Aportes informados pela cliente</p>
+            <p className="text-sm font-medium">
+              Aportes informados pela cliente
+            </p>
             <p className="text-xs text-muted-foreground">
               Separados da variação do saldo da carteira.
             </p>
