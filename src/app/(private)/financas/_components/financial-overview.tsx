@@ -290,32 +290,33 @@ export function FinancialOverview() {
   );
   const entriesHeading = useRef<HTMLHeadingElement>(null);
   const [recurrencesOpen, setRecurrencesOpen] = useState(recurrenceIntent);
-  const handledRouteIntent = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (!targetEntry && !recurrenceIntent) {
-      handledRouteIntent.current = null;
-      return;
+  const routeIntent =
+    targetEntry || recurrenceIntent
+      ? JSON.stringify([
+          monthParam,
+          targetEntry,
+          recurrenceIntent,
+          recurrenceParam,
+        ])
+      : null;
+  const [handledRouteIntent, setHandledRouteIntent] = useState<string | null>(
+    null,
+  );
+  if (handledRouteIntent !== routeIntent) {
+    setHandledRouteIntent(routeIntent);
+    if (routeIntent) {
+      setCategoryFocus(null);
+      setImportReview(null);
+      setSelectionFromSearch(false);
+      setImportedStatement(null);
+      setFocusedEntryId(targetEntry);
+      setMonth(financeMonth(monthParam));
+      if (recurrenceIntent) {
+        setTargetRecurrence(recurrenceParam);
+        setRecurrencesOpen(true);
+      }
     }
-    const intent = JSON.stringify([
-      monthParam,
-      targetEntry,
-      recurrenceIntent,
-      recurrenceParam,
-    ]);
-    if (handledRouteIntent.current === intent) return;
-    handledRouteIntent.current = intent;
-    setCategoryFocus(null);
-    setImportReview(null);
-    setSelectionFromSearch(false);
-    setImportedStatement(null);
-    setFocusedEntryId(targetEntry);
-    setMonth(financeMonth(monthParam));
-    if (recurrenceIntent) {
-      setTargetRecurrence(recurrenceParam);
-      setRecurrencesOpen(true);
-    }
-  }, [monthParam, recurrenceIntent, recurrenceParam, targetEntry]);
+  }
 
   useEffect(() => {
     function restoreMonth() {

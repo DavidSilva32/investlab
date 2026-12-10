@@ -518,71 +518,72 @@ export function FinancialEntriesTable({
     {
       id: "actions",
       label: "",
-      width: focusedEntryId ? "190px" : "90px",
+      width: "90px",
       sortable: false,
       render: (row) => {
         if (readOnly) return null;
-        const showPaymentAction =
-          focusedEntryId === row.entry.id &&
-          row.entry.kind === "EXPENSE" &&
-          row.state === "Previsto";
         return (
-          <div className="flex flex-wrap items-center gap-1">
-            {showPaymentAction && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
               <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="min-h-11 whitespace-normal"
-                onClick={() => openRealization(row)}
+                variant="ghost"
+                size="icon"
+                aria-label={`Ações para ${row.description}`}
               >
-                Registrar pagamento
+                <MoreHorizontal className="size-4" aria-hidden="true" />
               </Button>
-            )}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Ações para ${row.description}`}
-                >
-                  <MoreHorizontal className="size-4" aria-hidden="true" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {(row.state === "Previsto" ||
-                  (row.realAmount !== null && row.realDate === null)) && (
-                  <DropdownMenuItem onSelect={() => openRealization(row)}>
-                    <CalendarCheck aria-hidden="true" />
-                    {row.state === "Previsto"
-                      ? "Registrar realizado"
-                      : "Informar data realizada"}
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem onSelect={() => onEdit(row.entry)}>
-                  <Pencil aria-hidden="true" /> Editar
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {(row.state === "Previsto" ||
+                (row.realAmount !== null && row.realDate === null)) && (
+                <DropdownMenuItem onSelect={() => openRealization(row)}>
+                  <CalendarCheck aria-hidden="true" />
+                  {row.state === "Previsto"
+                    ? "Registrar realizado"
+                    : "Informar data realizada"}
                 </DropdownMenuItem>
-                {onCopy && (
-                  <DropdownMenuItem onSelect={() => onCopy(row.entry)}>
-                    <Copy aria-hidden="true" /> Copiar lançamento
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem
-                  className="text-status-danger focus:text-status-danger"
-                  onSelect={() => setRowsToDelete([row])}
-                >
-                  <Trash2 aria-hidden="true" /> Excluir
+              )}
+              <DropdownMenuItem onSelect={() => onEdit(row.entry)}>
+                <Pencil aria-hidden="true" /> Editar
+              </DropdownMenuItem>
+              {onCopy && (
+                <DropdownMenuItem onSelect={() => onCopy(row.entry)}>
+                  <Copy aria-hidden="true" /> Copiar lançamento
                 </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
+              )}
+              <DropdownMenuItem
+                className="text-status-danger focus:text-status-danger"
+                onSelect={() => setRowsToDelete([row])}
+              >
+                <Trash2 aria-hidden="true" /> Excluir
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         );
       },
     },
   ];
 
+  const focusedPayable = !readOnly
+    ? rows.find(
+        (row) =>
+          row.entry.id === focusedEntryId &&
+          row.entry.kind === "EXPENSE" &&
+          row.state === "Previsto",
+      )
+    : undefined;
   return (
     <>
+      {focusedPayable && (
+        <Button
+          type="button"
+          variant="outline"
+          className="mb-3 min-h-11"
+          onClick={() => openRealization(focusedPayable)}
+        >
+          Registrar pagamento
+        </Button>
+      )}
       <PortfolioTable
         preservePageOnRowsChange
         columns={columns}
