@@ -37,7 +37,7 @@ const connectionSteps = [
   {
     title: "Escolha OAuth e autorize",
     description:
-      "Para só consultar, mantenha a configuração padrão. Para cadastrar ou editar, atualize a lista de ferramentas no ChatGPT e escolha a ação desejada. Se a conexão estiver só para leitura, a ação vai pedir a permissão de alteração no InvestLab antes de prosseguir. Se o cliente não oferecer escrita, mantenha a conexão para consulta.",
+      "Para só consultar, use a configuração padrão. Atualizar a lista de ferramentas não libera a escrita. Se a ação de cadastro ou edição aparecer e o ChatGPT oferecer a opção de autorizar, revise e confirme a permissão no InvestLab. Se a ação ou a opção de autorizar não aparecer, você pode continuar consultando normalmente.",
   },
 ];
 
@@ -162,7 +162,7 @@ export function McpDocumentation({ endpoint }: { endpoint: string }) {
                 <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
                   MCP é um padrão que permite a sistemas compatíveis consultar
                   informações do InvestLab depois que você autoriza a conexão. O
-                  acesso é somente para leitura.
+                  acesso padrão é somente para leitura.
                 </p>
               </section>
 
