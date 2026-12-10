@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -132,6 +133,47 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe("Área do Planejador", () => {
+  it("leads with an authorized client meeting and opens the right ficha", async () => {
+    const formatDate = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "America/Sao_Paulo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    const meetingDate = formatDate.format(new Date());
+    const upcoming = formatDate.format(new Date(Date.now() + 86_400_000));
+    mockApi({
+      ...base,
+      own: [
+        { ...one, id: "other", email: "sem-data@example.test" },
+        { ...waiting, meetingDate },
+        {
+          ...one,
+          id: "upcoming",
+          email: "amanha@example.test",
+          meetingDate: upcoming,
+        },
+        { ...one, meetingDate },
+      ],
+    });
+    Element.prototype.scrollIntoView = vi.fn();
+    renderDesk();
+    const priority = await screen.findByText("Reunião hoje");
+    const row = within(priority.parentElement as HTMLElement);
+    expect(screen.getByText(/Reunião próxima ·/)).toBeTruthy();
+    expect(row.getByText(one.email)).toBeTruthy();
+    const openButtons = screen.getAllByRole("button", { name: "Abrir ficha" });
+    expect(openButtons[0]).toBe(
+      row.getByRole("button", { name: "Abrir ficha" }),
+    );
+    await userEvent.click(openButtons[0]);
+    await screen.findByRole("heading", { name: "Cliente de Exemplo" });
+    expect(fetcher).toHaveBeenCalledWith(
+      "/api/planner?id=" + id,
+      expect.anything(),
+    );
+  });
+
   it("shows the declared monthly amount and provenance without an edit action", async () => {
     mockApi(
       { ...base, own: [one] },
