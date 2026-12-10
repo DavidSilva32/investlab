@@ -264,6 +264,8 @@ export function FinancialStatementImportDialog({
   );
   const [accountAlias, setAccountAlias] = useState("");
   const [accountChoice, setAccountChoice] = useState("unknown");
+  const [accountOptionsOpen, setAccountOptionsOpen] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [linkLegacyDuplicates, setLinkLegacyDuplicates] = useState(false);
   const [loading, setLoading] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -374,6 +376,9 @@ export function FinancialStatementImportDialog({
           !row.confirmedDistinct) ||
         row.reversalReview),
   );
+  const needsAccountComparison =
+    accountChoice === "unknown" &&
+    pendingReviewRows.some((row) => requiresDuplicateReview(row));
   const importableCount = Math.max(
     0,
     includedRows.length - ignoredRows.length - pendingReviewRows.length,
@@ -421,6 +426,8 @@ export function FinancialStatementImportDialog({
     setReceipt(null);
     setFile(null);
     setSizeError(false);
+    setPreviewError(null);
+    setAccountOptionsOpen(false);
     setPreview(null);
     setReviewRows([]);
     setRememberCategories(true);
@@ -490,11 +497,12 @@ export function FinancialStatementImportDialog({
         setSizeError(true);
         return;
       }
-      toast.error(
+      const message =
         caught instanceof Error
           ? caught.message
-          : "Não foi possível ler o extrato.",
-      );
+          : "Não foi possível ler o extrato.";
+      setPreviewError(message);
+      toast.error(message);
     } finally {
       if (generation === requestGeneration.current) setLoading(false);
     }
@@ -845,6 +853,17 @@ export function FinancialStatementImportDialog({
               {IMPORT_UPLOAD_TOO_LARGE}
             </p>
           )}
+          {previewError && (
+            <div
+              role="alert"
+              className="space-y-1 rounded-md border p-3 text-sm"
+            >
+              <p className="font-medium">{previewError}</p>
+              <p className="text-muted-foreground">
+                Selecione outro arquivo ou tente novamente.
+              </p>
+            </div>
+          )}
           {loading && (
             <p role="status" className="text-sm text-muted-foreground">
               Lendo e conferindo o arquivo…
@@ -853,70 +872,92 @@ export function FinancialStatementImportDialog({
           {reviewRows.length > 0 && (
             <section className="space-y-3">
               <div className="space-y-2">
-                <label className="block space-y-1 text-sm">
-                  Conta do extrato
-                  <Select
-                    value={accountChoice}
-                    onValueChange={(value) => {
-                      setAccountChoice(value);
-                      setAccountAlias(
-                        value.startsWith("saved:")
-                          ? value.slice(6)
-                          : value === "suggested"
-                            ? suggestedAlias
-                            : "",
-                      );
-                      setLinkLegacyDuplicates(false);
-                    }}
-                  >
-                    <SelectTrigger aria-label="Conta do extrato">
-                      <SelectValue placeholder="Escolher conta" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="unknown">
-                        Sem conta selecionada
-                      </SelectItem>
-                      {(preview?.accountAliases ?? []).map((alias) => (
-                        <SelectItem key={alias} value={`saved:${alias}`}>
-                          {alias}
-                        </SelectItem>
-                      ))}
-                      {preview?.detectedAccountLabel && (
-                        <SelectItem value="suggested">
-                          Usar conta sugerida: {suggestedAlias}
-                        </SelectItem>
-                      )}
-                      <SelectItem value="new">Adicionar outra conta</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </label>
-                {accountChoice === "new" && (
-                  <label className="block space-y-1 text-sm">
-                    Nome para reconhecer esta conta nos próximos extratos
-                    <Input
-                      value={accountAlias}
-                      onChange={(event) => {
-                        setAccountAlias(event.target.value);
-                        setLinkLegacyDuplicates(false);
-                      }}
-                      maxLength={80}
-                      placeholder="Ex.: Conta principal"
-                      aria-label="Nome para reconhecer esta conta"
-                      aria-invalid={missingNewAccountLabel}
-                    />
-                    {missingNewAccountLabel && (
-                      <span className="block text-xs text-destructive">
-                        Informe um nome para reconhecer esta conta.
-                      </span>
-                    )}
-                  </label>
+                {needsAccountComparison && (
+                  <p role="status" className="text-sm text-muted-foreground">
+                    Alguns lançamentos parecem repetidos. Compare com uma conta
+                    já usada ou confira as linhas sinalizadas.
+                  </p>
                 )}
-                {accountChoice === "unknown" &&
-                  pendingReviewRows.length > 0 && (
+                {!accountOptionsOpen && (
+                  <Button
+                    type="button"
+                    variant={needsAccountComparison ? "outline" : "ghost"}
+                    size="sm"
+                    onClick={() => setAccountOptionsOpen(true)}
+                  >
+                    {needsAccountComparison
+                      ? "Comparar com importações anteriores"
+                      : "Vincular a uma conta (opcional)"}
+                  </Button>
+                )}
+                {accountOptionsOpen && (
+                  <>
                     <p className="text-xs text-muted-foreground">
-                      Escolha uma conta para reconhecer lançamentos repetidos.
+                      O banco indica o formato do arquivo. O vínculo indica qual
+                      conta usar para conferir lançamentos repetidos.
                     </p>
-                  )}
+                    <label className="block space-y-1 text-sm">
+                      Conta para comparação
+                      <Select
+                        value={accountChoice}
+                        onValueChange={(value) => {
+                          setAccountChoice(value);
+                          setAccountAlias(
+                            value.startsWith("saved:")
+                              ? value.slice(6)
+                              : value === "suggested"
+                                ? suggestedAlias
+                                : "",
+                          );
+                          setLinkLegacyDuplicates(false);
+                        }}
+                      >
+                        <SelectTrigger aria-label="Conta para comparação">
+                          <SelectValue placeholder="Escolher conta" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="unknown">
+                            Continuar sem vincular
+                          </SelectItem>
+                          {(preview?.accountAliases ?? []).map((alias) => (
+                            <SelectItem key={alias} value={`saved:${alias}`}>
+                              {alias}
+                            </SelectItem>
+                          ))}
+                          {preview?.detectedAccountLabel && (
+                            <SelectItem value="suggested">
+                              Usar conta sugerida: {suggestedAlias}
+                            </SelectItem>
+                          )}
+                          <SelectItem value="new">
+                            Adicionar outra conta
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </label>
+                    {accountChoice === "new" && (
+                      <label className="block space-y-1 text-sm">
+                        Nome para reconhecer esta conta nos próximos extratos
+                        <Input
+                          value={accountAlias}
+                          onChange={(event) => {
+                            setAccountAlias(event.target.value);
+                            setLinkLegacyDuplicates(false);
+                          }}
+                          maxLength={80}
+                          placeholder="Ex.: Conta principal"
+                          aria-label="Nome para reconhecer esta conta"
+                          aria-invalid={missingNewAccountLabel}
+                        />
+                        {missingNewAccountLabel && (
+                          <span className="block text-xs text-destructive">
+                            Informe um nome para reconhecer esta conta.
+                          </span>
+                        )}
+                      </label>
+                    )}
+                  </>
+                )}
               </div>
               {legacyDuplicateRows.length > 0 && (
                 <label className="flex cursor-pointer items-start gap-2 rounded-md border p-3 text-sm">

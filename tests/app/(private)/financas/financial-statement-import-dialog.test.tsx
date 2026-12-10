@@ -69,11 +69,23 @@ async function chooseNewAccount(alias: string) {
   );
 }
 
+async function openAccountOptions() {
+  const selector = screen.queryByRole("combobox", {
+    name: "Conta para comparação",
+  });
+  if (!selector) {
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: /Vincular a uma conta|Comparar com importações anteriores/,
+      }),
+    );
+  }
+  return screen.findByRole("combobox", { name: "Conta para comparação" });
+}
+
 async function chooseNewAccountOption() {
   const user = userEvent.setup();
-  await user.click(
-    await screen.findByRole("combobox", { name: "Conta do extrato" }),
-  );
+  await user.click(await openAccountOptions());
   await user.click(
     await screen.findByRole("option", { name: "Adicionar outra conta" }),
   );
@@ -81,17 +93,13 @@ async function chooseNewAccountOption() {
 
 async function chooseSavedAccount(alias: string) {
   const user = userEvent.setup();
-  await user.click(
-    await screen.findByRole("combobox", { name: "Conta do extrato" }),
-  );
+  await user.click(await openAccountOptions());
   await user.click(await screen.findByRole("option", { name: alias }));
 }
 
 async function chooseFileAccountSuggestion(label: string) {
   const user = userEvent.setup();
-  await user.click(
-    await screen.findByRole("combobox", { name: "Conta do extrato" }),
-  );
+  await user.click(await openAccountOptions());
   await user.click(
     await screen.findByRole("option", {
       name: `Usar conta sugerida: ${label}`,
@@ -204,6 +212,160 @@ describe("FinancialStatementImportDialog", () => {
     expect(screen.getByRole("dialog").textContent).toMatch(
       /14 para importar.*26 para revisar/,
     );
+  });
+
+  it("imports a clean Inter preview without choosing a separate account", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(
+        Response.json({
+          hash: "i".repeat(64),
+          detectedBank: "INTER",
+          accountAliases: ["Inter", "Outra conta"],
+          rows: [
+            {
+              sourceRow: 2,
+              description: "Mercado fictício",
+              kind: "EXPENSE",
+              categoryId: categories.find(
+                (category) => category.kind === "EXPENSE",
+              )!.id,
+              actualDate: "2026-12-01",
+              amount: 38,
+              errors: [],
+              alreadyImported: false,
+              possibleDuplicate: false,
+            },
+          ],
+        }),
+      ),
+    );
+    api.request.mockResolvedValueOnce({ importedCount: 1, skippedCount: 0 });
+    render(
+      <FinancialStatementImportDialog
+        open
+        onOpenChange={vi.fn()}
+        categories={categories}
+        onReview={vi.fn()}
+        onImported={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /^Inter$/ }));
+    fireEvent.change(
+      screen.getByLabelText("Selecionar extrato CSV, XLS ou XLSX"),
+      {
+        target: {
+          files: [
+            new File(["synthetic statement"], "inter.csv", {
+              type: "text/csv",
+            }),
+          ],
+        },
+      },
+    );
+    await screen.findByRole("button", {
+      name: "Vincular a uma conta (opcional)",
+    });
+    expect(
+      screen.queryByRole("combobox", { name: "Conta para comparação" }),
+    ).toBeNull();
+    expect(
+      screen.queryByText(/Alguns lançamentos parecem repetidos/),
+    ).toBeNull();
+    await user.click(
+      screen.getByRole("button", { name: "Confirmar importação" }),
+    );
+    await waitFor(() => expect(api.request).toHaveBeenCalledOnce());
+    const sent = JSON.parse(api.request.mock.calls[0][1].body);
+    expect(sent.accountAlias).toBeNull();
+    expect(sent.rows).toHaveLength(1);
+  });
+
+  it("excludes an ambiguous transaction before confirming without an account", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(
+        Response.json({
+          hash: "i".repeat(64),
+          detectedBank: "INTER",
+          accountAliases: ["Inter", "Outra conta"],
+          rows: [
+            {
+              sourceRow: 3,
+              description: "Possível repetição fictícia",
+              kind: "EXPENSE",
+              categoryId: categories.find(
+                (category) => category.kind === "EXPENSE",
+              )!.id,
+              actualDate: "2026-12-01",
+              amount: 42,
+              errors: [],
+              alreadyImported: false,
+              possibleDuplicate: true,
+              possibleDuplicateAccountAliases: ["Inter", "Outra conta"],
+            },
+            {
+              sourceRow: 2,
+              description: "Mercado fictício",
+              kind: "EXPENSE",
+              categoryId: categories.find(
+                (category) => category.kind === "EXPENSE",
+              )!.id,
+              actualDate: "2026-12-01",
+              amount: 38,
+              errors: [],
+              alreadyImported: false,
+              possibleDuplicate: false,
+            },
+          ],
+        }),
+      ),
+    );
+    api.request.mockResolvedValueOnce({ importedCount: 1, skippedCount: 0 });
+    render(
+      <FinancialStatementImportDialog
+        open
+        onOpenChange={vi.fn()}
+        categories={categories}
+        onReview={vi.fn()}
+        onImported={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /^Inter$/ }));
+    fireEvent.change(
+      screen.getByLabelText("Selecionar extrato CSV, XLS ou XLSX"),
+      {
+        target: {
+          files: [
+            new File(["synthetic statement"], "inter.csv", {
+              type: "text/csv",
+            }),
+          ],
+        },
+      },
+    );
+    await screen.findByRole("button", {
+      name: "Comparar com importações anteriores",
+    });
+    expect(
+      screen.queryByRole("combobox", { name: "Conta para comparação" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Confirmar importação" }),
+    ).toHaveProperty("disabled", true);
+    expect(api.request).not.toHaveBeenCalled();
+    fireEvent.click(
+      firstMatch(screen.getAllByRole("checkbox", { name: "Importar linha 3" })),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Confirmar importação" }),
+    );
+    await waitFor(() => expect(api.request).toHaveBeenCalledOnce());
+    const sent = JSON.parse(api.request.mock.calls[0][1].body);
+    expect(sent.accountAlias).toBeNull();
+    expect(sent.rows).toMatchObject([{ sourceRow: 2 }]);
   });
 
   it("changes the visual identity only when Inter is explicitly chosen", async () => {
@@ -510,12 +672,11 @@ describe("FinancialStatementImportDialog", () => {
       },
     );
 
+    expect(await openAccountOptions()).toBeTruthy();
     expect(
-      await screen.findByRole("combobox", { name: "Conta do extrato" }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("combobox", { name: "Conta do extrato" }).textContent,
-    ).toContain("Sem conta selecionada");
+      screen.getByRole("combobox", { name: "Conta para comparação" })
+        .textContent,
+    ).toContain("Continuar sem vincular");
     expect(
       screen.getByRole("button", { name: "Confirmar importação" }),
     ).toHaveProperty("disabled", true);
@@ -594,7 +755,7 @@ describe("FinancialStatementImportDialog", () => {
         screen.getByLabelText("Selecionar extrato CSV, XLS ou XLSX"),
         { target: { files: [file] } },
       );
-      await screen.findByRole("combobox", { name: "Conta do extrato" });
+      await openAccountOptions();
       expect(onImported).not.toHaveBeenCalled();
       await chooseFileAccountSuggestion("Inter");
       await userEvent.click(
@@ -689,7 +850,7 @@ describe("FinancialStatementImportDialog", () => {
       },
     );
     await screen.findByText(
-      "Escolha uma conta para reconhecer lançamentos repetidos.",
+      "Alguns lançamentos parecem repetidos. Compare com uma conta já usada ou confira as linhas sinalizadas.",
     );
     await chooseSavedAccount("Inter");
     expect(screen.getByRole("dialog").textContent).toContain(
@@ -971,12 +1132,11 @@ describe("FinancialStatementImportDialog", () => {
       },
     );
 
+    expect(await openAccountOptions()).toBeTruthy();
     expect(
-      await screen.findByRole("combobox", { name: "Conta do extrato" }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("combobox", { name: "Conta do extrato" }).textContent,
-    ).toContain("Sem conta selecionada");
+      screen.getByRole("combobox", { name: "Conta para comparação" })
+        .textContent,
+    ).toContain("Continuar sem vincular");
     await chooseFileAccountSuggestion("Banco Inter");
     await userEvent.click(
       screen.getByRole("button", { name: "Confirmar importação" }),
@@ -2112,6 +2272,9 @@ describe("FinancialStatementImportDialog", () => {
       expect(toast.error).toHaveBeenCalledWith(
         "Não foi possível ler o extrato.",
       ),
+    );
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Selecione outro arquivo ou tente novamente.",
     );
     expect(screen.getByText("extrato.csv")).toBeTruthy();
 
