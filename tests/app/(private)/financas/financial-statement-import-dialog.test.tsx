@@ -170,7 +170,9 @@ describe("FinancialStatementImportDialog", () => {
       { target: { files: [new File(["synthetic"], "test.csv")] } },
     );
 
-    expect(await screen.findByText(/Inter .*formato reconhecido/)).toBeTruthy();
+    expect(
+      await screen.findByText(/Formato compatível com Inter/),
+    ).toBeTruthy();
     expect(screen.getByRole("dialog").textContent).toMatch(
       /14 para importar.*26 para revisar/,
     );

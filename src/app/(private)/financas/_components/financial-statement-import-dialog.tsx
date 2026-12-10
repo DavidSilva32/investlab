@@ -748,7 +748,7 @@ export function FinancialStatementImportDialog({
           <DialogTitle>Importar extrato</DialogTitle>
           {preview?.detectedBank === "INTER" && (
             <p className="w-fit rounded-full bg-orange-100 px-2.5 py-1 text-xs font-medium text-orange-900 dark:bg-orange-950 dark:text-orange-200">
-              Inter · formato reconhecido
+              Formato compatível com Inter
             </p>
           )}
         </DialogHeader>
@@ -1482,6 +1482,13 @@ export function FinancialStatementImportDialog({
                   );
                 })}
               </div>
+              {(rowsForReview.length < reviewRows.length ||
+                rowsForReview.length > rowLimit) && (
+                <p className="text-xs text-muted-foreground">
+                  O total inclui lan&#231;amentos prontos que n&#227;o
+                  est&#227;o nesta lista.
+                </p>
+              )}
               {rowsForReview.length > rowLimit && (
                 <Button
                   type="button"
