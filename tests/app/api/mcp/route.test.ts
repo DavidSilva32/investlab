@@ -78,46 +78,20 @@ describe("MCP POST route", () => {
     });
   });
 
-  it.each([
-    "write_update_objective",
-    "write_create_objective",
-    "write_delete_objective",
-    "write_save_observed_balance",
-    "write_create_manual_position",
-    "write_update_manual_position",
-    "write_delete_manual_position",
-  ])("requires the separate write grant before forwarding %s", async (name) => {
-    const writeRequest = new Request("https://investlab.example/api/mcp", {
+  it("lets the tool handler return a reauthorization challenge to read-only callers", async () => {
+    const request = new Request("https://investlab.example/api/mcp", {
       method: "POST",
-      body: JSON.stringify({ method: "tools/call", params: { name } }),
+      body: JSON.stringify({
+        method: "tools/call",
+        params: { name: "write_create_objective" },
+      }),
     });
-    await expect(POST(writeRequest)).rejects.toMatchObject({
-      scopes: ["mcp:write"],
-    });
-    expect(mocks.handle).not.toHaveBeenCalled();
+    const response = new Response(null, { status: 202 });
+    mocks.handle.mockResolvedValue(response);
 
-    mocks.claims = { sub: "user-1", scope: "mcp:read mcp:write" };
-    mocks.handle.mockResolvedValue(new Response(null, { status: 202 }));
-    await expect(POST(writeRequest)).resolves.toMatchObject({ status: 202 });
-    expect(mocks.handle).toHaveBeenCalledWith(writeRequest, mocks.claims);
-  });
-
-  it("matches registered write tool names rather than trusting a name prefix", async () => {
-    const unknownToolRequest = new Request(
-      "https://investlab.example/api/mcp",
-      {
-        method: "POST",
-        body: JSON.stringify({
-          method: "tools/call",
-          params: { name: "write_unregistered_tool" },
-        }),
-      },
-    );
-    mocks.handle.mockResolvedValue(new Response(null, { status: 202 }));
-    await expect(POST(unknownToolRequest)).resolves.toMatchObject({
-      status: 202,
-    });
-    expect(mocks.handle).toHaveBeenCalledWith(unknownToolRequest, mocks.claims);
+    await expect(POST(request)).resolves.toBe(response);
+    expect(mocks.handle).toHaveBeenCalledWith(request, mocks.claims);
+    expect(mocks.createInsufficientScopeError).not.toHaveBeenCalled();
   });
 
   it("forwards authorized read calls and verified claims to the controller", async () => {

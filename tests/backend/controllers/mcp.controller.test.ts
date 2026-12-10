@@ -65,10 +65,10 @@ describe("McpController tool exposure", () => {
     );
   }
 
-  it("exposes only own-account read tools", async () => {
+  it("announces own-account read and write tools without admin tools", async () => {
     await handle("openid mcp:read");
 
-    expect(toolNames).toEqual([
+    expect(toolNames.filter((name) => !name.startsWith("write_"))).toEqual([
       "get_my_financial_summary",
       "list_my_financial_entries",
       "get_my_portfolio",
@@ -85,17 +85,16 @@ describe("McpController tool exposure", () => {
     ]);
   });
 
-  it("registers no mutation tool unless mcp:write is explicitly granted", async () => {
+  it("announces the same seven write descriptors before and after additional consent", async () => {
     await handle("openid mcp:read");
-    expect(toolNames).not.toContain("write_update_objective");
+    const withoutGrant = toolNames.filter((name) => name.startsWith("write_"));
+    expect(withoutGrant).toHaveLength(7);
 
     toolNames = [];
     await handle("openid mcp:read mcp:write");
-    expect(toolNames).toContain("write_create_objective");
-    expect(toolNames).toContain("write_delete_objective");
-    expect(toolNames).toContain("write_update_objective");
-    expect(toolNames).toContain("write_create_objective");
-    expect(toolNames).toContain("write_save_observed_balance");
+    expect(toolNames.filter((name) => name.startsWith("write_"))).toEqual(
+      withoutGrant,
+    );
   });
 
   it("keeps administrative tools separate from ordinary and read-only connections", async () => {
@@ -117,7 +116,7 @@ describe("McpController tool exposure", () => {
 
   it("accepts string-array and scp fallback claims while ignoring invalid scope values", async () => {
     await handle(["mcp:read", 5], "USER");
-    expect(toolNames).toEqual([
+    expect(toolNames.filter((name) => !name.startsWith("write_"))).toEqual([
       "get_my_financial_summary",
       "list_my_financial_entries",
       "get_my_portfolio",
