@@ -1134,7 +1134,7 @@ export function FinancialStatementImportDialog({
                                     <SelectTrigger
                                       aria-label={`Revisão da duplicidade da linha ${row.sourceRow}`}
                                     >
-                                      <SelectValue placeholder="Escolher o que fazer" />
+                                      <SelectValue placeholder="Revisar" />
                                     </SelectTrigger>
                                     <SelectContent>
                                       {row.accountDuplicateCandidates
@@ -1181,7 +1181,7 @@ export function FinancialStatementImportDialog({
                                   <SelectTrigger
                                     aria-label={`Possível duplicidade da linha ${row.sourceRow}`}
                                   >
-                                    <SelectValue placeholder="Revise a possível duplicidade" />
+                                    <SelectValue placeholder="Revisar" />
                                   </SelectTrigger>
                                   <SelectContent>
                                     {row.manualDuplicateCandidates.map(
@@ -1259,6 +1259,52 @@ export function FinancialStatementImportDialog({
                           Linha {row.sourceRow}
                         </p>
                       </div>
+                      {requiresDuplicateReview(row) && (
+                        <label className="block space-y-1 text-xs text-muted-foreground">
+                          Possível repetição
+                          {row.manualDuplicateCandidates.length === 0 && (
+                            <Select
+                              value={
+                                row.confirmedDistinct
+                                  ? "DISTINCT"
+                                  : row.accountDuplicateEntryId
+                              }
+                              onValueChange={(value) =>
+                                updateRow(row, {
+                                  accountDuplicateEntryId:
+                                    value === "DISTINCT" ? "" : value,
+                                  confirmedDistinct: value === "DISTINCT",
+                                })
+                              }
+                            >
+                              <SelectTrigger
+                                aria-label={`Revisão da duplicidade da linha ${row.sourceRow}`}
+                              >
+                                <SelectValue placeholder="Escolher ação" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {row.accountDuplicateCandidates
+                                  .filter(
+                                    (candidate) =>
+                                      !candidate.accountAlias.trim(),
+                                  )
+                                  .map((candidate) => (
+                                    <SelectItem
+                                      key={candidate.entryId}
+                                      value={candidate.entryId}
+                                    >
+                                      É a mesma movimentação sem conta
+                                      identificada
+                                    </SelectItem>
+                                  ))}
+                                <SelectItem value="DISTINCT">
+                                  É um movimento diferente
+                                </SelectItem>
+                              </SelectContent>
+                            </Select>
+                          )}
+                        </label>
+                      )}
                       <label className="block space-y-1 text-xs text-muted-foreground">
                         Descrição
                         <Input
@@ -1414,52 +1460,6 @@ export function FinancialStatementImportDialog({
                               </SelectItem>
                             </SelectContent>
                           </Select>
-                        </label>
-                      )}
-                      {requiresDuplicateReview(row) && (
-                        <label className="block space-y-1 text-xs text-muted-foreground">
-                          Possível repetição
-                          {row.manualDuplicateCandidates.length === 0 && (
-                            <Select
-                              value={
-                                row.confirmedDistinct
-                                  ? "DISTINCT"
-                                  : row.accountDuplicateEntryId
-                              }
-                              onValueChange={(value) =>
-                                updateRow(row, {
-                                  accountDuplicateEntryId:
-                                    value === "DISTINCT" ? "" : value,
-                                  confirmedDistinct: value === "DISTINCT",
-                                })
-                              }
-                            >
-                              <SelectTrigger
-                                aria-label={`Revisão da duplicidade da linha ${row.sourceRow}`}
-                              >
-                                <SelectValue placeholder="Escolher o que fazer" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {row.accountDuplicateCandidates
-                                  .filter(
-                                    (candidate) =>
-                                      !candidate.accountAlias.trim(),
-                                  )
-                                  .map((candidate) => (
-                                    <SelectItem
-                                      key={candidate.entryId}
-                                      value={candidate.entryId}
-                                    >
-                                      É a mesma movimentação sem conta
-                                      identificada
-                                    </SelectItem>
-                                  ))}
-                                <SelectItem value="DISTINCT">
-                                  É um movimento diferente
-                                </SelectItem>
-                              </SelectContent>
-                            </Select>
-                          )}
                         </label>
                       )}
                       {row.possibleDuplicate && duplicateWillBeIgnored(row) && (
