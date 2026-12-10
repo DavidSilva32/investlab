@@ -74,8 +74,10 @@ it("invalidates the owner’s review after a B3 confirmation", async () => {
       />
     </QueryClientProvider>,
   );
-  await user.click(screen.getByRole("button", { name: "Atualizar este mês" }));
-  await user.click(screen.getByRole("button", { name: "Arquivo da B3" }));
+  await user.click(screen.getByRole("button", { name: "Importações do mês" }));
+  await user.click(
+    screen.getByRole("button", { name: "Importar arquivo da B3" }),
+  );
   const importer = await screen.findByRole("dialog", { name: "Arquivo da B3" });
   await user.click(
     within(importer).getByRole("button", { name: "Confirmar B3 (um arquivo)" }),
@@ -90,6 +92,42 @@ it("invalidates the owner’s review after a B3 confirmation", async () => {
   });
 });
 
+it("loads monthly review only when explicitly expanded", async () => {
+  mocks.api.mockImplementation(async (url: string) =>
+    url.includes("month-evidence")
+      ? { bank: null, b3: null }
+      : { reviewedAt: null, changes: [], snapshot: "a".repeat(64) },
+  );
+  const client = new QueryClient();
+  const user = userEvent.setup();
+  render(
+    <QueryClientProvider client={client}>
+      <FinancialMonthlyUpdate
+        month="2026-11"
+        onBankImport={() => {}}
+        ownerScope="owner-ficticio"
+      />
+    </QueryClientProvider>,
+  );
+  await user.click(screen.getByRole("button", { name: "Importações do mês" }));
+  expect(
+    screen.queryByRole("button", { name: "Marcar como revisado" }),
+  ).toBeNull();
+  expect(
+    mocks.api.mock.calls.some(([url]) =>
+      String(url).includes("import-changes"),
+    ),
+  ).toBe(false);
+  await user.click(screen.getByText("Revisar importações"));
+  expect(
+    await screen.findByRole("button", { name: "Marcar como revisado" }),
+  ).toBeTruthy();
+  expect(
+    mocks.api.mock.calls.some(([url]) =>
+      String(url).includes("import-changes"),
+    ),
+  ).toBe(true);
+});
 describe("monthly source actions", () => {
   it("starts with bank, reports only dated signals and offers the optional B3 action", async () => {
     mocks.api
@@ -99,19 +137,23 @@ describe("monthly source actions", () => {
     const { user, client, openBank } = setup();
     expect(mocks.api).not.toHaveBeenCalled();
     await user.click(
-      screen.getByRole("button", { name: "Atualizar este mês" }),
+      screen.getByRole("button", { name: "Importações do mês" }),
     );
-    await screen.findAllByText("Sem confirmação para este mês.");
+    expect(screen.queryByText("Sem confirmação para este mês.")).toBeNull();
     expect(mocks.api.mock.calls[0][0]).toBe(
       "/api/financial-statement-import/month-evidence?month=2026-11",
     );
-    await user.click(screen.getByRole("button", { name: "Extrato do banco" }));
+    await user.click(
+      screen.getByRole("button", { name: "Importar extrato neste mês" }),
+    );
     expect(openBank).toHaveBeenCalledOnce();
     await client.invalidateQueries({ queryKey: queryKeys.finances.all });
-    expect(await screen.findByText("Próxima ação, se precisar.")).toBeTruthy();
+    expect(await screen.findByText("22/11/2026")).toBeTruthy();
     expect(screen.getByText("22/11/2026")).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: "Arquivo da B3" }));
+    await user.click(
+      screen.getByRole("button", { name: "Importar arquivo da B3" }),
+    );
     const dialog = await screen.findByRole("dialog", { name: "Arquivo da B3" });
     await user.click(
       within(dialog).getByRole("button", { name: "Confirmar B3 (um arquivo)" }),
@@ -127,10 +169,12 @@ describe("monthly source actions", () => {
     mocks.api.mockResolvedValueOnce({ bank: null, b3: sourceDate });
     const { user, openBank } = setup();
     await user.click(
-      screen.getByRole("button", { name: "Atualizar este mês" }),
+      screen.getByRole("button", { name: "Importações do mês" }),
     );
-    await screen.findByText("Próxima ação, se precisar.");
-    await user.click(screen.getByRole("button", { name: "Arquivo da B3" }));
+    await screen.findByText("22/11/2026");
+    await user.click(
+      screen.getByRole("button", { name: "Importar arquivo da B3" }),
+    );
     await user.click(
       within(await screen.findByRole("dialog")).getByRole("button", {
         name: "Voltar ao mês",
@@ -138,17 +182,17 @@ describe("monthly source actions", () => {
     );
     expect(screen.getAllByText("22/11/2026")).toHaveLength(1);
     expect(mocks.api).toHaveBeenCalledTimes(1);
-    await user.click(screen.getByRole("button", { name: "Extrato do banco" }));
+    await user.click(
+      screen.getByRole("button", { name: "Importar extrato neste mês" }),
+    );
     expect(openBank).toHaveBeenCalledOnce();
     cleanup();
     mocks.api.mockResolvedValueOnce({ bank: null, b3: null });
     const next = setup("2026-12");
     await next.user.click(
-      screen.getByRole("button", { name: "Atualizar este mês" }),
+      screen.getByRole("button", { name: "Importações do mês" }),
     );
-    expect(
-      await screen.findAllByText("Sem confirmação para este mês."),
-    ).toHaveLength(2);
+    expect(screen.queryByText("Sem confirmação para este mês.")).toBeNull();
     expect(screen.queryByText("22/11/2026")).toBeNull();
   });
 
@@ -164,21 +208,21 @@ describe("monthly source actions", () => {
       .mockResolvedValueOnce({ bank: null, b3: null });
     const { user, openBank } = setup();
     await user.click(
-      screen.getByRole("button", { name: "Atualizar este mês" }),
+      screen.getByRole("button", { name: "Importações do mês" }),
     );
     expect(screen.getByText("Conferindo importações…")).toBeTruthy();
     reject(new Error("invalid"));
     expect(
       await screen.findByText(
-        "Não foi possível conferir as importações deste mês.",
+        "Não deu para conferir o histórico. Você ainda pode importar.",
       ),
     ).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Extrato do banco" }));
+    await user.click(
+      screen.getByRole("button", { name: "Importar extrato neste mês" }),
+    );
     expect(openBank).toHaveBeenCalledOnce();
     await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
-    expect(
-      await screen.findAllByText("Sem confirmação para este mês."),
-    ).toHaveLength(2);
+    expect(screen.queryByText("Sem confirmação para este mês.")).toBeNull();
   });
 });
 

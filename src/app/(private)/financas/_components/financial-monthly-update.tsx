@@ -38,6 +38,7 @@ export function FinancialMonthlyUpdate({
 }) {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [b3Open, setB3Open] = useState(false);
   const evidence = useQuery({
     queryKey: [...queryKeys.finances.all, "month-import-evidence", month],
@@ -50,18 +51,15 @@ export function FinancialMonthlyUpdate({
       ),
     enabled: open,
   });
-  const missing =
-    evidence.data?.bank && !evidence.data.b3
-      ? "b3"
-      : evidence.data?.b3 && !evidence.data.bank
-        ? "bank"
-        : null;
-
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className="space-y-2">
+    <Collapsible
+      open={open}
+      onOpenChange={setOpen}
+      className="max-w-full space-y-2 data-[state=open]:w-full"
+    >
       <CollapsibleTrigger asChild>
         <Button type="button" variant="outline" className="min-h-11">
-          Atualizar este mês
+          Importações do mês
         </Button>
       </CollapsibleTrigger>
       <CollapsibleContent className="space-y-3">
@@ -73,7 +71,7 @@ export function FinancialMonthlyUpdate({
         {evidence.isError && (
           <div className="space-y-1">
             <p role="status" className="text-sm">
-              Não foi possível conferir as importações deste mês.
+              Não deu para conferir o histórico. Você ainda pode importar.
             </p>
             <Button
               type="button"
@@ -89,12 +87,12 @@ export function FinancialMonthlyUpdate({
             [
               {
                 key: "bank",
-                label: "Extrato do banco",
+                label: "Importar extrato neste mês",
                 openImport: onBankImport,
               },
               {
                 key: "b3",
-                label: "Arquivo da B3",
+                label: "Importar arquivo da B3",
                 openImport: () => setB3Open(true),
               },
             ] as const
@@ -104,7 +102,7 @@ export function FinancialMonthlyUpdate({
               <li key={key} className="min-w-0 space-y-1 rounded-lg border p-2">
                 <Button
                   type="button"
-                  variant={missing === key ? "default" : "outline"}
+                  variant="outline"
                   className="min-h-11 max-w-full"
                   onClick={openImport}
                 >
@@ -117,27 +115,27 @@ export function FinancialMonthlyUpdate({
                       {dateLabel.format(new Date(date))}
                     </time>
                   </p>
-                ) : (
-                  evidence.isSuccess && (
-                    <p className="text-sm text-muted-foreground">
-                      {missing === key
-                        ? "Próxima ação, se precisar."
-                        : "Sem confirmação para este mês."}
-                    </p>
-                  )
-                )}
+                ) : null}
               </li>
             );
           })}
         </ul>
         {ownerScope && (
-          <>
-            <MonthlyImportReview
-              month={month}
-              ownerScope={ownerScope}
-              open={open}
-            />
-          </>
+          <details
+            className="min-w-0 rounded-lg border"
+            onToggle={(event) => setReviewOpen(event.currentTarget.open)}
+          >
+            <summary className="min-h-11 cursor-pointer p-3 text-sm font-medium">
+              Revisar importações
+            </summary>
+            {reviewOpen && (
+              <MonthlyImportReview
+                month={month}
+                ownerScope={ownerScope}
+                open={open}
+              />
+            )}
+          </details>
         )}
         <Sheet open={b3Open} onOpenChange={setB3Open}>
           <SheetContent className="flex max-h-dvh w-full flex-col sm:max-w-4xl">
