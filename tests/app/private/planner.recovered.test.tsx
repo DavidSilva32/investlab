@@ -134,17 +134,25 @@ afterEach(() => {
 });
 describe("Área do Planejador", () => {
   it("leads with an authorized client meeting and opens the right ficha", async () => {
-    const meetingDate = new Intl.DateTimeFormat("sv-SE", {
+    const formatDate = new Intl.DateTimeFormat("sv-SE", {
       timeZone: "America/Sao_Paulo",
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
-    }).format(new Date());
+    });
+    const meetingDate = formatDate.format(new Date());
+    const upcoming = formatDate.format(new Date(Date.now() + 86_400_000));
     mockApi({
       ...base,
       own: [
         { ...one, id: "other", email: "sem-data@example.test" },
         { ...waiting, meetingDate },
+        {
+          ...one,
+          id: "upcoming",
+          email: "amanha@example.test",
+          meetingDate: upcoming,
+        },
         { ...one, meetingDate },
       ],
     });
@@ -152,6 +160,7 @@ describe("Área do Planejador", () => {
     renderDesk();
     const priority = await screen.findByText("Reunião hoje");
     const row = within(priority.parentElement as HTMLElement);
+    expect(screen.getByText(/Reunião próxima ·/)).toBeTruthy();
     expect(row.getByText(one.email)).toBeTruthy();
     const openButtons = screen.getAllByRole("button", { name: "Abrir ficha" });
     expect(openButtons[0]).toBe(
