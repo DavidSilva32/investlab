@@ -37,7 +37,7 @@ const connectionSteps = [
   {
     title: "Escolha OAuth e autorize",
     description:
-      "Para só consultar, mantenha a configuração padrão. Para cadastrar ou editar, solicite mcp:read e mcp:write nas opções de escopo, se disponíveis, e confira se a tela de autorização do InvestLab mostra a permissão de alteração. Se já conectou só para leitura, reautorize a conexão e atualize a lista de ferramentas no ChatGPT. Se o cliente não oferecer escrita, mantenha a conexão para consulta.",
+      "Para só consultar, mantenha a configuração padrão. Para cadastrar ou editar, atualize a lista de ferramentas no ChatGPT e escolha a ação desejada. Se a conexão estiver só para leitura, a ação vai pedir a permissão de alteração no InvestLab antes de prosseguir. Se o cliente não oferecer escrita, mantenha a conexão para consulta.",
   },
 ];
 
