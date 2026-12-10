@@ -247,6 +247,7 @@ export function FinancialStatementImportDialog({
   const receiptExpiry = useRef<number | undefined>(undefined);
   const receiptHeading = useRef<HTMLHeadingElement>(null);
   const [receipt, setReceipt] = useState<StatementImportReceipt | null>(null);
+  const [deferredCount, setDeferredCount] = useState(0);
   const [selectedReviewMonth, setSelectedReviewMonth] = useState<string>();
   const importedMonths = Object.keys(receipt?.entriesByMonth ?? {}).sort();
   const reviewMonth = selectedReviewMonth ?? importedMonths.at(-1);
@@ -266,7 +267,7 @@ export function FinancialStatementImportDialog({
   const [accountChoice, setAccountChoice] = useState("unknown");
   const [accountOptionsOpen, setAccountOptionsOpen] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
-  const [linkLegacyDuplicates, setLinkLegacyDuplicates] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [confirmationError, setConfirmationError] = useState<string | null>(
@@ -304,26 +305,9 @@ export function FinancialStatementImportDialog({
           normalizeAccountLabel(alias) === normalizeAccountLabel(accountAlias),
       ),
     );
-  const legacyDuplicateCandidate = (row: ReviewRow) =>
-    row.possibleDuplicate && row.manualDuplicateCandidates.length === 0
-      ? row.accountDuplicateCandidates.find(
-          (candidate) =>
-            !candidate.accountAlias.trim() &&
-            !row.otherPossibleDuplicateAccountAliases.some(
-              (alias) =>
-                alias.trim() &&
-                alias.trim().toLocaleLowerCase("pt-BR") !==
-                  accountAlias.trim().toLocaleLowerCase("pt-BR"),
-            ),
-        )
-      : undefined;
-  const batchDuplicateEntryId = (row: ReviewRow) =>
-    linkLegacyDuplicates ? (legacyDuplicateCandidate(row)?.entryId ?? "") : "";
-  const selectedAccountDuplicateEntryId = (row: ReviewRow) =>
-    row.accountDuplicateEntryId || batchDuplicateEntryId(row);
   const requiresDuplicateReview = (row: ReviewRow) =>
     row.possibleDuplicate &&
-    !selectedAccountDuplicateEntryId(row) &&
+    !row.accountDuplicateEntryId &&
     (!accountAlias.trim() ||
       row.possibleDuplicateAccountAliases.some((alias) => !alias.trim()) ||
       row.otherPossibleDuplicateAccountAliases.some((alias) => !alias.trim()));
@@ -331,59 +315,49 @@ export function FinancialStatementImportDialog({
     row.manualDuplicateCandidates.length > 0 &&
     !row.manualDuplicateEntryId &&
     !row.confirmedDistinct;
-  const legacyDuplicateRows = accountAlias.trim()
-    ? includedRows.filter((row) => legacyDuplicateCandidate(row))
-    : [];
-  const invalidIncluded = includedRows.some(
-    (row) =>
-      row.errors.length ||
-      !row.kind ||
-      !row.actualDate ||
-      !row.amount ||
-      (!row.categoryId &&
-        !row.alreadyImported &&
-        !row.manualDuplicateEntryId &&
-        !selectedAccountDuplicateEntryId(row) &&
-        !matchesSelectedAccount(row)) ||
-      (requiresDuplicateReview(row) &&
-        !row.confirmedDistinct &&
-        !row.accountDuplicateEntryId) ||
-      (Boolean(selectedAccountDuplicateEntryId(row)) && !accountAlias.trim()) ||
-      (row.manualDuplicateCandidates.length > 0 &&
-        !row.manualDuplicateEntryId &&
-        !row.confirmedDistinct) ||
-      missingNewAccountLabel,
-  );
+  const needsResolution = (row: ReviewRow) =>
+    row.errors.length > 0 ||
+    !row.kind ||
+    !row.actualDate ||
+    !row.amount ||
+    (!row.categoryId &&
+      !row.alreadyImported &&
+      !row.manualDuplicateEntryId &&
+      !row.accountDuplicateEntryId &&
+      !matchesSelectedAccount(row)) ||
+    (requiresDuplicateReview(row) && !row.confirmedDistinct) ||
+    (Boolean(row.accountDuplicateEntryId) && !accountAlias.trim()) ||
+    hasUnresolvedManualDuplicate(row);
+  const confirmableRows = includedRows.filter((row) => !needsResolution(row));
   const ignoredRows = includedRows.filter((row) =>
     isStatementImportRowIgnored({
       alreadyImported: row.alreadyImported,
       hasUnresolvedManualDuplicate: hasUnresolvedManualDuplicate(row),
       manualDuplicateEntryId: row.manualDuplicateEntryId,
-      accountDuplicateEntryId: selectedAccountDuplicateEntryId(row),
+      accountDuplicateEntryId: row.accountDuplicateEntryId,
       matchesSelectedAccount: matchesSelectedAccount(row),
     }),
   );
-  const pendingReviewRows = includedRows.filter(
+  const pendingReviewRows = reviewRows.filter(
     (row) =>
-      !ignoredRows.includes(row) &&
-      (row.errors.length > 0 ||
-        (!row.categoryId && !row.alreadyImported) ||
-        (requiresDuplicateReview(row) &&
-          !row.confirmedDistinct &&
-          !row.accountDuplicateEntryId) ||
-        (row.manualDuplicateCandidates.length > 0 &&
-          !row.manualDuplicateEntryId &&
-          !row.confirmedDistinct) ||
-        row.reversalReview),
+      !row.alreadyImported &&
+      (row.included || row.errors.length > 0) &&
+      needsResolution(row),
   );
-  const needsAccountComparison =
-    accountChoice === "unknown" &&
-    pendingReviewRows.some((row) => requiresDuplicateReview(row));
-  const importableCount = Math.max(
-    0,
-    includedRows.length - ignoredRows.length - pendingReviewRows.length,
+  const importableCount = confirmableRows.filter(
+    (row) => !ignoredRows.includes(row),
+  ).length;
+  const hasExplicitAssociation = confirmableRows.some(
+    (row) =>
+      row.accountDuplicateEntryId ||
+      row.manualDuplicateEntryId ||
+      matchesSelectedAccount(row),
   );
-  const ignoredCount = ignoredRows.length;
+  const zeroReadyMessage = pendingReviewRows.length
+    ? "Nenhum pronto. Confira os lançamentos sinalizados."
+    : reviewRows.every((row) => row.alreadyImported)
+      ? "Este extrato já foi importado."
+      : "Nenhum lançamento novo selecionado.";
   const editableRows = reviewRows.filter((row) => !row.alreadyImported);
   const alreadyImportedRows = reviewRows.filter((row) => row.alreadyImported);
   // Capture the initial review scope so a field doesn't disappear while editing.
@@ -407,15 +381,12 @@ export function FinancialStatementImportDialog({
         ...rowsForReview.filter((row) => !actionableIds.has(row.sourceRow)),
       ];
   const visibleRows = orderedRows.slice(0, rowLimit);
-  const savedCategoryCount = editableRows.filter(
-    (row) => row.categorySource === "saved",
-  ).length;
   const duplicateWillBeIgnored = (row: ReviewRow) =>
     isStatementImportRowIgnored({
       alreadyImported: row.alreadyImported,
       hasUnresolvedManualDuplicate: hasUnresolvedManualDuplicate(row),
       manualDuplicateEntryId: row.manualDuplicateEntryId,
-      accountDuplicateEntryId: selectedAccountDuplicateEntryId(row),
+      accountDuplicateEntryId: row.accountDuplicateEntryId,
       matchesSelectedAccount: matchesSelectedAccount(row),
     });
   const activeCategories = categories.filter((category) => category.active);
@@ -424,6 +395,7 @@ export function FinancialStatementImportDialog({
     receiptStatement.current = undefined;
     window.clearTimeout(receiptExpiry.current);
     setReceipt(null);
+    setDeferredCount(0);
     setFile(null);
     setSizeError(false);
     setPreviewError(null);
@@ -433,9 +405,10 @@ export function FinancialStatementImportDialog({
     setRememberCategories(true);
     setAccountAlias("");
     setAccountChoice("unknown");
-    setLinkLegacyDuplicates(false);
+
     setLoading(false);
     setConfirmationError(null);
+    setReviewOpen(false);
     setShowAllRows(false);
     setRowLimit(8);
   };
@@ -509,7 +482,13 @@ export function FinancialStatementImportDialog({
   };
 
   const confirm = async (selectedPreview: PreviewResponse) => {
-    if (confirmingRequest.current) return;
+    if (
+      confirmingRequest.current ||
+      loading ||
+      missingNewAccountLabel ||
+      (!importableCount && !hasExplicitAssociation)
+    )
+      return;
     confirmingRequest.current = true;
     const generation = requestGeneration.current;
     setConfirming(true);
@@ -526,14 +505,13 @@ export function FinancialStatementImportDialog({
             declaredPeriod: selectedPreview.declaredPeriod ?? null,
             accountAlias: accountAlias.trim() || null,
             rememberCategories,
-            rows: includedRows.map((row) => ({
+            rows: confirmableRows.map((row) => ({
               sourceRow: row.sourceRow,
               kind: row.kind,
               description: row.description.trim(),
               categoryId: row.categoryId || null,
               manualDuplicateEntryId: row.manualDuplicateEntryId || null,
-              accountDuplicateEntryId:
-                selectedAccountDuplicateEntryId(row) || null,
+              accountDuplicateEntryId: row.accountDuplicateEntryId || null,
               confirmedDistinct: row.confirmedDistinct,
               actualDate: toIsoDate(row.actualDate),
               actualAmount: Number(String(row.amount).replace(",", ".")),
@@ -563,6 +541,7 @@ export function FinancialStatementImportDialog({
         onImported(statement);
       } else onImported();
       setSelectedReviewMonth(undefined);
+      setDeferredCount(pendingReviewRows.length);
       setReceipt(result);
     } catch (caught) {
       setConfirmationError(
@@ -698,6 +677,12 @@ export function FinancialStatementImportDialog({
               </div>
               {renderMonthSummary(reviewMonth)}
             </section>
+          )}
+          {deferredCount > 0 && (
+            <p className="text-sm text-muted-foreground">
+              Para conferir os lançamentos que ficaram de fora, envie o mesmo
+              extrato novamente.
+            </p>
           )}
           <dl className="divide-y rounded-lg border px-4 text-sm">
             <div className="flex items-center justify-between gap-4 py-3">
@@ -872,30 +857,18 @@ export function FinancialStatementImportDialog({
           {reviewRows.length > 0 && (
             <section className="space-y-3">
               <div className="space-y-2">
-                {needsAccountComparison && (
-                  <p role="status" className="text-sm text-muted-foreground">
-                    Alguns lançamentos parecem repetidos. Compare com uma conta
-                    já usada ou confira as linhas sinalizadas.
-                  </p>
-                )}
                 {!accountOptionsOpen && (
                   <Button
                     type="button"
-                    variant={needsAccountComparison ? "outline" : "ghost"}
+                    variant="ghost"
                     size="sm"
                     onClick={() => setAccountOptionsOpen(true)}
                   >
-                    {needsAccountComparison
-                      ? "Comparar com importações anteriores"
-                      : "Vincular a uma conta (opcional)"}
+                    Vincular a uma conta (opcional)
                   </Button>
                 )}
                 {accountOptionsOpen && (
                   <>
-                    <p className="text-xs text-muted-foreground">
-                      O banco indica o formato do arquivo. O vínculo indica qual
-                      conta usar para conferir lançamentos repetidos.
-                    </p>
                     <label className="block space-y-1 text-sm">
                       Conta para comparação
                       <Select
@@ -909,7 +882,6 @@ export function FinancialStatementImportDialog({
                                 ? suggestedAlias
                                 : "",
                           );
-                          setLinkLegacyDuplicates(false);
                         }}
                       >
                         <SelectTrigger aria-label="Conta para comparação">
@@ -942,7 +914,6 @@ export function FinancialStatementImportDialog({
                           value={accountAlias}
                           onChange={(event) => {
                             setAccountAlias(event.target.value);
-                            setLinkLegacyDuplicates(false);
                           }}
                           maxLength={80}
                           placeholder="Ex.: Conta principal"
@@ -959,119 +930,393 @@ export function FinancialStatementImportDialog({
                   </>
                 )}
               </div>
-              {legacyDuplicateRows.length > 0 && (
-                <label className="flex cursor-pointer items-start gap-2 rounded-md border p-3 text-sm">
-                  <Checkbox
-                    checked={linkLegacyDuplicates}
-                    onCheckedChange={(checked) =>
-                      setLinkLegacyDuplicates(checked === true)
-                    }
-                    aria-label="Vincular lançamentos antigos a esta conta"
-                  />
-                  <span>
-                    Vincular e ignorar {legacyDuplicateRows.length}{" "}
-                    {legacyDuplicateRows.length === 1
-                      ? "movimentação antiga"
-                      : "movimentações antigas"}{" "}
-                    com os mesmos dados desta conta
-                  </span>
-                </label>
+              {!reviewOpen && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setReviewOpen(true)}
+                >
+                  {pendingReviewRows.length
+                    ? "Revisar lançamentos"
+                    : "Ver lançamentos"}
+                </Button>
               )}
-              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <p role="status" aria-live="polite">
-                  {missingNewAccountLabel
-                    ? "Informe um nome para reconhecer a nova conta e continuar."
-                    : `${importableCount} para importar · ${ignoredCount} associados ou ignorados · ${pendingReviewRows.length} para revisar`}
-                </p>
-                {linkLegacyDuplicates && legacyDuplicateRows.length > 0 && (
-                  <p>{legacyDuplicateRows.length} repetições serão ignoradas</p>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/20 p-3">
-                <div className="text-xs text-muted-foreground">
-                  <p className="text-sm font-medium text-foreground">
-                    {showingAllRows
-                      ? `Todas as linhas (${reviewRows.length})`
-                      : `Foco na revisão (${exceptionRows.length} de ${reviewRows.length} linhas)`}
-                  </p>
-                  {savedCategoryCount > 0 && (
-                    <p>Categorias lembradas aplicadas: {savedCategoryCount}.</p>
+              {reviewOpen && (
+                <div
+                  className="space-y-3"
+                  id="statement-import-review"
+                  data-testid="statement-import-review"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/20 p-3">
+                    <div className="text-xs text-muted-foreground">
+                      <p className="text-sm font-medium text-foreground">
+                        {showingAllRows
+                          ? `Todas as linhas (${reviewRows.length})`
+                          : `Foco na revisão (${exceptionRows.length} de ${reviewRows.length} linhas)`}
+                      </p>
+                    </div>
+                    {canFocusReview && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setShowAllRows((all) => !all);
+                          setRowLimit(8);
+                        }}
+                      >
+                        {showingAllRows
+                          ? "Voltar à revisão"
+                          : "Ver todas as linhas"}
+                      </Button>
+                    )}
+                  </div>
+                  {showingAllRows && alreadyImportedRows.length > 0 && (
+                    <Collapsible className="rounded-md border text-sm">
+                      <CollapsibleTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="group min-h-11 w-full justify-between px-3"
+                        >
+                          Linhas já importadas ({alreadyImportedRows.length})
+                          <ChevronDown
+                            aria-hidden="true"
+                            className="transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none"
+                          />
+                        </Button>
+                      </CollapsibleTrigger>
+                      <CollapsibleContent>
+                        <ul className="max-h-32 list-disc space-y-1 overflow-y-auto px-3 pb-3 pl-7 text-xs text-muted-foreground">
+                          {alreadyImportedRows.map((row) => (
+                            <li key={row.sourceRow} className="break-words">
+                              Linha {row.sourceRow}: {row.description}
+                            </li>
+                          ))}
+                        </ul>
+                      </CollapsibleContent>
+                    </Collapsible>
                   )}
-                </div>
-                {canFocusReview && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setShowAllRows((all) => !all);
-                      setRowLimit(8);
-                    }}
-                  >
-                    {showingAllRows
-                      ? "Voltar à revisão"
-                      : "Ver todas as linhas"}
-                  </Button>
-                )}
-              </div>
-              {showingAllRows && alreadyImportedRows.length > 0 && (
-                <Collapsible className="rounded-md border text-sm">
-                  <CollapsibleTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="group min-h-11 w-full justify-between px-3"
-                    >
-                      Linhas já importadas ({alreadyImportedRows.length})
-                      <ChevronDown
-                        aria-hidden="true"
-                        className="transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none"
-                      />
-                    </Button>
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    <ul className="max-h-32 list-disc space-y-1 overflow-y-auto px-3 pb-3 pl-7 text-xs text-muted-foreground">
-                      {alreadyImportedRows.map((row) => (
-                        <li key={row.sourceRow} className="break-words">
-                          Linha {row.sourceRow}: {row.description}
-                        </li>
-                      ))}
-                    </ul>
-                  </CollapsibleContent>
-                </Collapsible>
-              )}
-              <div className="hidden overflow-x-hidden rounded-md border xl:block">
-                <table className="w-full table-fixed text-sm">
-                  <thead className="sticky top-0 bg-muted">
-                    <tr>
-                      <th className="w-16 p-2 text-left font-medium">
-                        Importar
-                      </th>
-                      <th className="w-[22%] p-2 text-left font-medium">
-                        Descrição
-                      </th>
-                      <th className="w-28 p-2 text-left font-medium">Tipo</th>
-                      <th className="w-28 p-2 text-left font-medium">Data</th>
-                      <th className="w-28 p-2 text-left font-medium">Valor</th>
-                      <th className="w-36 p-2 text-left font-medium">
-                        Categoria
-                      </th>
-                      <th className="p-2 text-left font-medium">Revisão</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+                  <div className="hidden overflow-x-hidden rounded-md border xl:block">
+                    <table className="w-full table-fixed text-sm">
+                      <thead className="sticky top-0 bg-muted">
+                        <tr>
+                          <th className="w-16 p-2 text-left font-medium">
+                            Importar
+                          </th>
+                          <th className="w-[22%] p-2 text-left font-medium">
+                            Descrição
+                          </th>
+                          <th className="w-28 p-2 text-left font-medium">
+                            Tipo
+                          </th>
+                          <th className="w-28 p-2 text-left font-medium">
+                            Data
+                          </th>
+                          <th className="w-28 p-2 text-left font-medium">
+                            Valor
+                          </th>
+                          <th className="w-36 p-2 text-left font-medium">
+                            Categoria
+                          </th>
+                          <th className="p-2 text-left font-medium">Revisão</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {visibleRows.map((row) => {
+                          const rowErrors = [...row.errors];
+                          if (
+                            row.included &&
+                            !row.categoryId &&
+                            !row.manualDuplicateEntryId &&
+                            !row.accountDuplicateEntryId
+                          )
+                            rowErrors.push("Escolha uma categoria.");
+                          if (
+                            row.included &&
+                            row.accountDuplicateEntryId &&
+                            !accountAlias.trim()
+                          )
+                            rowErrors.push(
+                              "Informe a conta deste extrato para vincular a movimentação.",
+                            );
+                          const compatibleCategories = activeCategories.filter(
+                            (category) => category.kind === row.kind,
+                          );
+                          return (
+                            <tr
+                              key={row.sourceRow}
+                              className="border-t align-top"
+                            >
+                              <td className="p-2">
+                                <Checkbox
+                                  checked={row.included}
+                                  onCheckedChange={(checked) =>
+                                    updateRow(row, {
+                                      included: checked === true,
+                                    })
+                                  }
+                                  aria-label={`Importar linha ${row.sourceRow}`}
+                                />
+                              </td>
+                              <td className="p-2">
+                                <Input
+                                  value={row.description}
+                                  onChange={(event) => {
+                                    const description = event.target.value;
+                                    updateRow(row, {
+                                      description,
+                                      errors:
+                                        description.trim() &&
+                                        description.length <= 120
+                                          ? row.errors.filter(
+                                              (message) =>
+                                                message !==
+                                                  "Informe a descrição." &&
+                                                message !==
+                                                  "A descrição deve ter até 120 caracteres.",
+                                            )
+                                          : row.errors,
+                                    });
+                                  }}
+                                  aria-label={`Descrição da linha ${row.sourceRow}`}
+                                />
+                              </td>
+                              <td className="p-2">
+                                <Select
+                                  value={row.kind ?? ""}
+                                  onValueChange={(value: Kind) =>
+                                    updateRow(row, {
+                                      kind: value,
+                                      errors: row.errors.filter(
+                                        (message) =>
+                                          !message.includes(
+                                            "débito ou crédito",
+                                          ) &&
+                                          !message.includes(
+                                            "débito e crédito",
+                                          ) &&
+                                          !message.includes(
+                                            "tipo deste lançamento",
+                                          ) &&
+                                          !message.includes(
+                                            "pode ser pagamento de fatura",
+                                          ),
+                                      ),
+                                    })
+                                  }
+                                >
+                                  <SelectTrigger
+                                    aria-label={`Tipo da linha ${row.sourceRow}`}
+                                  >
+                                    <SelectValue placeholder="Tipo" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="INCOME">
+                                      Entrada
+                                    </SelectItem>
+                                    <SelectItem value="EXPENSE">
+                                      Saída
+                                    </SelectItem>
+                                  </SelectContent>
+                                </Select>
+                              </td>
+                              <td className="p-2">
+                                <Input
+                                  value={formatDateForDisplay(row.actualDate)}
+                                  placeholder="dd/mm/aaaa"
+                                  onChange={(event) =>
+                                    updateDate(row, event.target.value)
+                                  }
+                                  aria-label={`Data da linha ${row.sourceRow}`}
+                                />
+                              </td>
+                              <td className="p-2">
+                                <Input
+                                  inputMode="decimal"
+                                  value={
+                                    row.amount === null
+                                      ? ""
+                                      : String(row.amount)
+                                  }
+                                  onChange={(event) => {
+                                    const value = Number(
+                                      event.target.value.replace(",", "."),
+                                    );
+                                    const amount =
+                                      event.target.value === "" ||
+                                      !Number.isFinite(value) ||
+                                      value <= 0
+                                        ? null
+                                        : Math.round(value * 100) / 100;
+                                    updateRow(row, {
+                                      amount,
+                                      errors: amount
+                                        ? row.errors.filter((message) =>
+                                            message.startsWith(
+                                              "Confira os valores de débito",
+                                            ) ||
+                                            message.startsWith(
+                                              "Confira o valor",
+                                            ) ||
+                                            message.startsWith(
+                                              "O valor precisa",
+                                            )
+                                              ? false
+                                              : true,
+                                          )
+                                        : row.errors,
+                                    });
+                                  }}
+                                  aria-label={`Valor da linha ${row.sourceRow}`}
+                                />
+                              </td>
+                              <td className="p-2">
+                                <FinancialCategoryPicker
+                                  label={`Categoria da linha ${row.sourceRow}`}
+                                  categories={compatibleCategories}
+                                  value={row.categoryId}
+                                  onValueChange={(value) =>
+                                    updateRow(row, { categoryId: value })
+                                  }
+                                  disabled={!row.kind}
+                                  placeholder="Selecione"
+                                />
+                                <PreviewReviewHints row={row} />
+                              </td>
+                              <td className="break-words p-2 text-xs">
+                                {row.possibleDuplicate &&
+                                  duplicateWillBeIgnored(row) && (
+                                    <p className="mb-2 font-medium text-muted-foreground">
+                                      Será ignorada como duplicidade.
+                                    </p>
+                                  )}
+                                {requiresDuplicateReview(row) && (
+                                  <div className="mb-2 space-y-1">
+                                    <p className="font-medium text-muted-foreground">
+                                      Possível repetição
+                                    </p>
+                                    {row.manualDuplicateCandidates.length ===
+                                      0 && (
+                                      <Select
+                                        value={
+                                          row.confirmedDistinct
+                                            ? "DISTINCT"
+                                            : row.accountDuplicateEntryId
+                                        }
+                                        onValueChange={(value) =>
+                                          updateRow(row, {
+                                            accountDuplicateEntryId:
+                                              value === "DISTINCT" ? "" : value,
+                                            confirmedDistinct:
+                                              value === "DISTINCT",
+                                          })
+                                        }
+                                      >
+                                        <SelectTrigger
+                                          aria-label={`Revisão da duplicidade da linha ${row.sourceRow}`}
+                                        >
+                                          <SelectValue placeholder="Revisar" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          {row.accountDuplicateCandidates
+                                            .filter(
+                                              (candidate) =>
+                                                !candidate.accountAlias.trim(),
+                                            )
+                                            .map((candidate) => (
+                                              <SelectItem
+                                                key={candidate.entryId}
+                                                value={candidate.entryId}
+                                              >
+                                                É a mesma movimentação sem conta
+                                                identificada
+                                              </SelectItem>
+                                            ))}
+                                          <SelectItem value="DISTINCT">
+                                            É um movimento diferente
+                                          </SelectItem>
+                                        </SelectContent>
+                                      </Select>
+                                    )}
+                                  </div>
+                                )}
+                                {row.manualDuplicateCandidates.length > 0 && (
+                                  <div className="mb-2 space-y-1">
+                                    <p className="font-medium text-muted-foreground">
+                                      Pode ser um movimento manual já
+                                      registrado.
+                                    </p>
+                                    <Select
+                                      value={
+                                        row.confirmedDistinct
+                                          ? "DISTINCT"
+                                          : row.manualDuplicateEntryId
+                                      }
+                                      onValueChange={(value) =>
+                                        updateRow(row, {
+                                          manualDuplicateEntryId:
+                                            value === "DISTINCT" ? "" : value,
+                                          confirmedDistinct:
+                                            value === "DISTINCT",
+                                        })
+                                      }
+                                    >
+                                      <SelectTrigger
+                                        aria-label={`Possível duplicidade da linha ${row.sourceRow}`}
+                                      >
+                                        <SelectValue placeholder="Revisar" />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        {row.manualDuplicateCandidates.map(
+                                          (candidate) => (
+                                            <SelectItem
+                                              key={candidate.id}
+                                              value={candidate.id}
+                                            >
+                                              É o mesmo: {candidate.description}
+                                            </SelectItem>
+                                          ),
+                                        )}
+                                        <SelectItem value="DISTINCT">
+                                          São movimentos diferentes
+                                        </SelectItem>
+                                      </SelectContent>
+                                    </Select>
+                                  </div>
+                                )}
+                                {row.reversalReview && (
+                                  <p className="mb-2 font-medium text-amber-700">
+                                    Possível estorno ou reembolso. Será salvo
+                                    para revisão, sem contar como renda.
+                                  </p>
+                                )}
+                                {rowErrors.map((message) => (
+                                  <p key={message} className="text-destructive">
+                                    {message}
+                                  </p>
+                                ))}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="space-y-2 overflow-x-hidden xl:hidden">
                     {visibleRows.map((row) => {
                       const rowErrors = [...row.errors];
                       if (
                         row.included &&
                         !row.categoryId &&
                         !row.manualDuplicateEntryId &&
-                        !selectedAccountDuplicateEntryId(row)
+                        !row.accountDuplicateEntryId
                       )
                         rowErrors.push("Escolha uma categoria.");
                       if (
                         row.included &&
-                        selectedAccountDuplicateEntryId(row) &&
+                        row.accountDuplicateEntryId &&
                         !accountAlias.trim()
                       )
                         rowErrors.push(
@@ -1081,8 +1326,11 @@ export function FinancialStatementImportDialog({
                         (category) => category.kind === row.kind,
                       );
                       return (
-                        <tr key={row.sourceRow} className="border-t align-top">
-                          <td className="p-2">
+                        <article
+                          key={row.sourceRow}
+                          className="min-w-0 space-y-3 rounded-md border p-3"
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
                             <Checkbox
                               checked={row.included}
                               onCheckedChange={(checked) =>
@@ -1092,8 +1340,58 @@ export function FinancialStatementImportDialog({
                               }
                               aria-label={`Importar linha ${row.sourceRow}`}
                             />
-                          </td>
-                          <td className="p-2">
+                            <p className="min-w-0 flex-1 text-sm font-medium">
+                              Linha {row.sourceRow}
+                            </p>
+                          </div>
+                          {requiresDuplicateReview(row) && (
+                            <label className="block space-y-1 text-xs text-muted-foreground">
+                              Possível repetição
+                              {row.manualDuplicateCandidates.length === 0 && (
+                                <Select
+                                  value={
+                                    row.confirmedDistinct
+                                      ? "DISTINCT"
+                                      : row.accountDuplicateEntryId
+                                  }
+                                  onValueChange={(value) =>
+                                    updateRow(row, {
+                                      accountDuplicateEntryId:
+                                        value === "DISTINCT" ? "" : value,
+                                      confirmedDistinct: value === "DISTINCT",
+                                    })
+                                  }
+                                >
+                                  <SelectTrigger
+                                    aria-label={`Revisão da duplicidade da linha ${row.sourceRow}`}
+                                  >
+                                    <SelectValue placeholder="Escolher ação" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {row.accountDuplicateCandidates
+                                      .filter(
+                                        (candidate) =>
+                                          !candidate.accountAlias.trim(),
+                                      )
+                                      .map((candidate) => (
+                                        <SelectItem
+                                          key={candidate.entryId}
+                                          value={candidate.entryId}
+                                        >
+                                          É a mesma movimentação sem conta
+                                          identificada
+                                        </SelectItem>
+                                      ))}
+                                    <SelectItem value="DISTINCT">
+                                      É um movimento diferente
+                                    </SelectItem>
+                                  </SelectContent>
+                                </Select>
+                              )}
+                            </label>
+                          )}
+                          <label className="block space-y-1 text-xs text-muted-foreground">
+                            Descrição
                             <Input
                               value={row.description}
                               onChange={(event) => {
@@ -1115,503 +1413,197 @@ export function FinancialStatementImportDialog({
                               }}
                               aria-label={`Descrição da linha ${row.sourceRow}`}
                             />
-                          </td>
-                          <td className="p-2">
-                            <Select
-                              value={row.kind ?? ""}
-                              onValueChange={(value: Kind) =>
-                                updateRow(row, {
-                                  kind: value,
-                                  errors: row.errors.filter(
-                                    (message) =>
-                                      !message.includes("débito ou crédito") &&
-                                      !message.includes("débito e crédito") &&
-                                      !message.includes(
-                                        "tipo deste lançamento",
-                                      ) &&
-                                      !message.includes(
-                                        "pode ser pagamento de fatura",
-                                      ),
-                                  ),
-                                })
-                              }
-                            >
-                              <SelectTrigger
-                                aria-label={`Tipo da linha ${row.sourceRow}`}
+                          </label>
+                          <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+                            <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
+                              Tipo
+                              <Select
+                                value={row.kind ?? ""}
+                                onValueChange={(value: Kind) =>
+                                  updateRow(row, {
+                                    kind: value,
+                                    errors: row.errors.filter(
+                                      (message) =>
+                                        !message.includes(
+                                          "débito ou crédito",
+                                        ) &&
+                                        !message.includes("débito e crédito") &&
+                                        !message.includes(
+                                          "tipo deste lançamento",
+                                        ) &&
+                                        !message.includes(
+                                          "pode ser pagamento de fatura",
+                                        ),
+                                    ),
+                                  })
+                                }
                               >
-                                <SelectValue placeholder="Tipo" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="INCOME">Entrada</SelectItem>
-                                <SelectItem value="EXPENSE">Saída</SelectItem>
-                              </SelectContent>
-                            </Select>
-                          </td>
-                          <td className="p-2">
-                            <Input
-                              value={formatDateForDisplay(row.actualDate)}
-                              placeholder="dd/mm/aaaa"
-                              onChange={(event) =>
-                                updateDate(row, event.target.value)
-                              }
-                              aria-label={`Data da linha ${row.sourceRow}`}
-                            />
-                          </td>
-                          <td className="p-2">
-                            <Input
-                              inputMode="decimal"
-                              value={
-                                row.amount === null ? "" : String(row.amount)
-                              }
-                              onChange={(event) => {
-                                const value = Number(
-                                  event.target.value.replace(",", "."),
-                                );
-                                const amount =
-                                  event.target.value === "" ||
-                                  !Number.isFinite(value) ||
-                                  value <= 0
-                                    ? null
-                                    : Math.round(value * 100) / 100;
-                                updateRow(row, {
-                                  amount,
-                                  errors: amount
-                                    ? row.errors.filter((message) =>
-                                        message.startsWith(
-                                          "Confira os valores de débito",
-                                        ) ||
-                                        message.startsWith("Confira o valor") ||
-                                        message.startsWith("O valor precisa")
-                                          ? false
-                                          : true,
-                                      )
-                                    : row.errors,
-                                });
-                              }}
-                              aria-label={`Valor da linha ${row.sourceRow}`}
-                            />
-                          </td>
-                          <td className="p-2">
-                            <FinancialCategoryPicker
-                              label={`Categoria da linha ${row.sourceRow}`}
-                              categories={compatibleCategories}
-                              value={row.categoryId}
-                              onValueChange={(value) =>
-                                updateRow(row, { categoryId: value })
-                              }
-                              disabled={!row.kind}
-                              placeholder="Selecione"
-                            />
-                            <PreviewReviewHints row={row} />
-                          </td>
-                          <td className="break-words p-2 text-xs">
-                            {row.possibleDuplicate &&
-                              duplicateWillBeIgnored(row) && (
-                                <p className="mb-2 font-medium text-muted-foreground">
-                                  Será ignorada como duplicidade.
-                                </p>
-                              )}
-                            {requiresDuplicateReview(row) && (
-                              <div className="mb-2 space-y-1">
-                                <p className="font-medium text-muted-foreground">
-                                  Possível repetição
-                                </p>
-                                {row.manualDuplicateCandidates.length === 0 && (
-                                  <Select
-                                    value={
-                                      row.confirmedDistinct
-                                        ? "DISTINCT"
-                                        : row.accountDuplicateEntryId
-                                    }
-                                    onValueChange={(value) =>
-                                      updateRow(row, {
-                                        accountDuplicateEntryId:
-                                          value === "DISTINCT" ? "" : value,
-                                        confirmedDistinct: value === "DISTINCT",
-                                      })
-                                    }
-                                  >
-                                    <SelectTrigger
-                                      aria-label={`Revisão da duplicidade da linha ${row.sourceRow}`}
-                                    >
-                                      <SelectValue placeholder="Revisar" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      {row.accountDuplicateCandidates
-                                        .filter(
-                                          (candidate) =>
-                                            !candidate.accountAlias.trim(),
-                                        )
-                                        .map((candidate) => (
-                                          <SelectItem
-                                            key={candidate.entryId}
-                                            value={candidate.entryId}
-                                          >
-                                            É a mesma movimentação sem conta
-                                            identificada
-                                          </SelectItem>
-                                        ))}
-                                      <SelectItem value="DISTINCT">
-                                        É um movimento diferente
-                                      </SelectItem>
-                                    </SelectContent>
-                                  </Select>
-                                )}
-                              </div>
-                            )}
-                            {row.manualDuplicateCandidates.length > 0 && (
-                              <div className="mb-2 space-y-1">
-                                <p className="font-medium text-muted-foreground">
-                                  Pode ser um movimento manual já registrado.
-                                </p>
-                                <Select
-                                  value={
-                                    row.confirmedDistinct
-                                      ? "DISTINCT"
-                                      : row.manualDuplicateEntryId
-                                  }
-                                  onValueChange={(value) =>
-                                    updateRow(row, {
-                                      manualDuplicateEntryId:
-                                        value === "DISTINCT" ? "" : value,
-                                      confirmedDistinct: value === "DISTINCT",
-                                    })
-                                  }
+                                <SelectTrigger
+                                  aria-label={`Tipo da linha ${row.sourceRow}`}
                                 >
-                                  <SelectTrigger
-                                    aria-label={`Possível duplicidade da linha ${row.sourceRow}`}
-                                  >
-                                    <SelectValue placeholder="Revisar" />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    {row.manualDuplicateCandidates.map(
-                                      (candidate) => (
-                                        <SelectItem
-                                          key={candidate.id}
-                                          value={candidate.id}
-                                        >
-                                          É o mesmo: {candidate.description}
-                                        </SelectItem>
-                                      ),
-                                    )}
-                                    <SelectItem value="DISTINCT">
-                                      São movimentos diferentes
-                                    </SelectItem>
-                                  </SelectContent>
-                                </Select>
-                              </div>
-                            )}
-                            {row.reversalReview && (
-                              <p className="mb-2 font-medium text-amber-700">
-                                Possível estorno ou reembolso. Será salvo para
-                                revisão, sem contar como renda.
+                                  <SelectValue placeholder="Tipo" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="INCOME">
+                                    Entrada
+                                  </SelectItem>
+                                  <SelectItem value="EXPENSE">Saída</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </label>
+                            <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
+                              Data
+                              <Input
+                                value={formatDateForDisplay(row.actualDate)}
+                                placeholder="dd/mm/aaaa"
+                                onChange={(event) =>
+                                  updateDate(row, event.target.value)
+                                }
+                                aria-label={`Data da linha ${row.sourceRow}`}
+                              />
+                            </label>
+                            <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
+                              Valor
+                              <Input
+                                inputMode="decimal"
+                                value={
+                                  row.amount === null ? "" : String(row.amount)
+                                }
+                                onChange={(event) => {
+                                  const value = Number(
+                                    event.target.value.replace(",", "."),
+                                  );
+                                  const amount =
+                                    event.target.value === "" ||
+                                    !Number.isFinite(value) ||
+                                    value <= 0
+                                      ? null
+                                      : Math.round(value * 100) / 100;
+                                  updateRow(row, {
+                                    amount,
+                                    errors: amount
+                                      ? row.errors.filter(
+                                          (message) =>
+                                            !message.startsWith(
+                                              "Confira os valores de débito",
+                                            ) &&
+                                            !message.startsWith(
+                                              "Confira o valor",
+                                            ) &&
+                                            !message.startsWith(
+                                              "O valor precisa",
+                                            ),
+                                        )
+                                      : row.errors,
+                                  });
+                                }}
+                                aria-label={`Valor da linha ${row.sourceRow}`}
+                              />
+                            </label>
+                            <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
+                              Categoria
+                              <FinancialCategoryPicker
+                                label={`Categoria da linha ${row.sourceRow}`}
+                                categories={compatibleCategories}
+                                value={row.categoryId}
+                                onValueChange={(value) =>
+                                  updateRow(row, { categoryId: value })
+                                }
+                                disabled={!row.kind}
+                                placeholder="Selecione"
+                              />
+                              <PreviewReviewHints row={row} />
+                            </label>
+                          </div>
+                          {row.manualDuplicateCandidates.length > 0 && (
+                            <label className="block space-y-1 text-xs text-muted-foreground">
+                              Possível duplicidade
+                              <Select
+                                value={
+                                  row.confirmedDistinct
+                                    ? "DISTINCT"
+                                    : row.manualDuplicateEntryId
+                                }
+                                onValueChange={(value) =>
+                                  updateRow(row, {
+                                    manualDuplicateEntryId:
+                                      value === "DISTINCT" ? "" : value,
+                                    confirmedDistinct: value === "DISTINCT",
+                                  })
+                                }
+                              >
+                                <SelectTrigger
+                                  aria-label={`Possível duplicidade da linha ${row.sourceRow}`}
+                                >
+                                  <SelectValue placeholder="Revise esta possibilidade" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {row.manualDuplicateCandidates.map(
+                                    (candidate) => (
+                                      <SelectItem
+                                        key={candidate.id}
+                                        value={candidate.id}
+                                      >
+                                        É o mesmo: {candidate.description}
+                                      </SelectItem>
+                                    ),
+                                  )}
+                                  <SelectItem value="DISTINCT">
+                                    São movimentos diferentes
+                                  </SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </label>
+                          )}
+                          {row.possibleDuplicate &&
+                            duplicateWillBeIgnored(row) && (
+                              <p className="mb-2 font-medium text-muted-foreground">
+                                Será ignorada como duplicidade.
                               </p>
                             )}
-                            {rowErrors.map((message) => (
-                              <p key={message} className="text-destructive">
-                                {message}
-                              </p>
-                            ))}
-                          </td>
-                        </tr>
+                          {rowErrors.map((message) => (
+                            <p
+                              key={message}
+                              className="text-xs text-destructive"
+                            >
+                              {message}
+                            </p>
+                          ))}
+                          {row.reversalReview && (
+                            <p className="text-xs font-medium text-amber-700">
+                              Possível estorno/reembolso. Não será renda até ser
+                              conferido.
+                            </p>
+                          )}
+                        </article>
                       );
                     })}
-                  </tbody>
-                </table>
-              </div>
-              <div className="space-y-2 overflow-x-hidden xl:hidden">
-                {visibleRows.map((row) => {
-                  const rowErrors = [...row.errors];
-                  if (
-                    row.included &&
-                    !row.categoryId &&
-                    !row.manualDuplicateEntryId &&
-                    !selectedAccountDuplicateEntryId(row)
-                  )
-                    rowErrors.push("Escolha uma categoria.");
-                  if (
-                    row.included &&
-                    selectedAccountDuplicateEntryId(row) &&
-                    !accountAlias.trim()
-                  )
-                    rowErrors.push(
-                      "Informe a conta deste extrato para vincular a movimentação.",
-                    );
-                  const compatibleCategories = activeCategories.filter(
-                    (category) => category.kind === row.kind,
-                  );
-                  return (
-                    <article
-                      key={row.sourceRow}
-                      className="min-w-0 space-y-3 rounded-md border p-3"
+                  </div>
+                  {rowsForReview.length > rowLimit && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="min-h-11 w-full"
+                      onClick={() => setRowLimit((limit) => limit + 8)}
                     >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <Checkbox
-                          checked={row.included}
-                          onCheckedChange={(checked) =>
-                            updateRow(row, {
-                              included: checked === true,
-                            })
-                          }
-                          aria-label={`Importar linha ${row.sourceRow}`}
-                        />
-                        <p className="min-w-0 flex-1 text-sm font-medium">
-                          Linha {row.sourceRow}
-                        </p>
-                      </div>
-                      {requiresDuplicateReview(row) && (
-                        <label className="block space-y-1 text-xs text-muted-foreground">
-                          Possível repetição
-                          {row.manualDuplicateCandidates.length === 0 && (
-                            <Select
-                              value={
-                                row.confirmedDistinct
-                                  ? "DISTINCT"
-                                  : row.accountDuplicateEntryId
-                              }
-                              onValueChange={(value) =>
-                                updateRow(row, {
-                                  accountDuplicateEntryId:
-                                    value === "DISTINCT" ? "" : value,
-                                  confirmedDistinct: value === "DISTINCT",
-                                })
-                              }
-                            >
-                              <SelectTrigger
-                                aria-label={`Revisão da duplicidade da linha ${row.sourceRow}`}
-                              >
-                                <SelectValue placeholder="Escolher ação" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {row.accountDuplicateCandidates
-                                  .filter(
-                                    (candidate) =>
-                                      !candidate.accountAlias.trim(),
-                                  )
-                                  .map((candidate) => (
-                                    <SelectItem
-                                      key={candidate.entryId}
-                                      value={candidate.entryId}
-                                    >
-                                      É a mesma movimentação sem conta
-                                      identificada
-                                    </SelectItem>
-                                  ))}
-                                <SelectItem value="DISTINCT">
-                                  É um movimento diferente
-                                </SelectItem>
-                              </SelectContent>
-                            </Select>
-                          )}
-                        </label>
-                      )}
-                      <label className="block space-y-1 text-xs text-muted-foreground">
-                        Descrição
-                        <Input
-                          value={row.description}
-                          onChange={(event) => {
-                            const description = event.target.value;
-                            updateRow(row, {
-                              description,
-                              errors:
-                                description.trim() && description.length <= 120
-                                  ? row.errors.filter(
-                                      (message) =>
-                                        message !== "Informe a descrição." &&
-                                        message !==
-                                          "A descrição deve ter até 120 caracteres.",
-                                    )
-                                  : row.errors,
-                            });
-                          }}
-                          aria-label={`Descrição da linha ${row.sourceRow}`}
-                        />
-                      </label>
-                      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-                        <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
-                          Tipo
-                          <Select
-                            value={row.kind ?? ""}
-                            onValueChange={(value: Kind) =>
-                              updateRow(row, {
-                                kind: value,
-                                errors: row.errors.filter(
-                                  (message) =>
-                                    !message.includes("débito ou crédito") &&
-                                    !message.includes("débito e crédito") &&
-                                    !message.includes(
-                                      "tipo deste lançamento",
-                                    ) &&
-                                    !message.includes(
-                                      "pode ser pagamento de fatura",
-                                    ),
-                                ),
-                              })
-                            }
-                          >
-                            <SelectTrigger
-                              aria-label={`Tipo da linha ${row.sourceRow}`}
-                            >
-                              <SelectValue placeholder="Tipo" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="INCOME">Entrada</SelectItem>
-                              <SelectItem value="EXPENSE">Saída</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </label>
-                        <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
-                          Data
-                          <Input
-                            value={formatDateForDisplay(row.actualDate)}
-                            placeholder="dd/mm/aaaa"
-                            onChange={(event) =>
-                              updateDate(row, event.target.value)
-                            }
-                            aria-label={`Data da linha ${row.sourceRow}`}
-                          />
-                        </label>
-                        <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
-                          Valor
-                          <Input
-                            inputMode="decimal"
-                            value={
-                              row.amount === null ? "" : String(row.amount)
-                            }
-                            onChange={(event) => {
-                              const value = Number(
-                                event.target.value.replace(",", "."),
-                              );
-                              const amount =
-                                event.target.value === "" ||
-                                !Number.isFinite(value) ||
-                                value <= 0
-                                  ? null
-                                  : Math.round(value * 100) / 100;
-                              updateRow(row, {
-                                amount,
-                                errors: amount
-                                  ? row.errors.filter(
-                                      (message) =>
-                                        !message.startsWith(
-                                          "Confira os valores de débito",
-                                        ) &&
-                                        !message.startsWith(
-                                          "Confira o valor",
-                                        ) &&
-                                        !message.startsWith("O valor precisa"),
-                                    )
-                                  : row.errors,
-                              });
-                            }}
-                            aria-label={`Valor da linha ${row.sourceRow}`}
-                          />
-                        </label>
-                        <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
-                          Categoria
-                          <FinancialCategoryPicker
-                            label={`Categoria da linha ${row.sourceRow}`}
-                            categories={compatibleCategories}
-                            value={row.categoryId}
-                            onValueChange={(value) =>
-                              updateRow(row, { categoryId: value })
-                            }
-                            disabled={!row.kind}
-                            placeholder="Selecione"
-                          />
-                          <PreviewReviewHints row={row} />
-                        </label>
-                      </div>
-                      {row.manualDuplicateCandidates.length > 0 && (
-                        <label className="block space-y-1 text-xs text-muted-foreground">
-                          Possível duplicidade
-                          <Select
-                            value={
-                              row.confirmedDistinct
-                                ? "DISTINCT"
-                                : row.manualDuplicateEntryId
-                            }
-                            onValueChange={(value) =>
-                              updateRow(row, {
-                                manualDuplicateEntryId:
-                                  value === "DISTINCT" ? "" : value,
-                                confirmedDistinct: value === "DISTINCT",
-                              })
-                            }
-                          >
-                            <SelectTrigger
-                              aria-label={`Possível duplicidade da linha ${row.sourceRow}`}
-                            >
-                              <SelectValue placeholder="Revise esta possibilidade" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {row.manualDuplicateCandidates.map(
-                                (candidate) => (
-                                  <SelectItem
-                                    key={candidate.id}
-                                    value={candidate.id}
-                                  >
-                                    É o mesmo: {candidate.description}
-                                  </SelectItem>
-                                ),
-                              )}
-                              <SelectItem value="DISTINCT">
-                                São movimentos diferentes
-                              </SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </label>
-                      )}
-                      {row.possibleDuplicate && duplicateWillBeIgnored(row) && (
-                        <p className="mb-2 font-medium text-muted-foreground">
-                          Será ignorada como duplicidade.
-                        </p>
-                      )}
-                      {rowErrors.map((message) => (
-                        <p key={message} className="text-xs text-destructive">
-                          {message}
-                        </p>
-                      ))}
-                      {row.reversalReview && (
-                        <p className="text-xs font-medium text-amber-700">
-                          Possível estorno/reembolso. Não será renda até ser
-                          conferido.
-                        </p>
-                      )}
-                    </article>
-                  );
-                })}
-              </div>
-              {(rowsForReview.length < reviewRows.length ||
-                rowsForReview.length > rowLimit) && (
-                <p className="text-xs text-muted-foreground">
-                  O total inclui lan&#231;amentos prontos que n&#227;o
-                  est&#227;o nesta lista.
-                </p>
+                      Mostrar mais ({rowsForReview.length - rowLimit})
+                    </Button>
+                  )}
+                  <label className="flex items-start gap-2 rounded-md border p-3 text-sm">
+                    <Checkbox
+                      checked={rememberCategories}
+                      onCheckedChange={(checked) =>
+                        setRememberCategories(checked === true)
+                      }
+                    />
+                    <span>
+                      <span className="block font-medium">
+                        Lembrar minhas categorias para próximos extratos
+                      </span>
+                    </span>
+                  </label>
+                </div>
               )}
-              {rowsForReview.length > rowLimit && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="min-h-11 w-full"
-                  onClick={() => setRowLimit((limit) => limit + 8)}
-                >
-                  Mostrar mais ({rowsForReview.length - rowLimit})
-                </Button>
-              )}
-              <label className="flex items-start gap-2 rounded-md border p-3 text-sm">
-                <Checkbox
-                  checked={rememberCategories}
-                  onCheckedChange={(checked) =>
-                    setRememberCategories(checked === true)
-                  }
-                />
-                <span>
-                  <span className="block font-medium">
-                    Lembrar minhas categorias para próximos extratos
-                  </span>
-                </span>
-              </label>
             </section>
           )}
         </fieldset>
@@ -1627,6 +1619,20 @@ export function FinancialStatementImportDialog({
           </div>
         )}
         <DialogFooter className="sticky -bottom-6 z-10 min-w-0 flex-wrap gap-2 border-t bg-background pt-3 pb-2 sm:space-x-0">
+          {reviewRows.length > 0 &&
+            (missingNewAccountLabel ||
+              pendingReviewRows.length > 0 ||
+              !importableCount) && (
+              <p role="status" className="w-full text-sm text-muted-foreground">
+                {missingNewAccountLabel
+                  ? "Informe o nome da conta para continuar."
+                  : !importableCount && !hasExplicitAssociation
+                    ? zeroReadyMessage
+                    : pendingReviewRows.length === 1
+                      ? "1 lançamento não entra nesta importação."
+                      : `${pendingReviewRows.length} lançamentos não entram nesta importação.`}
+              </p>
+            )}
           <Button
             type="button"
             variant="outline"
@@ -1642,11 +1648,17 @@ export function FinancialStatementImportDialog({
               disabled={
                 confirming ||
                 loading ||
-                includedRows.length === 0 ||
-                invalidIncluded
+                missingNewAccountLabel ||
+                (!importableCount && !hasExplicitAssociation)
               }
             >
-              Confirmar importação
+              {importableCount
+                ? pendingReviewRows.length === 0
+                  ? "Confirmar importação"
+                  : `Importar ${importableCount} ${importableCount === 1 ? "lançamento" : "lançamentos"}`
+                : hasExplicitAssociation
+                  ? "Confirmar vínculos"
+                  : "Importar"}
             </Button>
           )}
         </DialogFooter>

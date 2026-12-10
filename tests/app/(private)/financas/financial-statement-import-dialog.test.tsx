@@ -61,6 +61,17 @@ function deferred<T>() {
 const firstMatch = <Element extends HTMLElement>(matches: Element[]) =>
   matches[0];
 
+const importAction =
+  /^(Importar(?: \d+ lançamentos?)?|Confirmar importação|Confirmar vínculos)$/;
+
+async function openReview() {
+  if (screen.queryByTestId("statement-import-review")) return;
+  const toggle = await screen.findByRole("button", {
+    name: /^(Revisar|Ver) lançamentos$/,
+  });
+  await userEvent.click(toggle);
+}
+
 async function chooseNewAccount(alias: string) {
   await chooseNewAccountOption();
   await userEvent.type(
@@ -76,7 +87,7 @@ async function openAccountOptions() {
   if (!selector) {
     await userEvent.click(
       await screen.findByRole("button", {
-        name: /Vincular a uma conta|Comparar com importações anteriores/,
+        name: "Vincular a uma conta (opcional)",
       }),
     );
   }
@@ -144,7 +155,7 @@ afterEach(() => {
 });
 
 describe("FinancialStatementImportDialog", () => {
-  it("keeps a 40-line Inter preview compact without skipping unresolved duplicates", async () => {
+  it("imports only 14 ready rows from a 40-line Inter preview compact without skipping unresolved duplicates", async () => {
     const rows = Array.from({ length: 40 }, (_, i) => ({
       sourceRow: i + 2,
       kind: "EXPENSE",
@@ -178,40 +189,119 @@ describe("FinancialStatementImportDialog", () => {
       { target: { files: [new File(["synthetic"], "test.csv")] } },
     );
 
+    api.request.mockResolvedValue({
+      importedCount: 14,
+      alreadyImportedCount: 0,
+      duplicateCount: 0,
+      pendingReviewCount: 0,
+      entriesByMonth: {},
+    });
     expect(
       await screen.findByText(/Formato compatível com Inter/),
     ).toBeTruthy();
-    expect(screen.getByRole("dialog").textContent).toMatch(
-      /14 para importar.*26 para revisar/,
-    );
-    expect(screen.queryByDisplayValue("Synthetic transaction 1")).toBeNull();
+    const button = screen.getByRole("button", {
+      name: "Importar 14 lançamentos",
+    });
+    expect(button).toHaveProperty("disabled", false);
+    expect(
+      screen.getByText("26 lançamentos não entram nesta importação."),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(/Comparar com importações anteriores/),
+    ).toBeNull();
+    expect(screen.queryByDisplayValue("Synthetic transaction 15")).toBeNull();
+    await openReview();
     expect(
       screen.getAllByDisplayValue("Synthetic transaction 15"),
     ).toHaveLength(2);
     expect(screen.queryByDisplayValue("Synthetic transaction 23")).toBeNull();
-    expect(
-      (
-        screen.getByRole("button", {
-          name: /Confirmar importa/,
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
-
     await userEvent.click(
       screen.getByRole("button", { name: "Mostrar mais (18)" }),
     );
     expect(
       screen.getAllByDisplayValue("Synthetic transaction 23"),
     ).toHaveLength(2);
+    await userEvent.click(button);
+    await waitFor(() => expect(api.request).toHaveBeenCalledOnce());
+    const sent = JSON.parse(api.request.mock.calls[0][1].body);
+    expect(
+      sent.rows.map((row: { sourceRow: number }) => row.sourceRow),
+    ).toEqual(Array.from({ length: 14 }, (_, index) => index + 2));
+    expect(
+      sent.rows.every(
+        (row: { confirmedDistinct: boolean }) => !row.confirmedDistinct,
+      ),
+    ).toBe(true);
+  });
+
+  it("leaves malformed and uncategorized rows out of a partial import", async () => {
+    const rows = [
+      {
+        sourceRow: 2,
+        description: "Ready purchase",
+        kind: "EXPENSE",
+        actualDate: "2026-11-14",
+        amount: 10,
+        categoryId: categories[0].id,
+        errors: [],
+      },
+      {
+        sourceRow: 3,
+        description: "Missing date",
+        kind: "EXPENSE",
+        actualDate: null,
+        amount: 20,
+        categoryId: categories[0].id,
+        errors: ["Data inválida"],
+      },
+      {
+        sourceRow: 4,
+        description: "Missing category",
+        kind: "EXPENSE",
+        actualDate: "2026-11-15",
+        amount: 30,
+        errors: [],
+      },
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(Response.json({ hash: "j".repeat(64), rows })),
+    );
+    api.request.mockResolvedValue({
+      importedCount: 1,
+      alreadyImportedCount: 0,
+      duplicateCount: 0,
+      pendingReviewCount: 0,
+      entriesByMonth: {},
+    });
+    render(
+      <FinancialStatementImportDialog
+        open
+        onOpenChange={() => {}}
+        categories={categories}
+        onReview={vi.fn()}
+        onImported={() => {}}
+      />,
+    );
+    fireEvent.change(
+      screen.getByLabelText("Selecionar extrato CSV, XLS ou XLSX"),
+      { target: { files: [new File(["fictional"], "extrato.csv")] } },
+    );
+    expect(
+      await screen.findByText("2 lançamentos não entram nesta importação."),
+    ).toBeTruthy();
     await userEvent.click(
-      screen.getByRole("button", { name: "Ver todas as linhas" }),
+      screen.getByRole("button", { name: "Importar 1 lançamento" }),
     );
-    expect(screen.getAllByDisplayValue("Synthetic transaction 1")).toHaveLength(
-      2,
-    );
-    expect(screen.getByRole("dialog").textContent).toMatch(
-      /14 para importar.*26 para revisar/,
-    );
+    await waitFor(() => expect(api.request).toHaveBeenCalledOnce());
+    expect(JSON.parse(api.request.mock.calls[0][1].body).rows).toMatchObject([
+      { sourceRow: 2 },
+    ]);
+    expect(
+      await screen.findByText(
+        "Para conferir os lançamentos que ficaram de fora, envie o mesmo extrato novamente.",
+      ),
+    ).toBeTruthy();
   });
 
   it("imports a clean Inter preview without choosing a separate account", async () => {
@@ -273,9 +363,7 @@ describe("FinancialStatementImportDialog", () => {
     expect(
       screen.queryByText(/Alguns lançamentos parecem repetidos/),
     ).toBeNull();
-    await user.click(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    );
+    await user.click(screen.getByRole("button", { name: importAction }));
     await waitFor(() => expect(api.request).toHaveBeenCalledOnce());
     const sent = JSON.parse(api.request.mock.calls[0][1].body);
     expect(sent.accountAlias).toBeNull();
@@ -346,22 +434,16 @@ describe("FinancialStatementImportDialog", () => {
         },
       },
     );
-    await screen.findByRole("button", {
-      name: "Comparar com importações anteriores",
-    });
+    await screen.findByRole("button", { name: "Importar 1 lançamento" });
     expect(
       screen.queryByRole("combobox", { name: "Conta para comparação" }),
     ).toBeNull();
-    expect(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    ).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: importAction })).toHaveProperty(
+      "disabled",
+      false,
+    );
     expect(api.request).not.toHaveBeenCalled();
-    fireEvent.click(
-      firstMatch(screen.getAllByRole("checkbox", { name: "Importar linha 3" })),
-    );
-    await user.click(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    );
+    await user.click(screen.getByRole("button", { name: importAction }));
     await waitFor(() => expect(api.request).toHaveBeenCalledOnce());
     const sent = JSON.parse(api.request.mock.calls[0][1].body);
     expect(sent.accountAlias).toBeNull();
@@ -471,10 +553,8 @@ describe("FinancialStatementImportDialog", () => {
         },
       },
     );
+    await openReview();
     await screen.findAllByLabelText("Descrição da linha 2");
-    expect(screen.getByRole("dialog").textContent).toContain(
-      "1 para importar · 0 associados ou ignorados · 0 para revisar",
-    );
     expect(screen.queryByText("Alterar colunas")).toBeNull();
     expect(screen.queryByText("Sugestão automática — confira")).toBeNull();
     expect(screen.queryByText(/Descrições iguais/)).toBeNull();
@@ -555,6 +635,7 @@ describe("FinancialStatementImportDialog", () => {
         },
       },
     );
+    await openReview();
     const all = await screen.findByRole("button", {
       name: "Ver todas as linhas",
     });
@@ -617,12 +698,13 @@ describe("FinancialStatementImportDialog", () => {
         .getAttribute("aria-invalid"),
     ).toBe("true");
     expect(screen.getByRole("status").textContent).toBe(
-      "Informe um nome para reconhecer a nova conta e continuar.",
+      "Informe o nome da conta para continuar.",
     );
     expect(screen.queryByText(/para importar ·/)).toBeNull();
-    expect(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    ).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: importAction })).toHaveProperty(
+      "disabled",
+      true,
+    );
   });
 
   it("requires confirmation before using a file account label", async () => {
@@ -677,16 +759,12 @@ describe("FinancialStatementImportDialog", () => {
       screen.getByRole("combobox", { name: "Conta para comparação" })
         .textContent,
     ).toContain("Continuar sem vincular");
-    expect(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    ).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: importAction })).toHaveProperty(
+      "disabled",
+      true,
+    );
     await chooseFileAccountSuggestion("Inter");
-    expect(screen.getByRole("dialog").textContent).toContain(
-      "0 para importar · 1 associados ou ignorados · 0 para revisar",
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: importAction }));
     await waitFor(() => expect(api.request).toHaveBeenCalledOnce());
     const confirmation = JSON.parse(api.request.mock.calls[0][1].body) as {
       accountAlias: string;
@@ -758,9 +836,7 @@ describe("FinancialStatementImportDialog", () => {
       await openAccountOptions();
       expect(onImported).not.toHaveBeenCalled();
       await chooseFileAccountSuggestion("Inter");
-      await userEvent.click(
-        screen.getByRole("button", { name: "Confirmar importação" }),
-      );
+      await userEvent.click(screen.getByRole("button", { name: importAction }));
       expect(onImported).not.toHaveBeenCalled();
       const timers = expires ? vi.spyOn(window, "setTimeout") : null;
       resolveImport({
@@ -850,15 +926,10 @@ describe("FinancialStatementImportDialog", () => {
       },
     );
     await screen.findByText(
-      "Alguns lançamentos parecem repetidos. Compare com uma conta já usada ou confira as linhas sinalizadas.",
+      "Nenhum pronto. Confira os lançamentos sinalizados.",
     );
     await chooseSavedAccount("Inter");
-    expect(screen.getByRole("dialog").textContent).toContain(
-      "0 para importar · 1 associados ou ignorados · 0 para revisar",
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: importAction }));
     await waitFor(() => expect(api.request).toHaveBeenCalledOnce());
     const confirmation = JSON.parse(api.request.mock.calls[0][1].body) as {
       accountAlias: string;
@@ -914,12 +985,10 @@ describe("FinancialStatementImportDialog", () => {
     );
 
     await chooseSavedAccount("Inter");
-    expect(screen.getByRole("dialog").textContent).toContain(
-      "0 para importar · 1 associados ou ignorados · 0 para revisar",
+    expect(screen.getByRole("button", { name: importAction })).toHaveProperty(
+      "disabled",
+      false,
     );
-    expect(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    ).toHaveProperty("disabled", false);
   });
 
   it("clears a duplicate choice after the transaction date changes", async () => {
@@ -974,6 +1043,7 @@ describe("FinancialStatementImportDialog", () => {
     );
 
     await chooseSavedAccount("Inter");
+    await openReview();
     const user = userEvent.setup();
     await user.click(
       screen.getAllByRole("combobox", {
@@ -985,20 +1055,12 @@ describe("FinancialStatementImportDialog", () => {
         name: "É a mesma movimentação sem conta identificada",
       }),
     );
-    expect(screen.getByRole("dialog").textContent).toContain(
-      "0 para importar · 1 associados ou ignorados · 0 para revisar",
-    );
 
     fireEvent.change(screen.getAllByLabelText("Data da linha 2")[0], {
       target: { value: "15/11/2026" },
     });
-    expect(screen.getByRole("dialog").textContent).toContain(
-      "1 para importar · 0 associados ou ignorados · 0 para revisar",
-    );
     expect(screen.queryByText("Será ignorada como duplicidade.")).toBeNull();
-    await user.click(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    );
+    await user.click(screen.getByRole("button", { name: importAction }));
     await waitFor(() => expect(api.request).toHaveBeenCalledOnce());
     const confirmation = JSON.parse(api.request.mock.calls[0][1].body) as {
       rows: Array<{
@@ -1062,12 +1124,14 @@ describe("FinancialStatementImportDialog", () => {
 
     await chooseSavedAccount("Inter");
     expect(screen.getByRole("dialog").textContent).toContain(
-      "0 para importar · 0 associados ou ignorados · 1 para revisar",
+      "Nenhum pronto. Confira os lançamentos sinalizados.",
     );
     expect(screen.queryByText("Será ignorada como duplicidade.")).toBeNull();
-    expect(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    ).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: importAction })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    await openReview();
     const user = userEvent.setup();
     await user.click(
       screen.getAllByRole("combobox", {
@@ -1078,9 +1142,6 @@ describe("FinancialStatementImportDialog", () => {
       await screen.findByRole("option", {
         name: "É o mesmo: Compra cadastrada",
       }),
-    );
-    expect(screen.getByRole("dialog").textContent).toContain(
-      "0 para importar · 1 associados ou ignorados · 0 para revisar",
     );
     expect(screen.getAllByText("Será ignorada como duplicidade.")).toHaveLength(
       2,
@@ -1138,9 +1199,7 @@ describe("FinancialStatementImportDialog", () => {
         .textContent,
     ).toContain("Continuar sem vincular");
     await chooseFileAccountSuggestion("Banco Inter");
-    await userEvent.click(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: importAction }));
     await waitFor(() => expect(api.request).toHaveBeenCalledOnce());
     const confirmation = JSON.parse(api.request.mock.calls[0][1].body) as {
       accountAlias: string;
@@ -1247,6 +1306,7 @@ describe("FinancialStatementImportDialog", () => {
         screen.getByLabelText("Selecionar extrato CSV, XLS ou XLSX"),
         { target: { files: [file] } },
       );
+      await openReview();
       await screen.findAllByRole("textbox", { name: "Descrição da linha 7" });
       expect(firstMatch(screen.getAllByDisplayValue("Mercado"))).toBeTruthy();
       expect(
@@ -1271,9 +1331,7 @@ describe("FinancialStatementImportDialog", () => {
       await user.click(
         await screen.findByRole("option", { name: "Alimentação" }),
       );
-      await user.click(
-        screen.getByRole("button", { name: "Confirmar importação" }),
-      );
+      await user.click(screen.getByRole("button", { name: importAction }));
 
       await waitFor(() =>
         expect(api.request).toHaveBeenCalledWith(
@@ -1309,9 +1367,7 @@ describe("FinancialStatementImportDialog", () => {
         screen.getByText("Dos novos, para revisar").nextElementSibling
           ?.textContent,
       ).toBe("1");
-      expect(
-        screen.queryByRole("button", { name: "Confirmar importação" }),
-      ).toBeNull();
+      expect(screen.queryByRole("button", { name: importAction })).toBeNull();
       if (keepReviewMonth) {
         await user.click(screen.getByRole("button", { name: "Voltar ao mês" }));
         expect(onReview).not.toHaveBeenCalled();
@@ -1375,19 +1431,18 @@ describe("FinancialStatementImportDialog", () => {
       { target: { files: [file] } },
     );
     await chooseNewAccount("inter");
+    await openReview();
     expect(
       await screen.findAllByText("Será ignorada como duplicidade."),
     ).toHaveLength(2);
     expect(
       (
         screen.getByRole("button", {
-          name: "Confirmar importação",
+          name: importAction,
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(false);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: importAction }));
     await waitFor(() =>
       expect(api.request).toHaveBeenCalledWith(
         "/api/financial-statement-import/confirm",
@@ -1453,6 +1508,7 @@ describe("FinancialStatementImportDialog", () => {
       },
     );
     await chooseNewAccount("Inter");
+    await openReview();
 
     expect(
       await screen.findAllByText("Será ignorada como duplicidade."),
@@ -1518,6 +1574,7 @@ describe("FinancialStatementImportDialog", () => {
           },
         },
       );
+      await openReview();
       const reviewSelectors = await screen.findAllByRole("combobox", {
         name: "Possível duplicidade da linha 2",
       });
@@ -1525,9 +1582,7 @@ describe("FinancialStatementImportDialog", () => {
       await userEvent.click(
         await screen.findByRole("option", { name: "É o mesmo: Conta de luz" }),
       );
-      await userEvent.click(
-        screen.getByRole("button", { name: "Confirmar importação" }),
-      );
+      await userEvent.click(screen.getByRole("button", { name: importAction }));
 
       await waitFor(() => expect(api.request).toHaveBeenCalledOnce());
       const confirmation = JSON.parse(api.request.mock.calls[0][1].body) as {
@@ -1599,6 +1654,7 @@ describe("FinancialStatementImportDialog", () => {
           },
         },
       );
+      await openReview();
       const selectors = await screen.findAllByRole("combobox", {
         name: "Possível duplicidade da linha 2",
       });
@@ -1608,9 +1664,7 @@ describe("FinancialStatementImportDialog", () => {
           name: "São movimentos diferentes",
         }),
       );
-      await user.click(
-        screen.getByRole("button", { name: "Confirmar importação" }),
-      );
+      await user.click(screen.getByRole("button", { name: importAction }));
 
       await waitFor(() => expect(api.request).toHaveBeenCalledOnce());
       const confirmation = JSON.parse(api.request.mock.calls[0][1].body) as {
@@ -1681,6 +1735,7 @@ describe("FinancialStatementImportDialog", () => {
           },
         },
       );
+      await openReview();
       const reviewSelectors = await screen.findAllByRole("combobox", {
         name: "Revisão da duplicidade da linha 2",
       });
@@ -1688,9 +1743,7 @@ describe("FinancialStatementImportDialog", () => {
       await userEvent.click(
         await screen.findByRole("option", { name: "É um movimento diferente" }),
       );
-      await userEvent.click(
-        screen.getByRole("button", { name: "Confirmar importação" }),
-      );
+      await userEvent.click(screen.getByRole("button", { name: importAction }));
 
       await waitFor(() => expect(api.request).toHaveBeenCalledOnce());
       const confirmation = JSON.parse(api.request.mock.calls[0][1].body) as {
@@ -1766,6 +1819,7 @@ describe("FinancialStatementImportDialog", () => {
           },
         },
       );
+      await openReview();
       await screen.findAllByRole("textbox", { name: "Descrição da linha 2" });
       const selectors = await screen.findAllByRole("combobox", {
         name: "Revisão da duplicidade da linha 2",
@@ -1777,7 +1831,7 @@ describe("FinancialStatementImportDialog", () => {
         }),
       );
       const confirmButton = screen.getByRole("button", {
-        name: "Confirmar importação",
+        name: importAction,
       });
       expect(confirmButton).toHaveProperty("disabled", true);
       await chooseNewAccount("Inter");
@@ -1822,9 +1876,10 @@ describe("FinancialStatementImportDialog", () => {
         },
       },
     );
+    await openReview();
     await screen.findAllByLabelText("Descrição da linha 2");
     const submit = screen.getByRole("button", {
-      name: "Confirmar importação",
+      name: importAction,
     }) as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
     submit.removeAttribute("disabled");
@@ -1886,6 +1941,7 @@ describe("FinancialStatementImportDialog", () => {
       },
     );
 
+    await openReview();
     expect(
       await screen.findByText(
         "Possível estorno ou reembolso. Será salvo para revisão, sem contar como renda.",
@@ -1923,6 +1979,7 @@ describe("FinancialStatementImportDialog", () => {
       },
     );
 
+    await openReview();
     const mobileRow = await screen.findByRole("article");
     expect(within(mobileRow).getByLabelText("Importar linha 2")).toBeTruthy();
     expect(
@@ -2035,6 +2092,7 @@ describe("FinancialStatementImportDialog", () => {
         },
       },
     );
+    await openReview();
     await screen.findAllByLabelText("Descrição da linha 2");
     expect(
       firstMatch(screen.getAllByLabelText("Data da linha 2")),
@@ -2047,9 +2105,7 @@ describe("FinancialStatementImportDialog", () => {
     await user.click(
       await screen.findByRole("option", { name: "Alimentação" }),
     );
-    await user.click(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    );
+    await user.click(screen.getByRole("button", { name: importAction }));
 
     await waitFor(() => expect(api.request).toHaveBeenCalledOnce());
     expect(
@@ -2083,6 +2139,7 @@ describe("FinancialStatementImportDialog", () => {
         },
       },
     );
+    await openReview();
     await screen.findAllByLabelText("Descrição da linha 2");
     await user.click(
       firstMatch(
@@ -2092,9 +2149,7 @@ describe("FinancialStatementImportDialog", () => {
     await user.click(
       await screen.findByRole("option", { name: "Alimentação" }),
     );
-    await user.click(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    );
+    await user.click(screen.getByRole("button", { name: importAction }));
     await user.keyboard("{Escape}");
     expect(onOpenChange).not.toHaveBeenCalled();
     pending.reject(new Error("A conexão foi interrompida."));
@@ -2108,7 +2163,7 @@ describe("FinancialStatementImportDialog", () => {
     expect(
       (
         screen.getByRole("button", {
-          name: "Confirmar importação",
+          name: importAction,
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(false);
@@ -2180,6 +2235,7 @@ describe("FinancialStatementImportDialog", () => {
         },
       },
     );
+    await openReview();
     await screen.findAllByLabelText("Descrição da linha 2");
     const date = firstMatch(screen.getAllByLabelText("Data da linha 2"));
     expect((date as HTMLInputElement).value).toBe("");
@@ -2347,6 +2403,7 @@ describe("FinancialStatementImportDialog", () => {
         },
       },
     );
+    await openReview();
     await screen.findAllByLabelText("Descrição da linha 2");
     await user.click(
       firstMatch(
@@ -2357,9 +2414,7 @@ describe("FinancialStatementImportDialog", () => {
       await screen.findByRole("option", { name: "Alimentação" }),
     );
     api.request.mockRejectedValueOnce("offline");
-    await user.click(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    );
+    await user.click(screen.getByRole("button", { name: importAction }));
 
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Não foi possível confirmar o resultado da importação.",
@@ -2390,6 +2445,7 @@ describe("FinancialStatementImportDialog", () => {
         },
       },
     );
+    await openReview();
     await screen.findAllByLabelText("Descrição da linha 2");
     await user.click(
       firstMatch(
@@ -2399,9 +2455,7 @@ describe("FinancialStatementImportDialog", () => {
     await user.click(
       await screen.findByRole("option", { name: "Alimentação" }),
     );
-    await user.click(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    );
+    await user.click(screen.getByRole("button", { name: importAction }));
 
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Não foi possível confirmar o resultado da importação.",
@@ -2434,6 +2488,7 @@ describe("FinancialStatementImportDialog", () => {
         },
       },
     );
+    await openReview();
     await screen.findAllByLabelText("Descrição da linha 2");
     await user.click(
       firstMatch(
@@ -2443,9 +2498,7 @@ describe("FinancialStatementImportDialog", () => {
     await user.click(
       await screen.findByRole("option", { name: "Alimentação" }),
     );
-    await user.click(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    );
+    await user.click(screen.getByRole("button", { name: importAction }));
 
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Confira o extrato novamente.",
@@ -2485,6 +2538,7 @@ describe("FinancialStatementImportDialog", () => {
         },
       },
     );
+    await openReview();
     await screen.findAllByLabelText("Descrição da linha 2");
     await user.click(
       firstMatch(
@@ -2495,7 +2549,7 @@ describe("FinancialStatementImportDialog", () => {
       await screen.findByRole("option", { name: "Alimentação" }),
     );
     const confirmButton = screen.getByRole("button", {
-      name: "Confirmar importação",
+      name: importAction,
     });
     act(() => {
       fireEvent.click(confirmButton);
@@ -2609,13 +2663,11 @@ describe("FinancialStatementImportDialog", () => {
         },
       },
     );
+    await openReview();
     await userEvent.click(
       await screen.findByRole("button", { name: "Ver todas as linhas" }),
     );
     await screen.findAllByRole("combobox", { name: "Categoria da linha 2" });
-    expect(screen.getByRole("dialog").textContent).toContain(
-      "1 para importar · 0 associados ou ignorados · 3 para revisar",
-    );
 
     await user.click(
       firstMatch(
@@ -2660,9 +2712,7 @@ describe("FinancialStatementImportDialog", () => {
         name: /Lembrar minhas categorias para próximos extratos/,
       }),
     );
-    await user.click(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    );
+    await user.click(screen.getByRole("button", { name: importAction }));
     await waitFor(() =>
       expect(api.request).toHaveBeenCalledWith(
         "/api/financial-statement-import/confirm",
@@ -2721,6 +2771,7 @@ describe("FinancialStatementImportDialog", () => {
     });
 
     secondResponse.resolve(mappedPreview("Arquivo B", "b".repeat(64)));
+    await openReview();
     await screen.findAllByDisplayValue("Arquivo B");
     firstResponse.resolve(mappedPreview("Arquivo A", "a".repeat(64)));
     await waitFor(() =>
@@ -2795,113 +2846,18 @@ describe("FinancialStatementImportDialog", () => {
       target: { files: [new File(["b"], "b.csv", { type: "text/csv" })] },
     });
 
+    await openReview();
     await screen.findAllByDisplayValue("Extrato atual");
     firstRequest.reject(new Error("A prévia antiga falhou."));
     await waitFor(() =>
       expect(screen.getByRole("status").textContent).toBe(
-        "0 para importar · 0 associados ou ignorados · 1 para revisar",
+        "Nenhum pronto. Confira os lançamentos sinalizados.",
       ),
     );
     expect(toast.error).not.toHaveBeenCalled();
     expect(
       firstMatch(screen.getAllByDisplayValue("Extrato atual")),
     ).toBeTruthy();
-  });
-
-  it("links exact unassigned matches in one batch confirmation", async () => {
-    const firstId = "11111111-1111-4111-8111-111111111111";
-    const secondId = "22222222-2222-4222-8222-222222222222";
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            hash: "b".repeat(64),
-            headers: [],
-            mapping: {
-              dateColumn: 0,
-              descriptionColumn: 1,
-              amountColumn: 2,
-              dateFormat: "DMY",
-              decimalSeparator: "COMMA",
-            },
-            rows: [
-              ...[2, 3].map((sourceRow, index) => ({
-                sourceRow,
-                kind: "EXPENSE",
-                description: "Mercado",
-                actualDate: "2026-11-14",
-                amount: 12.5,
-                errors: [],
-                possibleDuplicate: true,
-                possibleDuplicateAccountAliases: [""],
-                otherPossibleDuplicateAccountAliases: [],
-                accountDuplicateCandidates: [
-                  {
-                    entryId: index === 0 ? firstId : secondId,
-                    accountAlias: "",
-                  },
-                ],
-              })),
-              {
-                sourceRow: 4,
-                kind: "EXPENSE",
-                description: "Padaria",
-                actualDate: "2026-11-15",
-                amount: 8.5,
-                categoryId: categories[0].id,
-                errors: [],
-                possibleDuplicate: false,
-              },
-            ],
-          }),
-          { status: 200 },
-        ),
-      ),
-    );
-    api.request.mockResolvedValueOnce({ importedCount: 0, duplicateCount: 2 });
-    render(
-      <FinancialStatementImportDialog
-        open
-        onOpenChange={() => {}}
-        categories={categories}
-        onReview={vi.fn()}
-        onImported={() => {}}
-      />,
-    );
-    fireEvent.change(
-      screen.getByLabelText("Selecionar extrato CSV, XLS ou XLSX"),
-      {
-        target: {
-          files: [new File(["statement"], "extrato.csv", { type: "text/csv" })],
-        },
-      },
-    );
-    await chooseNewAccount("Inter");
-
-    const batchCheckbox = await screen.findByRole("checkbox", {
-      name: "Vincular lançamentos antigos a esta conta",
-    });
-    fireEvent.click(batchCheckbox);
-    expect(screen.getByText(/2 repetições serão ignoradas/)).toBeTruthy();
-    expect(
-      screen.queryByRole("combobox", {
-        name: "Revisão da duplicidade da linha 2",
-      }),
-    ).toBeNull();
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    );
-    await waitFor(() => expect(api.request).toHaveBeenCalledOnce());
-    const confirmation = JSON.parse(api.request.mock.calls[0][1].body) as {
-      rows: Array<{ accountDuplicateEntryId: string | null }>;
-    };
-    expect(confirmation.rows).toMatchObject([
-      { accountDuplicateEntryId: firstId },
-      { accountDuplicateEntryId: secondId },
-      { accountDuplicateEntryId: null },
-    ]);
   });
 
   it("keeps batch linking unavailable when a matching record belongs to another account", async () => {
@@ -2967,9 +2923,10 @@ describe("FinancialStatementImportDialog", () => {
         name: "Vincular lançamentos antigos a esta conta",
       }),
     ).toBeNull();
-    expect(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    ).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: importAction })).toHaveProperty(
+      "disabled",
+      true,
+    );
   });
 
   it("requires review when an unassigned match is not the first candidate", async () => {
@@ -3028,6 +2985,7 @@ describe("FinancialStatementImportDialog", () => {
         },
       },
     );
+    await openReview();
     await chooseNewAccount("Inter");
 
     expect(

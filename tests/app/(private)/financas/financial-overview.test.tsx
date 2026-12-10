@@ -906,9 +906,11 @@ describe("FinancialOverview", () => {
             },
           },
         );
-        await user.click(
-          await screen.findByRole("button", { name: "Confirmar importação" }),
-        );
+        const importButton = await screen.findByRole("button", {
+          name: "Confirmar importação",
+        });
+        expect(confirm).not.toHaveBeenCalled();
+        await user.click(importButton);
         expect(
           await screen.findByRole("heading", { name: "Importação concluída" }),
         ).toBeTruthy();
@@ -2003,6 +2005,9 @@ describe("FinancialOverview", () => {
           files: [new File(["statement"], "extrato.csv", { type: "text/csv" })],
         },
       },
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Ver lançamentos" }),
     );
     await screen.findAllByLabelText("Descrição da linha 2");
     await user.click(
