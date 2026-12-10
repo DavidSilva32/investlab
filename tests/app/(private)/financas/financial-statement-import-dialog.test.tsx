@@ -282,6 +282,92 @@ describe("FinancialStatementImportDialog", () => {
     expect(sent.rows).toHaveLength(1);
   });
 
+  it("excludes an ambiguous transaction before confirming without an account", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(
+        Response.json({
+          hash: "i".repeat(64),
+          detectedBank: "INTER",
+          accountAliases: ["Inter", "Outra conta"],
+          rows: [
+            {
+              sourceRow: 3,
+              description: "Possível repetição fictícia",
+              kind: "EXPENSE",
+              categoryId: categories.find(
+                (category) => category.kind === "EXPENSE",
+              )!.id,
+              actualDate: "2026-12-01",
+              amount: 42,
+              errors: [],
+              alreadyImported: false,
+              possibleDuplicate: true,
+              possibleDuplicateAccountAliases: ["Inter", "Outra conta"],
+            },
+            {
+              sourceRow: 2,
+              description: "Mercado fictício",
+              kind: "EXPENSE",
+              categoryId: categories.find(
+                (category) => category.kind === "EXPENSE",
+              )!.id,
+              actualDate: "2026-12-01",
+              amount: 38,
+              errors: [],
+              alreadyImported: false,
+              possibleDuplicate: false,
+            },
+          ],
+        }),
+      ),
+    );
+    api.request.mockResolvedValueOnce({ importedCount: 1, skippedCount: 0 });
+    render(
+      <FinancialStatementImportDialog
+        open
+        onOpenChange={vi.fn()}
+        categories={categories}
+        onReview={vi.fn()}
+        onImported={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /^Inter$/ }));
+    fireEvent.change(
+      screen.getByLabelText("Selecionar extrato CSV, XLS ou XLSX"),
+      {
+        target: {
+          files: [
+            new File(["synthetic statement"], "inter.csv", {
+              type: "text/csv",
+            }),
+          ],
+        },
+      },
+    );
+    await screen.findByRole("button", {
+      name: "Comparar com importações anteriores",
+    });
+    expect(
+      screen.queryByRole("combobox", { name: "Conta para comparação" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Confirmar importação" }),
+    ).toHaveProperty("disabled", true);
+    expect(api.request).not.toHaveBeenCalled();
+    fireEvent.click(
+      firstMatch(screen.getAllByRole("checkbox", { name: "Importar linha 3" })),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Confirmar importação" }),
+    );
+    await waitFor(() => expect(api.request).toHaveBeenCalledOnce());
+    const sent = JSON.parse(api.request.mock.calls[0][1].body);
+    expect(sent.accountAlias).toBeNull();
+    expect(sent.rows).toMatchObject([{ sourceRow: 2 }]);
+  });
+
   it("changes the visual identity only when Inter is explicitly chosen", async () => {
     const user = userEvent.setup();
     render(
