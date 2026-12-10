@@ -221,16 +221,14 @@ describe("FinancialStatementImportDialog", () => {
     expect(
       screen.getByRole("heading", { name: "Importar extrato" }),
     ).toBeTruthy();
-    const inter = screen.getByRole("button", { name: "Inter", exact: true });
+    const inter = screen.getByRole("button", { name: /^Inter$/ });
     expect(inter.getAttribute("aria-pressed")).toBe("false");
     await user.click(inter);
     expect(
       screen.getByRole("heading", { name: "Importar extrato do Inter" }),
     ).toBeTruthy();
     expect(inter.getAttribute("aria-pressed")).toBe("true");
-    await user.click(
-      screen.getByRole("button", { name: "Qualquer banco", exact: true }),
-    );
+    await user.click(screen.getByRole("button", { name: /^Qualquer banco$/ }));
     expect(
       screen.getByRole("heading", { name: "Importar extrato" }),
     ).toBeTruthy();
