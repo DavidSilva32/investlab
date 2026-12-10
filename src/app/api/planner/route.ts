@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import {
@@ -12,6 +13,10 @@ import {
   contributionMonthNow,
   plannerContributionComparison,
 } from "@/lib/monthly-contribution";
+import {
+  compareContributionTarget,
+  plannerReference,
+} from "@/lib/planner-phase-two";
 import { portfolioService } from "@/backend/services/portfolio.service";
 import {
   plannerClientLinks,
@@ -34,6 +39,20 @@ const inputSchema = z.discriminatedUnion("action", [
     email: z.string().trim().max(254).pipe(z.email()),
   }),
   z.object({ action: z.literal("review"), id: idSchema }),
+  z.strictObject({
+    action: z.literal("save-next-action"),
+    id: idSchema,
+    next: z.strictObject({
+      text: z.string().trim().min(1).max(280),
+      dueDate: z.iso.date().nullable(),
+      completed: z.boolean(),
+    }),
+  }),
+  z.strictObject({
+    action: z.literal("archive-meeting-summary"),
+    id: idSchema,
+    summary: z.string().trim().min(1).max(10000),
+  }),
   z.object({
     action: z.literal("meeting"),
     id: idSchema,
@@ -66,7 +85,7 @@ async function readClient(actor: string, id: string, save = false) {
       const { name, email, whatsapp, lastReview, meetingDate } = client;
       let allocation: ObservedAllocation = [];
       const contributionMonth = contributionMonthNow();
-      const [review, goals, contribution] = await runWithDataOwner(
+      const [review, goals, contribution, target] = await runWithDataOwner(
         client.clientId,
         async () =>
           [
@@ -82,6 +101,10 @@ async function readClient(actor: string, id: string, save = false) {
             ),
             await plannerRepository.listGoals(client.clientId, tx),
             await monthlyContributionRepository.read(contributionMonth, tx),
+            await monthlyContributionRepository.readTarget(
+              contributionMonth,
+              tx,
+            ),
           ] as const,
       );
       const snapshot = review.current;
@@ -140,8 +163,16 @@ async function readClient(actor: string, id: string, save = false) {
         email,
         whatsapp,
         meetingDate,
+        nextAction: client.privateNextAction ?? null,
+        meetingHistory: client.privateMeetingHistory ?? [],
         contributionMonth,
         contribution,
+        monthlyTarget: compareContributionTarget(
+          contributionMonth,
+          target,
+          contribution,
+        ),
+        reference: plannerReference(snapshot?.sourceReferences ?? []),
         contributionComparison: plannerContributionComparison(
           contributionMonth,
           contribution,
@@ -222,6 +253,35 @@ export const POST = withApiRequestLogging(
         case "review": {
           const record = await readClient(actor, data.id, true);
           return record ? json(record) : notFound();
+        }
+        case "save-next-action":
+        case "archive-meeting-summary": {
+          const updated = await plannerRepository.withAuthorizedClient(
+            actor,
+            data.id,
+            async (client, tx) => {
+              const values =
+                data.action === "save-next-action"
+                  ? { privateNextAction: data.next }
+                  : {
+                      privateMeetingHistory: [
+                        {
+                          id: randomUUID(),
+                          savedAt: new Date().toISOString(),
+                          summary: data.summary,
+                          nextAction: client.privateNextAction ?? null,
+                        },
+                        ...(client.privateMeetingHistory ?? []),
+                      ].slice(0, 12),
+                    };
+              await tx
+                .update(plannerClientLinks)
+                .set(values)
+                .where(eq(plannerClientLinks.id, data.id));
+              return true;
+            },
+          );
+          return updated ? json({ ok: true }) : notFound();
         }
         case "meeting": {
           const updated = await plannerRepository.withAuthorizedClient(

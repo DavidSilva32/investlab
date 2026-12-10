@@ -17,6 +17,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { prioritizePlannerMeetings } from "@/lib/planner-priority";
+import {
+  referenceStalenessDays,
+  type plannerReference,
+  type compareContributionTarget,
+  type PlannerMeetingRecord,
+  type PlannerNextAction,
+} from "@/lib/planner-phase-two";
 import { MeetingDraft } from "./meeting-draft";
 import { comparePlannerReview, plannerCurrency } from "@/lib/planner-summary";
 
@@ -32,33 +39,40 @@ type Point =
     })
   | null;
 type Contact = { email: string | null; whatsapp: string | null };
-type ClientRow = {
+type PlannerIndicators = {
+  reference?: ReturnType<typeof plannerReference>;
+  monthlyTarget?: ReturnType<typeof compareContributionTarget> | null;
+};
+type ClientRow = PlannerIndicators & {
   id: string;
   email: string;
   acceptedAt: string | null;
   meetingDate?: string | null;
 };
 type Desk = { own: ClientRow[] };
-type Client = Contact & {
-  name: string;
-  current: Point;
-  previous: Point;
-  positionCount: number | null;
-  sourceReferences: { source: string; referenceDate: string }[];
-  goals: {
+type Client = Contact &
+  PlannerIndicators & {
     name: string;
-    targetAmount: string | null;
-    monthlyPlannedAmount: string | null;
-    progressCents: string | null;
-    progressChangeCents?: string | null;
-    observedOn: string | null;
-  }[];
-  meetingDate: string | null;
-  contributionMonth?: string;
-  contribution?: MonthlyContribution | null;
-  contributionComparison?: ReturnType<typeof plannerContributionComparison>;
-  draft: string;
-};
+    current: Point;
+    previous: Point;
+    positionCount: number | null;
+    sourceReferences: { source: string; referenceDate: string }[];
+    goals: {
+      name: string;
+      targetAmount: string | null;
+      monthlyPlannedAmount: string | null;
+      progressCents: string | null;
+      progressChangeCents?: string | null;
+      observedOn: string | null;
+    }[];
+    meetingDate: string | null;
+    contributionMonth?: string;
+    contribution?: MonthlyContribution | null;
+    contributionComparison?: ReturnType<typeof plannerContributionComparison>;
+    draft: string;
+    nextAction?: PlannerNextAction | null;
+    meetingHistory?: PlannerMeetingRecord[];
+  };
 type Act = (
   action: Record<string, unknown>,
   success: string,
@@ -72,6 +86,43 @@ const decimalCurrency = (value: string) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(
     Number(value),
   );
+
+function PlannerIndicators({ reference, monthlyTarget }: PlannerIndicators) {
+  const remaining = monthlyTarget?.remainingCents ?? null;
+  return (
+    <div className="min-w-0 space-y-1 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {reference
+          ? `${reference.source} · ${dateLabel(reference.referenceDate)}`
+          : "Sem referência"}
+        {reference?.stale && (
+          <Badge variant="secondary">
+            Dados há mais de {referenceStalenessDays} dias
+          </Badge>
+        )}
+      </div>
+      {monthlyTarget && (
+        <p className="break-words">
+          {contributionMonthLabel(monthlyTarget.month)} · Meta:{" "}
+          {monthlyTarget.targetCents === null
+            ? "Não definida"
+            : plannerCurrency(monthlyTarget.targetCents)}
+          {" · "}Aporte:{" "}
+          {monthlyTarget.contributionCents === null
+            ? "Não informado"
+            : plannerCurrency(monthlyTarget.contributionCents)}
+          {remaining !== null &&
+            (BigInt(remaining) > 0n
+              ? " · Faltam " + plannerCurrency(remaining)
+              : BigInt(remaining) < 0n
+                ? " · Acima da meta: " +
+                  plannerCurrency((-BigInt(remaining)).toString())
+                : " · Meta atingida")}
+        </p>
+      )}
+    </div>
+  );
+}
 
 async function request<T>(path = base, options?: RequestInit): Promise<T> {
   const response = await fetch(path, {
@@ -249,6 +300,12 @@ export function PlannerDesk() {
                       {row.acceptedAt ? "Autorizado" : "Aguardando aceite"}
                     </Badge>
                   </div>
+                  {row.acceptedAt && (
+                    <PlannerIndicators
+                      reference={row.reference}
+                      monthlyTarget={row.monthlyTarget}
+                    />
+                  )}
                   {priority && (
                     <p className="text-sm font-medium">
                       {priority.daysUntil === 0
@@ -475,6 +532,10 @@ function ClientPanel({
             </p>
           </div>
         </div>
+        <PlannerIndicators
+          reference={row.reference}
+          monthlyTarget={row.monthlyTarget}
+        />
         {row.contributionMonth && (
           <section
             aria-label="Aportes informados"
@@ -624,7 +685,17 @@ function ClientPanel({
             Salvar data
           </Button>
         </form>
-        <MeetingDraft template={row.draft} copy={copy}>
+        <MeetingDraft
+          template={row.draft}
+          copy={copy}
+          busy={busy}
+          save={(summary) =>
+            act(
+              { action: "archive-meeting-summary", id, summary },
+              "Resumo guardado no histórico.",
+            )
+          }
+        >
           <Button
             variant="outline"
             disabled={!row.current || busy}
@@ -635,7 +706,170 @@ function ClientPanel({
             Registrar revisão
           </Button>
         </MeetingDraft>
+        <PlannerFollowUp
+          next={row.nextAction ?? null}
+          history={row.meetingHistory ?? []}
+          busy={busy}
+          onSave={(next) =>
+            act(
+              { action: "save-next-action", id, next },
+              "Próximo passo salvo.",
+            )
+          }
+        />
       </CardContent>
     </Card>
+  );
+}
+
+function PlannerFollowUp({
+  next,
+  history,
+  busy,
+  onSave,
+}: {
+  next: PlannerNextAction | null;
+  history: PlannerMeetingRecord[];
+  busy: boolean;
+  onSave: (next: PlannerNextAction) => Promise<unknown>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState("");
+  const [dueDate, setDueDate] = useState("");
+  return (
+    <section
+      aria-label="Acompanhamento da reunião"
+      className="min-w-0 space-y-3"
+    >
+      <section
+        aria-label="Próximo passo"
+        className="space-y-2 rounded-xl border p-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-semibold">Próximo passo</h3>
+          {!editing && (
+            <Button
+              size="sm"
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setText(next?.text ?? "");
+                setDueDate(next?.dueDate ?? "");
+                setEditing(true);
+              }}
+            >
+              {next ? "Editar próximo passo" : "Registrar próximo passo"}
+            </Button>
+          )}
+        </div>
+        {editing ? (
+          <form
+            className="space-y-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!text.trim()) return;
+              void onSave({
+                text: text.trim(),
+                dueDate: dueDate || null,
+                completed: next?.completed ?? false,
+              }).then((result) => {
+                if (result) setEditing(false);
+              });
+            }}
+          >
+            <Field name="next-action-text" label="Ação combinada">
+              <Input
+                id="next-action-text"
+                value={text}
+                required
+                maxLength={280}
+                onChange={(event) => setText(event.currentTarget.value)}
+              />
+            </Field>
+            <DatePickerField
+              id="next-action-due"
+              label="Prazo (opcional)"
+              value={dueDate}
+              onChange={setDueDate}
+            />
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" type="submit" disabled={busy || !text.trim()}>
+                Salvar próximo passo
+              </Button>
+              <Button
+                size="sm"
+                type="button"
+                variant="ghost"
+                onClick={() => setEditing(false)}
+              >
+                Cancelar edição
+              </Button>
+            </div>
+          </form>
+        ) : next ? (
+          <>
+            <p className="break-words text-sm">{next.text}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="secondary">
+                {next.completed ? "Concluído" : "Pendente"}
+              </Badge>
+              {next.dueDate && (
+                <span className="text-xs text-muted-foreground">
+                  Prazo: {dateLabel(next.dueDate)}
+                </span>
+              )}
+              <Button
+                size="sm"
+                type="button"
+                variant="ghost"
+                disabled={busy}
+                onClick={() =>
+                  void onSave({ ...next, completed: !next.completed })
+                }
+              >
+                {next.completed ? "Reabrir ação" : "Concluir ação"}
+              </Button>
+            </div>
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Nenhuma ação registrada.
+          </p>
+        )}
+      </section>
+      <section aria-label="Histórico de reuniões" className="space-y-2">
+        <h3 className="font-semibold">Histórico de reuniões</h3>
+        {history.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Nenhum resumo guardado.
+          </p>
+        ) : (
+          history.map((record) => (
+            <details className="rounded-xl border px-3 py-2" key={record.id}>
+              <summary className="cursor-pointer font-medium">
+                Resumo guardado em{" "}
+                {new Intl.DateTimeFormat("pt-BR", {
+                  timeZone: "America/Sao_Paulo",
+                  dateStyle: "short",
+                  timeStyle: "short",
+                }).format(new Date(record.savedAt))}
+              </summary>
+              <p className="mt-2 whitespace-pre-wrap break-words text-sm">
+                {record.summary}
+              </p>
+              {record.nextAction && (
+                <p className="mt-2 break-words text-sm text-muted-foreground">
+                  Próximo passo: {record.nextAction.text}
+                  {record.nextAction.dueDate
+                    ? " · Prazo: " + dateLabel(record.nextAction.dueDate)
+                    : ""}{" "}
+                  · {record.nextAction.completed ? "Concluído" : "Pendente"}
+                </p>
+              )}
+            </details>
+          ))
+        )}
+      </section>
+    </section>
   );
 }

@@ -1,6 +1,9 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { eq, and } from "drizzle-orm";
-import { monthlyContributions as table } from "@/infrastructure/database/schema";
+import {
+  monthlyContributions as table,
+  monthlyContributionTargets as targetTable,
+} from "@/infrastructure/database/schema";
 
 const m = vi.hoisted(() => ({
   select: vi.fn(),
@@ -67,5 +70,35 @@ it("upserts the cumulative amount on the monthly owner key", async () => {
   expect(m.conflict).toHaveBeenCalledWith({
     target: [table.userId, table.month],
     set: { amountCents: 1000000, confirmedAt: expect.any(Date) },
+  });
+});
+
+it("persists goals only for the owner and month, without touching the reported contribution", async () => {
+  m.limit.mockResolvedValueOnce([]).mockResolvedValueOnce([record]);
+  expect(
+    await runWithDataOwner("other", () => repository.readTarget(record.month)),
+  ).toBeNull();
+  expect(m.where).toHaveBeenCalledWith(
+    and(eq(targetTable.userId, "other"), eq(targetTable.month, record.month)),
+  );
+  expect(
+    await runWithDataOwner("customer", () =>
+      repository.readTarget(record.month, m),
+    ),
+  ).toEqual({ month: record.month, amountCents: "0" });
+  expect(
+    await runWithDataOwner("customer", () =>
+      repository.saveTarget(record.month, "800000"),
+    ),
+  ).toEqual({ month: record.month, amountCents: "800000" });
+  expect(m.insert).toHaveBeenCalledWith(targetTable);
+  expect(m.set).toHaveBeenCalledWith({
+    userId: "customer",
+    month: record.month,
+    amountCents: 800000,
+  });
+  expect(m.conflict).toHaveBeenCalledWith({
+    target: [targetTable.userId, targetTable.month],
+    set: { amountCents: 800000 },
   });
 });

@@ -99,6 +99,8 @@ describe("planner repository", () => {
       inviteHash: null,
       lastReview: null,
       meetingDate: null,
+      privateNextAction: null,
+      privateMeetingHistory: null,
     });
   });
   it("reads and stores optional contact details", async () => {
@@ -169,4 +171,56 @@ describe("planner repository", () => {
       { id: "other", name: "Viagem", progressCents: null, observedOn: null },
     ]);
   });
+});
+
+it("projects only month-scoped indicators and leaves invitations neutral", async () => {
+  m.read.mockReturnValueOnce([
+    {
+      id: "a",
+      acceptedAt: new Date(),
+      targetCents: "10000",
+      contributionCents: "0",
+      b3Date: "2020-01-01",
+      manualDate: "2020-01-02",
+    },
+    {
+      id: "b",
+      acceptedAt: new Date(),
+      targetCents: null,
+      contributionCents: null,
+      b3Date: "2020-01-01",
+      manualDate: null,
+    },
+    {
+      id: "c",
+      acceptedAt: null,
+      targetCents: null,
+      contributionCents: null,
+      b3Date: null,
+      manualDate: null,
+    },
+  ]);
+  const { own } = await r.listWorkspace("planner");
+  expect(own).toMatchObject([
+    {
+      id: "a",
+      monthlyTarget: {
+        targetCents: "10000",
+        contributionCents: "0",
+        remainingCents: "10000",
+      },
+      reference: { source: "Valor informado", stale: true },
+    },
+    {
+      id: "b",
+      monthlyTarget: {
+        targetCents: null,
+        contributionCents: null,
+        remainingCents: null,
+      },
+      reference: { source: "B3", stale: true },
+    },
+    { id: "c", monthlyTarget: null, reference: null },
+  ]);
+  expect(own[0]).not.toHaveProperty("targetCents");
 });

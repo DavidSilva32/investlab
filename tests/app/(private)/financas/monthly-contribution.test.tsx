@@ -11,6 +11,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   MonthlyContributionRow,
+  MonthlyContributionTarget,
   ContributionReviewLine,
 } from "@/app/(private)/financas/_components/monthly-contribution";
 import type { MonthlyContribution } from "@/lib/monthly-contribution";
@@ -152,4 +153,74 @@ it("keeps the dialog open while a write is in flight", async () => {
   finish({ contribution: stored("0") });
   await screen.findByRole("button", { name: "Editar aporte" });
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+function renderTarget(period = month) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <MonthlyContributionTarget month={period} owner="fixture" />
+    </QueryClientProvider>,
+  );
+}
+it("saves the goal independently in the same monthly flow and keeps zero explicit", async () => {
+  const user = userEvent.setup();
+  m.api
+    .mockResolvedValueOnce({ target: null })
+    .mockImplementation(async (_url, init) => ({
+      target: JSON.parse(init.body),
+    }));
+  renderTarget();
+  await user.click(await screen.findByRole("button", { name: "Definir meta" }));
+  expect(screen.getByRole("dialog").textContent).toContain("janeiro de 2026");
+  await user.click(screen.getByRole("button", { name: "Salvar meta" }));
+  expect(screen.getByRole("alert").textContent).toContain("Informe o valor");
+  const input = screen.getByLabelText("Meta em reais");
+  fireEvent.change(input, { target: { value: "-1" } });
+  fireEvent.change(input, { target: { value: "1234567890123" } });
+  expect((input as HTMLInputElement).value).toBe("");
+  await user.type(input, "0");
+  await user.click(screen.getByRole("button", { name: "Salvar meta" }));
+  await user.click(await screen.findByRole("button", { name: "Editar meta" }));
+  expect(screen.getByLabelText<HTMLInputElement>("Meta em reais").value).toBe(
+    "R$ 0,00",
+  );
+  expect(m.api.mock.calls.at(-1)?.[0]).toBe(
+    "/api/finance-review/contribution/target",
+  );
+});
+it("keeps write failures in the dialog and does not let a pending save dismiss it", async () => {
+  const user = userEvent.setup();
+  let finish!: (reason: Error) => void;
+  m.api
+    .mockResolvedValueOnce({ target: { month, amountCents: "500" } })
+    .mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        finish = reject;
+      }),
+    );
+  renderTarget();
+  await user.click(await screen.findByRole("button", { name: "Editar meta" }));
+  await user.click(screen.getByRole("button", { name: "Salvar meta" }));
+  await screen.findByRole("button", { name: "Salvando…" });
+  await user.keyboard("{Escape}");
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  finish(new Error("database offline"));
+  await screen.findByText("Não foi possível salvar a meta. Tente novamente.");
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+it("offers a retry on read failure and does not edit future goals", async () => {
+  const user = userEvent.setup();
+  m.api
+    .mockRejectedValueOnce(new Error("read"))
+    .mockResolvedValue({ target: null });
+  renderTarget("2099-12");
+  await user.click(
+    await screen.findByRole("button", { name: "Tentar consultar meta" }),
+  );
+  await screen.findByText("Não definida");
+  expect(screen.queryByRole("button", { name: "Definir meta" })).toBeNull();
 });
