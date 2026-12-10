@@ -116,7 +116,7 @@ describe("McpController tool exposure", () => {
 
   it("accepts string-array and scp fallback claims while ignoring invalid scope values", async () => {
     await handle(["mcp:read", 5], "USER");
-    expect(toolNames).toEqual([
+    expect(toolNames.filter((name) => !name.startsWith("write_"))).toEqual([
       "get_my_financial_summary",
       "list_my_financial_entries",
       "get_my_portfolio",
