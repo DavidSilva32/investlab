@@ -16,6 +16,7 @@ import { DatePickerField } from "@/components/ui/date-picker-field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { prioritizePlannerMeetings } from "@/lib/planner-priority";
 import { MeetingDraft } from "./meeting-draft";
 import { comparePlannerReview, plannerCurrency } from "@/lib/planner-summary";
 
@@ -31,7 +32,12 @@ type Point =
     })
   | null;
 type Contact = { email: string | null; whatsapp: string | null };
-type ClientRow = { id: string; email: string; acceptedAt: string | null };
+type ClientRow = {
+  id: string;
+  email: string;
+  acceptedAt: string | null;
+  meetingDate?: string | null;
+};
 type Desk = { own: ClientRow[] };
 type Client = Contact & {
   name: string;
@@ -161,7 +167,8 @@ export function PlannerDesk() {
     data?.own.filter((row) => row.acceptedAt === null).length ?? 0;
   const linked = (data?.own.length ?? 0) - pending;
 
-  const hasClients = Boolean(data?.own.length);
+  const rows = prioritizePlannerMeetings(data?.own ?? []);
+  const hasClients = rows.length > 0;
   return (
     <section className="mx-auto min-w-0 w-full max-w-[100rem] space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
@@ -229,7 +236,7 @@ export function PlannerDesk() {
               )}
             </CardHeader>
             <CardContent className="space-y-3">
-              {data.own.map((row) => (
+              {rows.map(({ row, priority }) => (
                 <div
                   key={row.id}
                   className="min-w-0 space-y-2 rounded-xl border p-3"
@@ -242,6 +249,13 @@ export function PlannerDesk() {
                       {row.acceptedAt ? "Autorizado" : "Aguardando aceite"}
                     </Badge>
                   </div>
+                  {priority && (
+                    <p className="text-sm font-medium">
+                      {priority.daysUntil === 0
+                        ? "Reunião hoje"
+                        : `Reunião próxima · ${dateLabel(priority.date)}`}
+                    </p>
+                  )}
                   <div className="flex flex-wrap gap-2">
                     {row.acceptedAt && (
                       <Button
