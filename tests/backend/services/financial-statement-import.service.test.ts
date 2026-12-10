@@ -45,6 +45,27 @@ vi.mock("@/backend/repositories/financial.repository", () => ({
 import { financialStatementImportService } from "@/backend/services/financial-statement-import.service";
 
 describe("FinancialStatementImportService", () => {
+  it("returns the recognized bank separately from the account label", async () => {
+    parseStatementFile.mockReturnValueOnce({
+      hash: "a".repeat(64),
+      headers: ["Data", "Descrição", "Valor"],
+      rows: [],
+      detectedBank: "INTER",
+      detectedAccountLabel: null,
+    });
+    listAccountAliases.mockResolvedValueOnce(["Inter", "Outra conta"]);
+    const result = await financialStatementImportService.preview({
+      name: "ficticio.csv",
+      buffer: Buffer.from("fixture"),
+    });
+    expect(result).toMatchObject({
+      detectedBank: "INTER",
+      detectedAccountLabel: null,
+      accountAliases: ["Inter", "Outra conta"],
+    });
+    expect(confirmRows).not.toHaveBeenCalled();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     parseStatementFile.mockReturnValue({

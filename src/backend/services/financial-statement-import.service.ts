@@ -569,6 +569,7 @@ export class FinancialStatementImportService {
       declaredPeriod: parsedFile.declaredPeriod,
       accountAliases,
       detectedAccountLabel,
+      detectedBank: parsedFile.detectedBank ?? null,
       mapping,
       rows: rows.map((row) => {
         const descriptionKey = normalizeStatementDescription(row.description);
