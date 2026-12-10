@@ -121,12 +121,14 @@ export function FinancialEntriesTable({
   onCopy,
   onSaved,
   onRealized,
+  focusedEntryId,
 }: {
   entries: FinancialEntryRow[];
   readOnly: boolean;
   onEdit: (entry: FinancialEntryRow) => void;
   onCopy?: (entry: FinancialEntryRow) => void;
   onSaved?: () => void;
+  focusedEntryId?: string | null;
   onRealized?: (entry: Pick<FinancialEntryRow, "id" | "actualDate">) => void;
 }) {
   const [rowsToDelete, setRowsToDelete] = useState<TableRow[]>([]);
@@ -262,7 +264,11 @@ export function FinancialEntriesTable({
         },
         "Não foi possível registrar a realização.",
       );
-      toast.success("Realização registrada.");
+      toast.success(
+        row.entry.kind === "EXPENSE"
+          ? "Pagamento registrado. A conta sai das pendências."
+          : "Realização registrada.",
+      );
       setRealizing(null);
       onSaved?.();
       if (saved?.id && saved.actualDate) onRealized?.(saved);
@@ -512,47 +518,64 @@ export function FinancialEntriesTable({
     {
       id: "actions",
       label: "",
-      width: "90px",
+      width: focusedEntryId ? "190px" : "90px",
       sortable: false,
       render: (row) => {
         if (readOnly) return null;
+        const showPaymentAction =
+          focusedEntryId === row.entry.id &&
+          row.entry.kind === "EXPENSE" &&
+          row.state === "Previsto";
         return (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+          <div className="flex flex-wrap items-center gap-1">
+            {showPaymentAction && (
               <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Ações para ${row.description}`}
+                type="button"
+                size="sm"
+                variant="outline"
+                className="min-h-11 whitespace-normal"
+                onClick={() => openRealization(row)}
               >
-                <MoreHorizontal className="size-4" aria-hidden="true" />
+                Registrar pagamento
               </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {(row.state === "Previsto" ||
-                (row.realAmount !== null && row.realDate === null)) && (
-                <DropdownMenuItem onSelect={() => openRealization(row)}>
-                  <CalendarCheck aria-hidden="true" />
-                  {row.state === "Previsto"
-                    ? "Registrar realizado"
-                    : "Informar data realizada"}
+            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Ações para ${row.description}`}
+                >
+                  <MoreHorizontal className="size-4" aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {(row.state === "Previsto" ||
+                  (row.realAmount !== null && row.realDate === null)) && (
+                  <DropdownMenuItem onSelect={() => openRealization(row)}>
+                    <CalendarCheck aria-hidden="true" />
+                    {row.state === "Previsto"
+                      ? "Registrar realizado"
+                      : "Informar data realizada"}
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onSelect={() => onEdit(row.entry)}>
+                  <Pencil aria-hidden="true" /> Editar
                 </DropdownMenuItem>
-              )}
-              <DropdownMenuItem onSelect={() => onEdit(row.entry)}>
-                <Pencil aria-hidden="true" /> Editar
-              </DropdownMenuItem>
-              {onCopy && (
-                <DropdownMenuItem onSelect={() => onCopy(row.entry)}>
-                  <Copy aria-hidden="true" /> Copiar lançamento
+                {onCopy && (
+                  <DropdownMenuItem onSelect={() => onCopy(row.entry)}>
+                    <Copy aria-hidden="true" /> Copiar lançamento
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem
+                  className="text-status-danger focus:text-status-danger"
+                  onSelect={() => setRowsToDelete([row])}
+                >
+                  <Trash2 aria-hidden="true" /> Excluir
                 </DropdownMenuItem>
-              )}
-              <DropdownMenuItem
-                className="text-status-danger focus:text-status-danger"
-                onSelect={() => setRowsToDelete([row])}
-              >
-                <Trash2 aria-hidden="true" /> Excluir
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         );
       },
     },
@@ -649,6 +672,12 @@ export function FinancialEntriesTable({
           <DialogHeader>
             <DialogTitle>Registrar realização</DialogTitle>
             <DialogDescription>
+              {realizing?.entry.kind === "EXPENSE" && (
+                <span className="mb-1 block">
+                  Registre um pagamento já feito. O Invest Lab não movimenta
+                  dinheiro.
+                </span>
+              )}
               {realizing?.description} · previsão{" "}
               {dateLabel(
                 realizing?.entry.expectedDate ?? realizing?.realDate ?? null,
