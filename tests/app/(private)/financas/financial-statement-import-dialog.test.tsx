@@ -61,7 +61,8 @@ function deferred<T>() {
 const firstMatch = <Element extends HTMLElement>(matches: Element[]) =>
   matches[0];
 
-const importAction = /^(Importar(?: \d+ lançamentos?)?|Confirmar vínculos)$/;
+const importAction =
+  /^(Importar(?: \d+ lançamentos?)?|Confirmar importação|Confirmar vínculos)$/;
 
 async function openReview() {
   if (screen.queryByTestId("statement-import-review")) return;

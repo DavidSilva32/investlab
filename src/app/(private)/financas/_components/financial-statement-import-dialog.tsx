@@ -1653,7 +1653,9 @@ export function FinancialStatementImportDialog({
               }
             >
               {importableCount
-                ? `Importar ${importableCount} ${importableCount === 1 ? "lançamento" : "lançamentos"}`
+                ? pendingReviewRows.length === 0
+                  ? "Confirmar importação"
+                  : `Importar ${importableCount} ${importableCount === 1 ? "lançamento" : "lançamentos"}`
                 : hasExplicitAssociation
                   ? "Confirmar vínculos"
                   : "Importar"}
