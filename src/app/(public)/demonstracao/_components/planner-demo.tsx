@@ -3,6 +3,7 @@ import { useState } from "react";
 import { CalendarDays } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { Card, CardHeader, CardContent, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -27,8 +28,27 @@ const current = {
   complete: true,
   knownValueCents: "4455000",
 };
+const exampleSummary = plannerMeetingSummary({
+  name: "Marina Costa",
+  current,
+  previous,
+  sources: [
+    {
+      source: "Extrato fictício",
+      referenceDate: current.referenceDate,
+    },
+  ],
+  goals: [{ name: "Reserva de emergência" }],
+});
+
 export function PlannerDemo() {
   const [draft, setDraft] = useState<string | null>(null);
+  const [restoreOpen, setRestoreOpen] = useState(false);
+
+  function restoreDraft() {
+    setDraft(exampleSummary);
+    setRestoreOpen(false);
+  }
   return (
     <Card
       id="mesa-do-planejador"
@@ -94,26 +114,25 @@ export function PlannerDemo() {
             </div>
           </dl>
         </div>
-        <Button
-          onClick={() =>
-            setDraft(
-              plannerMeetingSummary({
-                name: "Marina Costa",
-                current,
-                previous,
-                sources: [
-                  {
-                    source: "Extrato fictício",
-                    referenceDate: current.referenceDate,
-                  },
-                ],
-                goals: [{ name: "Reserva de emergência" }],
-              }),
-            )
-          }
-        >
-          Gerar resumo de exemplo
-        </Button>
+        {draft === null ? (
+          <Button onClick={() => setDraft(exampleSummary)}>
+            Gerar resumo de exemplo
+          </Button>
+        ) : draft === exampleSummary ? (
+          <Button variant="outline" disabled>
+            Restaurar resumo de exemplo
+          </Button>
+        ) : (
+          <ConfirmActionDialog
+            open={restoreOpen}
+            onOpenChange={setRestoreOpen}
+            triggerLabel="Restaurar resumo de exemplo"
+            title="Descartar suas alterações?"
+            description="Isso substitui o texto editado pelo resumo de exemplo."
+            confirmLabel="Restaurar exemplo"
+            onConfirm={restoreDraft}
+          />
+        )}
         {draft !== null && (
           <div className="space-y-2">
             <Label htmlFor="demo-draft">Resumo para revisar</Label>
