@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CheckCircle2, ChevronDown, FileSpreadsheet } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -751,11 +753,15 @@ export function FinancialStatementImportDialog({
         <DialogHeader>
           {statementSource === "INTER" ? (
             <div className="rounded-xl bg-[#ff7a12] px-4 py-4 text-[#241105] sm:flex sm:items-center sm:justify-between sm:gap-5 sm:px-6">
-              <span
-                aria-hidden="true"
-                className="block text-3xl leading-none font-bold"
-              >
-                Inter
+              <span className="inline-flex rounded-lg bg-white p-2.5 align-middle">
+                <Image
+                  src="/brands/inter/logo.jpg"
+                  alt=""
+                  width={132}
+                  height={33}
+                  className="h-auto w-[132px]"
+                  unoptimized
+                />
               </span>
               <DialogTitle className="mt-2 text-base sm:mt-0">
                 Importar extrato do Inter
