@@ -8,7 +8,7 @@ describe("planner demo draft", () => {
 
     expect(
       screen.queryByRole("textbox", { name: "Resumo para revisar" }),
-    ).not.toBeInTheDocument();
+    ).toBeNull();
     fireEvent.click(
       screen.getByRole("button", { name: "Gerar resumo de exemplo" }),
     );
@@ -19,8 +19,10 @@ describe("planner demo draft", () => {
     const example = draft.value;
     expect(example).toContain("Revisão de Marina Costa");
     expect(
-      screen.getByRole("button", { name: "Restaurar resumo de exemplo" }),
-    ).toBeDisabled();
+      screen.getByRole<HTMLButtonElement>("button", {
+        name: "Restaurar resumo de exemplo",
+      }).disabled,
+    ).toBe(true);
 
     fireEvent.change(draft, {
       target: { value: "Nota fictícia para a próxima reunião." },
@@ -33,8 +35,8 @@ describe("planner demo draft", () => {
       name: "Descartar suas alterações?",
     });
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
-    expect(draft).toHaveValue("Nota fictícia para a próxima reunião.");
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(draft.value).toBe("Nota fictícia para a próxima reunião.");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
 
     fireEvent.click(
       screen.getByRole("button", { name: "Restaurar resumo de exemplo" }),
@@ -45,10 +47,9 @@ describe("planner demo draft", () => {
     fireEvent.click(
       within(dialog).getByRole("button", {
         name: "Restaurar exemplo",
-        exact: true,
       }),
     );
-    expect(draft).toHaveValue(example);
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(draft.value).toBe(example);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 });
