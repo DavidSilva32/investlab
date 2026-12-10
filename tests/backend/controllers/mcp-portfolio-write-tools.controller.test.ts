@@ -67,11 +67,40 @@ describe("McpPortfolioWriteToolsController", () => {
     );
   });
 
+  it("challenges every write action before any service call without a write grant", async () => {
+    controller.register(
+      { registerTool: mocks.registerTool } as never,
+      "owner",
+      "request",
+      false,
+    );
+
+    expect(handlers.size).toBe(7);
+    for (const handler of handlers.values()) {
+      await expect(handler({} as never)).resolves.toMatchObject({
+        isError: true,
+        _meta: {
+          "mcp/www_authenticate": [
+            expect.stringContaining('scope="mcp:read mcp:write"'),
+          ],
+        },
+      });
+    }
+    expect(mocks.createMyObjective).not.toHaveBeenCalled();
+    expect(mocks.deleteMyObjective).not.toHaveBeenCalled();
+    expect(mocks.updateMyObjective).not.toHaveBeenCalled();
+    expect(mocks.saveMyObservedBalance).not.toHaveBeenCalled();
+    expect(mocks.createMyManualPosition).not.toHaveBeenCalled();
+    expect(mocks.updateMyManualPosition).not.toHaveBeenCalled();
+    expect(mocks.deleteMyManualPosition).not.toHaveBeenCalled();
+  });
+
   it("declares both OAuth grants in all write tool descriptors", () => {
     controller.register(
       { registerTool: mocks.registerTool } as never,
       "owner",
       "request",
+      true,
     );
 
     expect(mocks.registerTool).toHaveBeenCalledTimes(7);
@@ -89,6 +118,7 @@ describe("McpPortfolioWriteToolsController", () => {
       { registerTool: mocks.registerTool } as never,
       "owner",
       "request",
+      true,
     );
 
     expect(annotations.get("write_delete_objective")).toMatchObject({
@@ -112,6 +142,7 @@ describe("McpPortfolioWriteToolsController", () => {
       { registerTool: mocks.registerTool } as never,
       "trusted-owner",
       "request-1",
+      true,
     );
     const input = {
       name: "Viagem",
@@ -147,6 +178,7 @@ describe("McpPortfolioWriteToolsController", () => {
       { registerTool: mocks.registerTool } as never,
       "owner",
       "request",
+      true,
     );
     const schema = schemas.get("write_update_objective")!;
     const validInput = {
@@ -192,6 +224,7 @@ describe("McpPortfolioWriteToolsController", () => {
       { registerTool: mocks.registerTool } as never,
       "trusted-owner",
       "request-1",
+      true,
     );
     const objectiveId = "a2cb9250-387c-4699-8a2b-06f9d1a9b062";
     const input = {
@@ -217,6 +250,7 @@ describe("McpPortfolioWriteToolsController", () => {
       input.confirmation,
       input.idempotencyKey,
       "request-1",
+      true,
     );
   });
 
@@ -225,6 +259,7 @@ describe("McpPortfolioWriteToolsController", () => {
       { registerTool: mocks.registerTool } as never,
       "trusted-owner",
       "request-1",
+      true,
     );
     const input = {
       objectiveId: "a2cb9250-387c-4699-8a2b-06f9d1a9b062",
@@ -252,6 +287,7 @@ describe("McpPortfolioWriteToolsController", () => {
       },
       input.idempotencyKey,
       "request-1",
+      true,
     );
   });
 
@@ -260,6 +296,7 @@ describe("McpPortfolioWriteToolsController", () => {
       { registerTool: mocks.registerTool } as never,
       "trusted-owner",
       "request-1",
+      true,
     );
     const input = {
       product: "ETF internacional",
@@ -285,6 +322,7 @@ describe("McpPortfolioWriteToolsController", () => {
       expect.objectContaining({ product: input.product, assetCode: "VT" }),
       input.idempotencyKey,
       "request-1",
+      true,
     );
   });
 
@@ -293,6 +331,7 @@ describe("McpPortfolioWriteToolsController", () => {
       { registerTool: mocks.registerTool } as never,
       "trusted-owner",
       "request-1",
+      true,
     );
     const positionId = "a2cb9250-387c-4699-8a2b-06f9d1a9b062";
     const position = {
@@ -323,6 +362,7 @@ describe("McpPortfolioWriteToolsController", () => {
       position.expectedUpdatedAt,
       position.idempotencyKey,
       "request-1",
+      true,
     );
 
     const deletion = {
@@ -348,6 +388,7 @@ describe("McpPortfolioWriteToolsController", () => {
       deletion.confirmation,
       deletion.idempotencyKey,
       "request-1",
+      true,
     );
   });
 
@@ -356,6 +397,7 @@ describe("McpPortfolioWriteToolsController", () => {
       { registerTool: mocks.registerTool } as never,
       "trusted-owner",
       "request-1",
+      true,
     );
     const input = {
       name: "Viagem",
