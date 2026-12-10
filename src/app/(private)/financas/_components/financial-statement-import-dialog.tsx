@@ -802,6 +802,11 @@ export function FinancialStatementImportDialog({
               variant="outline"
               size="sm"
               aria-pressed={statementSource === "GENERAL"}
+              className={
+                statementSource === "GENERAL"
+                  ? "border-primary bg-primary/10 font-semibold"
+                  : undefined
+              }
               onClick={() => setStatementSource("GENERAL")}
             >
               Qualquer banco
