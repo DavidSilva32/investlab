@@ -206,6 +206,36 @@ describe("FinancialStatementImportDialog", () => {
     );
   });
 
+  it("changes the visual identity only when Inter is explicitly chosen", async () => {
+    const user = userEvent.setup();
+    render(
+      <FinancialStatementImportDialog
+        open
+        onOpenChange={() => {}}
+        categories={categories}
+        onReview={vi.fn()}
+        onImported={() => {}}
+      />,
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Importar extrato" }),
+    ).toBeTruthy();
+    const inter = screen.getByRole("button", { name: "Inter", exact: true });
+    expect(inter.getAttribute("aria-pressed")).toBe("false");
+    await user.click(inter);
+    expect(
+      screen.getByRole("heading", { name: "Importar extrato do Inter" }),
+    ).toBeTruthy();
+    expect(inter.getAttribute("aria-pressed")).toBe("true");
+    await user.click(
+      screen.getByRole("button", { name: "Qualquer banco", exact: true }),
+    );
+    expect(
+      screen.getByRole("heading", { name: "Importar extrato" }),
+    ).toBeTruthy();
+    expect(inter.getAttribute("aria-pressed")).toBe("false");
+  });
   it("does not ignore selected account duplicate IDs while manual review is unresolved", () => {
     expect(
       isStatementImportRowIgnored({
