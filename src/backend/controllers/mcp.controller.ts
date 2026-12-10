@@ -36,13 +36,12 @@ export class McpController {
           principal.userId,
           requestId,
         );
-        if (scopes.includes("mcp:write")) {
-          mcpPortfolioWriteToolsController.register(
-            server,
-            principal.userId,
-            requestId,
-          );
-        }
+        mcpPortfolioWriteToolsController.register(
+          server,
+          principal.userId,
+          requestId,
+          scopes.includes("mcp:write"),
+        );
         if (principal.role === "ADMIN" && scopes.includes("mcp:admin:read")) {
           mcpAdminReadToolsController.register(
             server,
