@@ -2235,6 +2235,10 @@ export const plannerClientLinks = pgTable(
       complete: boolean;
     }>(),
     meetingDate: date(),
+    privateNextAction:
+      jsonb().$type<import("@/lib/planner-phase-two").PlannerNextAction>(),
+    privateMeetingHistory:
+      jsonb().$type<import("@/lib/planner-phase-two").PlannerMeetingRecord[]>(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -2313,6 +2317,30 @@ export const plannerAccessGrants = pgTable("planner_access_grants", {
     .references(() => authUsers.id, { onDelete: "cascade" }),
   grantedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
+
+/* v8 ignore start -- declarative Drizzle schema */
+export const monthlyContributionTargets = pgTable(
+  "monthly_contribution_targets",
+  {
+    userId: text()
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    month: varchar({ length: 7 }).notNull(),
+    amountCents: bigint({ mode: "number" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.month] }),
+    check(
+      "monthly_contribution_targets_valid_month",
+      sql`${table.month} ~ '^(19[0-9]{2}|20[0-9]{2})-(0[1-9]|1[0-2])$'`,
+    ),
+    check(
+      "monthly_contribution_targets_valid_cents",
+      sql`${table.amountCents} between 0 and 999999999999`,
+    ),
+  ],
+);
+/* v8 ignore stop */
 
 /* v8 ignore start -- declarative Drizzle schema */
 export const monthlyContributions = pgTable(

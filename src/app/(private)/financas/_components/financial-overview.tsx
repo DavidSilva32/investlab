@@ -8,7 +8,10 @@ import {
 import { FinancialEntriesTable } from "@/app/(private)/financas/_components/financial-entries-table";
 import type { ImportedReviewStatement } from "./financial-review-reuse";
 import { FinancialMonthlyUpdate } from "./financial-monthly-update";
-import { MonthlyContributionRow } from "./monthly-contribution";
+import {
+  MonthlyContributionRow,
+  MonthlyContributionTarget,
+} from "./monthly-contribution";
 import { sourceScopeKey } from "@/lib/financial-source-scope";
 import { FinancialSourceScopePanel } from "./financial-source-scope";
 import { FinancialPaidEssentialReview } from "./financial-paid-essential-review";
@@ -658,11 +661,18 @@ export function FinancialOverview() {
               ))}
             </div>
             {ownScope && (
-              <MonthlyContributionRow
-                key={month + ":" + ownScope}
-                month={month}
-                owner={ownScope}
-              />
+              <>
+                <MonthlyContributionRow
+                  key={month + ":" + ownScope}
+                  month={month}
+                  owner={ownScope}
+                />
+                <MonthlyContributionTarget
+                  key={"target:" + month + ":" + ownScope}
+                  month={month}
+                  owner={ownScope}
+                />
+              </>
             )}
             {canEdit && (
               <div className="flex flex-wrap items-center gap-2">

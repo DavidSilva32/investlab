@@ -13,6 +13,7 @@ const m = vi.hoisted(() => ({
   withAuthorizedClient: vi.fn(),
   listGoals: vi.fn(),
   contribution: vi.fn(),
+  target: vi.fn(),
   monthly: vi.fn(),
   owner: vi.fn(),
 }));
@@ -35,7 +36,7 @@ vi.mock("@/backend/repositories/planner.repository", () => ({
   plannerRepository: m,
 }));
 vi.mock("@/backend/repositories/monthly-contribution.repository", () => ({
-  monthlyContributionRepository: { read: m.contribution },
+  monthlyContributionRepository: { read: m.contribution, readTarget: m.target },
 }));
 import { GET, POST, DELETE } from "@/app/api/planner/route";
 import {
@@ -82,6 +83,7 @@ const read = (
   value: unknown = point,
   complete = true,
   lastReview: unknown = null,
+  privateData: Record<string, unknown> = {},
 ) => {
   const update = vi.fn();
   const tx = {
@@ -101,6 +103,7 @@ const read = (
         whatsapp: null,
         lastReview,
         meetingDate: null,
+        ...privateData,
       },
       tx,
     );
@@ -405,4 +408,59 @@ describe("planner API", () => {
     ).toBe(503);
     expect((await revoke(id)).status).toBe(503);
   });
+});
+
+it("stores private follow-ups, archives an immutable copy, and rejects revoked access", async () => {
+  const next = { text: "Revisar meta", dueDate: null, completed: false };
+  const save = { action: "save-next-action", id, next };
+  const archive = {
+    action: "archive-meeting-summary",
+    id,
+    summary: "Resumo revisado",
+  };
+  m.canUseWorkspace.mockResolvedValue(true);
+  m.withAuthorizedClient
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(null);
+  expect((await post(save)).status).toBe(404);
+  expect((await post(archive)).status).toBe(404);
+  expect((await post({ ...save, next: { ...next, text: "   " } })).status).toBe(
+    400,
+  );
+  expect((await post({ ...archive, summary: "x".repeat(10001) })).status).toBe(
+    400,
+  );
+
+  const previous = [
+    {
+      id: "older",
+      savedAt: "2026-01-01T12:00:00Z",
+      summary: "Anterior",
+      nextAction: null,
+    },
+  ];
+  const update = read(point, true, null, {
+    privateNextAction: next,
+    privateMeetingHistory: previous,
+  });
+  expect((await post(save)).status).toBe(200);
+  expect(update).toHaveBeenCalledWith({ privateNextAction: next });
+  expect((await post(archive)).status).toBe(200);
+  expect(update).toHaveBeenLastCalledWith({
+    privateMeetingHistory: [
+      {
+        id: expect.any(String),
+        savedAt: expect.any(String),
+        summary: archive.summary,
+        nextAction: next,
+      },
+      ...previous,
+    ],
+  });
+  expect(await (await get(id)).json()).toMatchObject({
+    nextAction: next,
+    meetingHistory: previous,
+  });
+  read(point);
+  expect((await post(archive)).status).toBe(200);
 });

@@ -456,3 +456,169 @@ it("wires the planner route to the single workspace with private metadata", asyn
   cleanup();
   query.clear();
 });
+
+it("shows factual reference and same-month amounts in both list and ficha", async () => {
+  const monthlyTarget = {
+    month: "2026-11",
+    targetCents: "800000",
+    contributionCents: "0",
+    remainingCents: "800000",
+  };
+  const reference = { referenceDate: "2026-10-01", source: "B3", stale: true };
+  const user = userEvent.setup();
+  mockApi(
+    {
+      ...base,
+      own: [
+        { ...one, monthlyTarget, reference },
+        {
+          ...one,
+          id: second,
+          monthlyTarget: {
+            ...monthlyTarget,
+            targetCents: null,
+            contributionCents: null,
+            remainingCents: null,
+          },
+        },
+        {
+          ...one,
+          id: "third",
+          monthlyTarget: { ...monthlyTarget, remainingCents: "0" },
+        },
+      ],
+    },
+    {
+      ...record,
+      reference,
+      monthlyTarget: {
+        ...monthlyTarget,
+        contributionCents: "900000",
+        remainingCents: "-100000",
+      },
+    },
+  );
+  renderDesk();
+  await screen.findByText(/Faltam/);
+  expect(
+    screen.getByText(/Meta: Não definida · Aporte: Não informado/),
+  ).toBeTruthy();
+  expect(screen.getByText(/Meta atingida/)).toBeTruthy();
+  await user.click(screen.getAllByRole("button", { name: "Abrir ficha" })[0]);
+  await screen.findByText(/Acima da meta/);
+  expect(screen.getAllByText("Dados há mais de 35 dias")).toHaveLength(2);
+});
+it("edits and completes the private next step and explicitly saves a draft to history", async () => {
+  const user = userEvent.setup();
+  const next = { text: "Revisar meta", dueDate: null, completed: false };
+  const detail = {
+    ...record,
+    nextAction: null,
+    meetingHistory: [
+      {
+        id: "r1",
+        savedAt: "2026-11-01T15:00:00Z",
+        summary: "Resumo anterior",
+        nextAction: { ...next, dueDate: "2026-11-10", completed: true },
+      },
+      {
+        id: "r0",
+        savedAt: "2026-10-01T15:00:00Z",
+        summary: "Resumo sem prazo",
+        nextAction: next,
+      },
+    ],
+  };
+  fetcher.mockImplementation(async (path, options) => {
+    if (options?.method === "POST") {
+      const data = JSON.parse(options.body);
+      if (data.action === "save-next-action") detail.nextAction = data.next;
+      return json({ ok: true });
+    }
+    return json(
+      String(path).includes("?id=") ? detail : { ...base, own: [one] },
+    );
+  });
+  renderDesk();
+  await user.click(await screen.findByRole("button", { name: "Abrir ficha" }));
+  await user.click(
+    await screen.findByRole("button", { name: "Registrar próximo passo" }),
+  );
+  await user.type(screen.getByLabelText("Ação combinada"), next.text);
+  await user.click(button("Salvar próximo passo"));
+  await screen.findByText("Pendente");
+  expect(screen.queryByText(/^Prazo:/)).toBeNull();
+  await user.click(button("Concluir ação"));
+  await screen.findByRole("button", { name: "Reabrir ação" });
+  await user.click(button("Reabrir ação"));
+  await screen.findByRole("button", { name: "Concluir ação" });
+  await user.click(button("Editar próximo passo"));
+  expect(screen.getByLabelText<HTMLInputElement>("Ação combinada").value).toBe(
+    next.text,
+  );
+  await user.click(button("Cancelar edição"));
+  await user.click(button("Gerar resumo"));
+  const summary = screen.getByRole("textbox", { name: "Resumo para revisar" });
+  await user.clear(summary);
+  await user.type(summary, "Resumo guardado manualmente");
+  await user.click(button("Guardar no histórico"));
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("textbox", { name: "Resumo para revisar" }),
+    ).toBeNull(),
+  );
+  expect(screen.getByText("Resumo anterior")).toBeTruthy();
+  expect(
+    screen.getByText(/Próximo passo: Revisar meta · Prazo:/).textContent,
+  ).toContain("10/11/2026");
+  expect(
+    fetcher.mock.calls.some(
+      ([, opts]) =>
+        opts?.body &&
+        JSON.parse(opts.body).summary === "Resumo guardado manualmente",
+    ),
+  ).toBe(true);
+});
+
+it("keeps private drafts and next actions editable after a failure", async () => {
+  const user = userEvent.setup();
+  fetcher.mockImplementation(async (path, options) => {
+    if (options?.method === "POST")
+      return json({ message: "Falha fictícia" }, 503);
+    return json(
+      String(path).includes("?id=")
+        ? {
+            ...record,
+            nextAction: {
+              text: "Ação com prazo",
+              dueDate: "2026-12-22",
+              completed: false,
+            },
+          }
+        : { ...base, own: [one] },
+    );
+  });
+  renderDesk();
+  await user.click(await screen.findByRole("button", { name: "Abrir ficha" }));
+  expect(await screen.findByText("Prazo: 22/12/2026")).toBeTruthy();
+  await user.click(button("Editar próximo passo"));
+  const field = screen.getByLabelText("Ação combinada");
+  await user.clear(field);
+  const actionForm = field.closest("form")!;
+  fireEvent.submit(actionForm);
+  expect(
+    fetcher.mock.calls.filter(([, opts]) => opts?.method === "POST"),
+  ).toHaveLength(0);
+  await user.type(field, "Ainda não salva");
+  await user.click(button("Salvar próximo passo"));
+  await screen.findByText("Falha fictícia");
+  expect(screen.getByLabelText<HTMLInputElement>("Ação combinada").value).toBe(
+    "Ainda não salva",
+  );
+  await user.click(button("Gerar resumo"));
+  await user.click(button("Guardar no histórico"));
+  await screen.findByText("Falha fictícia");
+  expect(
+    screen.getByRole("textbox", { name: "Resumo para revisar" }),
+  ).toBeTruthy();
+});

@@ -1,4 +1,14 @@
-import { and, desc, eq, gt, isNotNull, isNull, or, exists } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  isNotNull,
+  isNull,
+  or,
+  exists,
+  sql,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { createHash, randomBytes } from "node:crypto";
 import { getDatabaseClient } from "@/infrastructure/database/client";
@@ -8,9 +18,19 @@ import {
   plannerClientLinks as links,
   plannerContactPreferences as contacts,
   portfolioObjectives,
+  monthlyContributions,
+  monthlyContributionTargets,
+  positionSnapshots,
+  imports,
+  manualPortfolioPositionSnapshots,
   portfolioObjectiveBalanceReferences as balances,
   portfolioObjectiveReferenceBatches as batches,
 } from "@/infrastructure/database/schema";
+import { contributionMonthNow } from "@/lib/monthly-contribution";
+import {
+  compareContributionTarget,
+  plannerReference,
+} from "@/lib/planner-phase-two";
 import { ApplicationError } from "@/backend/errors/application-error";
 
 export const canonicalPlannerEmail = (email: string) =>
@@ -133,6 +153,8 @@ export const plannerRepository = {
         inviteHash: null,
         lastReview: null,
         meetingDate: null,
+        privateNextAction: null,
+        privateMeetingHistory: null,
       })
       .where(
         and(
@@ -146,8 +168,37 @@ export const plannerRepository = {
 
   async listWorkspace(actor: string) {
     const db = getDatabaseClient();
+    const month = contributionMonthNow();
+    // Correlated reads are evaluated in the same SQL statement as authorization.
+    const authorized = sql`${links.acceptedAt} is not null and exists (
+      select 1 from ${authUsers} where ${authUsers.id} = ${links.clientId}
+      and ${authUsers.accountStatus} = 'ACTIVE'
+    )`;
     const own = await db
       .select({
+        targetCents: sql<string | null>`case when ${authorized} then (
+          select "targets"."amountCents"::text from ${monthlyContributionTargets} as "targets"
+          where "targets"."userId" = ${links.clientId}
+          and "targets"."month" = ${month}
+        ) end`,
+        contributionCents: sql<string | null>`case when ${authorized} then (
+          select "reported"."amountCents"::text from ${monthlyContributions} as "reported"
+          where "reported"."userId" = ${links.clientId}
+          and "reported"."month" = ${month}
+        ) end`,
+        b3Date: sql<string | null>`case when ${authorized} then (
+          select max(coalesce("snapshots"."referenceDate", "source_import"."referenceDate"))::text
+          from ${positionSnapshots} as "snapshots" join ${imports} as "source_import" on "source_import"."id" = "snapshots"."importId"
+          where "snapshots"."userId" = ${links.clientId} and "source_import"."userId" = ${links.clientId}
+          and "source_import"."status" = 'CONFIRMED' and "source_import"."documentType" = 'B3_POSITION_XLSX'
+        ) end`,
+        manualDate: sql<string | null>`case when ${authorized} then (
+          select max("manual"."positionDate")::text
+          from ${manualPortfolioPositionSnapshots} as "manual"
+          where "manual"."userId" = ${links.clientId}
+          and "manual"."status" = 'ACTIVE'
+        ) end`,
+
         id: links.id,
         email: links.inviteEmail,
         acceptedAt: links.acceptedAt,
@@ -158,12 +209,46 @@ export const plannerRepository = {
       .where(
         and(
           eq(links.plannerId, actor),
+          exists(
+            db
+              .select({ id: plannerUsers.id })
+              .from(plannerUsers)
+              .where(
+                and(
+                  eq(plannerUsers.id, actor),
+                  eligiblePlanner(plannerUsers, db),
+                ),
+              ),
+          ),
           isNull(links.revokedAt),
           or(isNotNull(links.acceptedAt), gt(links.expiresAt, new Date())),
         ),
       )
       .orderBy(links.createdAt);
-    return { own };
+    return {
+      own: own.map(
+        ({ targetCents, contributionCents, b3Date, manualDate, ...row }) => ({
+          ...row,
+          monthlyTarget: row.acceptedAt
+            ? compareContributionTarget(
+                month,
+                targetCents === null
+                  ? null
+                  : { month, amountCents: targetCents },
+                contributionCents === null
+                  ? null
+                  : { month, amountCents: contributionCents },
+              )
+            : null,
+          reference: plannerReference([
+            ...(b3Date ? [{ source: "B3", referenceDate: b3Date }] : []),
+            ...(manualDate
+              ? [{ source: "Valor informado", referenceDate: manualDate }]
+              : []),
+          ]),
+        }),
+      ),
+    };
   },
 
   async listConsent(actor: string) {
@@ -214,6 +299,8 @@ export const plannerRepository = {
         whatsapp: string | null;
         lastReview: typeof links.$inferSelect.lastReview;
         meetingDate: string | null;
+        privateNextAction: typeof links.$inferSelect.privateNextAction;
+        privateMeetingHistory: typeof links.$inferSelect.privateMeetingHistory;
       },
       tx: Parameters<
         Parameters<ReturnType<typeof getDatabaseClient>["transaction"]>[0]
@@ -224,6 +311,8 @@ export const plannerRepository = {
       const [link] = await tx
         .select({
           clientId: links.clientId,
+          privateNextAction: links.privateNextAction,
+          privateMeetingHistory: links.privateMeetingHistory,
           lastReview: links.lastReview,
           meetingDate: links.meetingDate,
           name: authUsers.name,

@@ -250,3 +250,163 @@ export function MonthlyContributionRow({
     </div>
   );
 }
+
+export function MonthlyContributionTarget({
+  month,
+  owner,
+}: {
+  month: string;
+  owner: string;
+}) {
+  const client = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const queryKey = [
+    ...queryKeys.finances.all,
+    "month-contribution-target",
+    owner,
+    month,
+  ];
+  const headers = { "x-finance-expected-owner": owner };
+  const targetPath = path + "/target";
+  type TargetResult = { target: { amountCents: string; month: string } | null };
+  const query = useQuery({
+    queryKey,
+    queryFn: () =>
+      apiRequest<TargetResult>(
+        targetPath + "?month=" + encodeURIComponent(month),
+        { headers },
+        "Não foi possível consultar a meta.",
+      ),
+  });
+  const target = query.data?.target;
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const amountCents = amount.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+    if (!isContributionAmount(amountCents)) {
+      setError("Informe o valor da meta em reais.");
+      return;
+    }
+    setPending(true);
+    setError("");
+    try {
+      const result = await apiRequest<TargetResult>(
+        targetPath,
+        {
+          method: "PUT",
+          headers,
+          body: JSON.stringify({ month, amountCents }),
+        },
+        "Não foi possível salvar a meta.",
+      );
+      client.setQueryData(queryKey, result);
+      setOpen(false);
+    } catch {
+      setError("Não foi possível salvar a meta. Tente novamente.");
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 border-b py-2">
+      <div>
+        <p className="text-sm font-medium">Meta de aporte</p>
+        <p className="text-xs text-muted-foreground" aria-live="polite">
+          {query.isPending
+            ? "Carregando…"
+            : query.isError
+              ? "Meta indisponível"
+              : target
+                ? formatCurrencyCents(target.amountCents)
+                : "Não definida"}
+        </p>
+      </div>
+      {query.isError ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="min-h-11"
+          onClick={() => void query.refetch()}
+        >
+          Tentar consultar meta
+        </Button>
+      ) : (
+        query.isSuccess &&
+        isContributionMonthEditable(month) && (
+          <Dialog
+            open={open}
+            onOpenChange={(next) => {
+              if (pending) return;
+              if (next) {
+                setAmount(target ? formatAmountInput(target.amountCents) : "");
+                setError("");
+              }
+              setOpen(next);
+            }}
+          >
+            <DialogTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="min-h-11"
+              >
+                {target ? "Editar meta" : "Definir meta"}
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle>
+                  Meta de aporte · {contributionMonthLabel(month)}
+                </DialogTitle>
+                <DialogDescription>
+                  Quanto você quer investir neste mês?
+                </DialogDescription>
+              </DialogHeader>
+              <form
+                onSubmit={(event) => void save(event)}
+                className="space-y-4"
+              >
+                <div className="space-y-2">
+                  <Label htmlFor="contribution-target-amount">
+                    Meta em reais
+                  </Label>
+                  <Input
+                    id="contribution-target-amount"
+                    inputMode="numeric"
+                    value={amount}
+                    disabled={pending}
+                    aria-invalid={Boolean(error)}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      if (
+                        !value.includes("-") &&
+                        value.replace(/\D/g, "").length <= 12
+                      ) {
+                        setAmount(formatAmountInput(value));
+                        setError("");
+                      }
+                    }}
+                  />
+                  {error && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {error}
+                    </p>
+                  )}
+                </div>
+                <DialogFooter>
+                  <Button type="submit" disabled={pending}>
+                    {pending ? "Salvando…" : "Salvar meta"}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
+        )
+      )}
+    </div>
+  );
+}

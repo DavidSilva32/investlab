@@ -9,10 +9,14 @@ export function MeetingDraft({
   template,
   copy,
   children,
+  save,
+  busy = false,
 }: {
   template: string;
   copy: (text: string, success: string) => Promise<void>;
   children: ReactNode;
+  save?: (text: string) => Promise<unknown>;
+  busy?: boolean;
 }) {
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
@@ -50,6 +54,21 @@ export function MeetingDraft({
           >
             Copiar resumo
           </Button>
+          {save && (
+            <Button
+              type="button"
+              className="ml-2"
+              size="sm"
+              disabled={!draft.trim() || busy}
+              onClick={() =>
+                void save(draft).then((result) => {
+                  if (result) setDraft(null);
+                })
+              }
+            >
+              Guardar no histórico
+            </Button>
+          )}
         </div>
       )}
     </section>
