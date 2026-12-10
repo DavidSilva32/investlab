@@ -162,7 +162,7 @@ export function McpDocumentation({ endpoint }: { endpoint: string }) {
                 <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
                   MCP é um padrão que permite a sistemas compatíveis consultar
                   informações do InvestLab depois que você autoriza a conexão. O
-                  acesso é somente para leitura.
+                  acesso padrão é somente para leitura.
                 </p>
               </section>
 
