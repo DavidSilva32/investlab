@@ -63,6 +63,7 @@ type PreviewResponse = {
   declaredPeriod?: DeclaredStatementPeriod | null;
   accountAliases?: string[];
   detectedAccountLabel?: string | null;
+  detectedBank?: "INTER" | null;
   rows: Array<
     ParsedStatementRow & {
       alreadyImported?: boolean;
@@ -265,6 +266,7 @@ export function FinancialStatementImportDialog({
     null,
   );
   const [showAllRows, setShowAllRows] = useState(false);
+  const [rowLimit, setRowLimit] = useState(8);
 
   const includedRows = useMemo(
     () => reviewRows.filter((row) => row.included),
@@ -378,6 +380,7 @@ export function FinancialStatementImportDialog({
   const initialReviewIds = new Set(
     preview?.rows.filter(needsPreviewReview).map((row) => row.sourceRow),
   );
+  for (const row of pendingReviewRows) initialReviewIds.add(row.sourceRow);
   const exceptionRows = editableRows.filter((row) =>
     initialReviewIds.has(row.sourceRow),
   );
@@ -385,6 +388,15 @@ export function FinancialStatementImportDialog({
     exceptionRows.length > 0 && exceptionRows.length < reviewRows.length;
   const showingAllRows = !canFocusReview || showAllRows;
   const rowsForReview = showingAllRows ? editableRows : exceptionRows;
+  // Keep unresolved rows first, even if they were initially ready.
+  const actionableIds = new Set(pendingReviewRows.map((row) => row.sourceRow));
+  const orderedRows = showingAllRows
+    ? rowsForReview
+    : [
+        ...rowsForReview.filter((row) => actionableIds.has(row.sourceRow)),
+        ...rowsForReview.filter((row) => !actionableIds.has(row.sourceRow)),
+      ];
+  const visibleRows = orderedRows.slice(0, rowLimit);
   const savedCategoryCount = editableRows.filter(
     (row) => row.categorySource === "saved",
   ).length;
@@ -413,6 +425,7 @@ export function FinancialStatementImportDialog({
     setLoading(false);
     setConfirmationError(null);
     setShowAllRows(false);
+    setRowLimit(8);
   };
 
   useEffect(() => {
@@ -730,11 +743,16 @@ export function FinancialStatementImportDialog({
     );
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="box-border max-h-[min(92dvh,56rem)] w-[calc(100vw-2rem)] min-w-0 max-w-6xl overflow-x-hidden overflow-y-auto">
+      <DialogContent className="box-border max-h-[92dvh] w-[calc(100vw-1rem)] min-w-0 max-w-4xl overflow-x-hidden overflow-y-auto overscroll-contain sm:w-[calc(100vw-2rem)]">
         <DialogHeader>
           <DialogTitle>Importar extrato</DialogTitle>
+          {preview?.detectedBank === "INTER" && (
+            <p className="w-fit rounded-full bg-orange-100 px-2.5 py-1 text-xs font-medium text-orange-900 dark:bg-orange-950 dark:text-orange-200">
+              Inter · formato reconhecido
+            </p>
+          )}
         </DialogHeader>
-        <fieldset disabled={confirming} className="min-w-0 space-y-4">
+        <fieldset disabled={confirming} className="min-w-0 space-y-3">
           <label className="relative flex min-w-0 cursor-pointer flex-wrap items-center gap-3 rounded-lg border border-dashed p-3 text-sm focus-within:ring-2 focus-within:ring-ring hover:bg-muted/40 sm:flex-nowrap sm:p-4">
             <FileSpreadsheet className="size-5 shrink-0 text-primary" />
             <span className="min-w-0 flex-1 break-words">
@@ -793,11 +811,11 @@ export function FinancialStatementImportDialog({
                     }}
                   >
                     <SelectTrigger aria-label="Conta do extrato">
-                      <SelectValue placeholder="Escolha se quiser associar uma conta" />
+                      <SelectValue placeholder="Escolher conta" />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="unknown">
-                        Não identificar esta conta agora
+                        Sem conta selecionada
                       </SelectItem>
                       {(preview?.accountAliases ?? []).map((alias) => (
                         <SelectItem key={alias} value={`saved:${alias}`}>
@@ -806,7 +824,7 @@ export function FinancialStatementImportDialog({
                       ))}
                       {preview?.detectedAccountLabel && (
                         <SelectItem value="suggested">
-                          Usar identificação do arquivo: {suggestedAlias}
+                          Usar conta sugerida: {suggestedAlias}
                         </SelectItem>
                       )}
                       <SelectItem value="new">Adicionar outra conta</SelectItem>
@@ -834,19 +852,12 @@ export function FinancialStatementImportDialog({
                     )}
                   </label>
                 )}
-                {preview?.detectedAccountLabel ? (
-                  <p className="text-xs text-muted-foreground">
-                    O arquivo informa “{preview.detectedAccountLabel}”. Isso não
-                    identifica uma conta salva com segurança. Selecione a
-                    sugestão para usar esse nome ou escolha uma conta salva.
-                  </p>
-                ) : (
-                  <p className="text-xs text-muted-foreground">
-                    Este arquivo não identifica a conta de forma confiável. A
-                    escolha ajuda a reconhecer movimentos já registrados; sem
-                    escolher, possíveis coincidências ficam para revisão.
-                  </p>
-                )}
+                {accountChoice === "unknown" &&
+                  pendingReviewRows.length > 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      Escolha uma conta para reconhecer lançamentos repetidos.
+                    </p>
+                  )}
               </div>
               {legacyDuplicateRows.length > 0 && (
                 <label className="flex cursor-pointer items-start gap-2 rounded-md border p-3 text-sm">
@@ -866,11 +877,6 @@ export function FinancialStatementImportDialog({
                   </span>
                 </label>
               )}
-              <p className="text-xs text-muted-foreground">
-                Use o extrato para os movimentos desta conta. Registre
-                manualmente apenas dinheiro em espécie ou movimentos que não
-                aparecem nele.
-              </p>
               <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <p role="status" aria-live="polite">
                   {missingNewAccountLabel
@@ -888,7 +894,6 @@ export function FinancialStatementImportDialog({
                       ? `Todas as linhas (${reviewRows.length})`
                       : `Foco na revisão (${exceptionRows.length} de ${reviewRows.length} linhas)`}
                   </p>
-                  <p>O filtro de revisão não muda o que será importado.</p>
                   {savedCategoryCount > 0 && (
                     <p>Categorias lembradas aplicadas: {savedCategoryCount}.</p>
                   )}
@@ -898,7 +903,10 @@ export function FinancialStatementImportDialog({
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => setShowAllRows((all) => !all)}
+                    onClick={() => {
+                      setShowAllRows((all) => !all);
+                      setRowLimit(8);
+                    }}
                   >
                     {showingAllRows
                       ? "Voltar à revisão"
@@ -932,27 +940,27 @@ export function FinancialStatementImportDialog({
                   </CollapsibleContent>
                 </Collapsible>
               )}
-              <div className="hidden max-h-[42vh] overflow-y-auto overflow-x-hidden rounded-md border lg:block">
+              <div className="hidden overflow-x-hidden rounded-md border xl:block">
                 <table className="w-full table-fixed text-sm">
                   <thead className="sticky top-0 bg-muted">
                     <tr>
-                      <th className="w-12 p-2 text-left font-medium">
+                      <th className="w-16 p-2 text-left font-medium">
                         Importar
                       </th>
                       <th className="w-[22%] p-2 text-left font-medium">
                         Descrição
                       </th>
                       <th className="w-28 p-2 text-left font-medium">Tipo</th>
-                      <th className="w-32 p-2 text-left font-medium">Data</th>
+                      <th className="w-28 p-2 text-left font-medium">Data</th>
                       <th className="w-28 p-2 text-left font-medium">Valor</th>
-                      <th className="w-48 p-2 text-left font-medium">
+                      <th className="w-36 p-2 text-left font-medium">
                         Categoria
                       </th>
                       <th className="p-2 text-left font-medium">Revisão</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {rowsForReview.map((row) => {
+                    {visibleRows.map((row) => {
                       const rowErrors = [...row.errors];
                       if (
                         row.included &&
@@ -1105,9 +1113,8 @@ export function FinancialStatementImportDialog({
                               )}
                             {requiresDuplicateReview(row) && (
                               <div className="mb-2 space-y-1">
-                                <p className="font-medium text-amber-700">
-                                  Há um lançamento igual em outra conta ou sem
-                                  identificação segura.
+                                <p className="font-medium text-muted-foreground">
+                                  Possível repetição
                                 </p>
                                 {row.manualDuplicateCandidates.length === 0 && (
                                   <Select
@@ -1127,7 +1134,7 @@ export function FinancialStatementImportDialog({
                                     <SelectTrigger
                                       aria-label={`Revisão da duplicidade da linha ${row.sourceRow}`}
                                     >
-                                      <SelectValue placeholder="Revise antes de importar" />
+                                      <SelectValue placeholder="Escolher o que fazer" />
                                     </SelectTrigger>
                                     <SelectContent>
                                       {row.accountDuplicateCandidates
@@ -1154,7 +1161,7 @@ export function FinancialStatementImportDialog({
                             )}
                             {row.manualDuplicateCandidates.length > 0 && (
                               <div className="mb-2 space-y-1">
-                                <p className="font-medium text-amber-700">
+                                <p className="font-medium text-muted-foreground">
                                   Pode ser um movimento manual já registrado.
                                 </p>
                                 <Select
@@ -1212,8 +1219,8 @@ export function FinancialStatementImportDialog({
                   </tbody>
                 </table>
               </div>
-              <div className="max-h-[42vh] space-y-3 overflow-y-auto overflow-x-hidden lg:hidden">
-                {rowsForReview.map((row) => {
+              <div className="space-y-2 overflow-x-hidden xl:hidden">
+                {visibleRows.map((row) => {
                   const rowErrors = [...row.errors];
                   if (
                     row.included &&
@@ -1411,8 +1418,7 @@ export function FinancialStatementImportDialog({
                       )}
                       {requiresDuplicateReview(row) && (
                         <label className="block space-y-1 text-xs text-muted-foreground">
-                          Há um lançamento igual em outra conta ou sem
-                          identificação segura.
+                          Possível repetição
                           {row.manualDuplicateCandidates.length === 0 && (
                             <Select
                               value={
@@ -1431,7 +1437,7 @@ export function FinancialStatementImportDialog({
                               <SelectTrigger
                                 aria-label={`Revisão da duplicidade da linha ${row.sourceRow}`}
                               >
-                                <SelectValue placeholder="Revise antes de importar" />
+                                <SelectValue placeholder="Escolher o que fazer" />
                               </SelectTrigger>
                               <SelectContent>
                                 {row.accountDuplicateCandidates
@@ -1476,6 +1482,16 @@ export function FinancialStatementImportDialog({
                   );
                 })}
               </div>
+              {rowsForReview.length > rowLimit && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11 w-full"
+                  onClick={() => setRowLimit((limit) => limit + 8)}
+                >
+                  Mostrar mais ({rowsForReview.length - rowLimit})
+                </Button>
+              )}
               <label className="flex items-start gap-2 rounded-md border p-3 text-sm">
                 <Checkbox
                   checked={rememberCategories}
@@ -1503,7 +1519,7 @@ export function FinancialStatementImportDialog({
             <p>Confira seus lançamentos antes de tentar novamente.</p>
           </div>
         )}
-        <DialogFooter className="min-w-0 flex-wrap gap-2 sm:space-x-0">
+        <DialogFooter className="sticky -bottom-6 z-10 min-w-0 flex-wrap gap-2 border-t bg-background pt-3 pb-2 sm:space-x-0">
           <Button
             type="button"
             variant="outline"

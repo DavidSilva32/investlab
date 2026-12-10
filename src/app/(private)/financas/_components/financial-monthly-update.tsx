@@ -20,7 +20,6 @@ import { apiRequest } from "@/lib/api-client";
 import { queryKeys } from "@/lib/query-keys";
 
 import { MonthlyImportReview } from "./monthly-import-review";
-import { ContributionReviewLine } from "./monthly-contribution";
 
 type Evidence = { bank: string | null; b3: string | null };
 const dateLabel = new Intl.DateTimeFormat("pt-BR", {
@@ -61,14 +60,11 @@ export function FinancialMonthlyUpdate({
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="space-y-2">
       <CollapsibleTrigger asChild>
-        <Button type="button" className="min-h-11">
+        <Button type="button" variant="outline" className="min-h-11">
           Atualizar este mês
         </Button>
       </CollapsibleTrigger>
       <CollapsibleContent className="space-y-3">
-        <p className="text-sm text-muted-foreground">
-          Comece por qualquer fonte. Não é necessário importar as duas.
-        </p>
         {evidence.isPending && (
           <p role="status" className="text-sm">
             Conferindo importações…
@@ -136,7 +132,6 @@ export function FinancialMonthlyUpdate({
         </ul>
         {ownerScope && (
           <>
-            <ContributionReviewLine month={month} owner={ownerScope} />
             <MonthlyImportReview
               month={month}
               ownerScope={ownerScope}
