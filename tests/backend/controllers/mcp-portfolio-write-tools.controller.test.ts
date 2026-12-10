@@ -77,7 +77,9 @@ describe("McpPortfolioWriteToolsController", () => {
     expect(mocks.registerTool).toHaveBeenCalledTimes(7);
     for (const [, descriptor] of mocks.registerTool.mock.calls) {
       expect(descriptor._meta).toEqual({
-        securitySchemes: [{ type: "oauth2", scopes: ["mcp:read", "mcp:write"] }],
+        securitySchemes: [
+          { type: "oauth2", scopes: ["mcp:read", "mcp:write"] },
+        ],
       });
     }
   });
