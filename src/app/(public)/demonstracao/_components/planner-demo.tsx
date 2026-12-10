@@ -12,6 +12,9 @@ import {
   plannerMeetingSummary,
 } from "@/lib/planner-summary";
 
+// Valores declarados pela cliente fictícia, independentes do saldo da carteira.
+const declaredContributions = { previous: "0", current: "80000" };
+
 const previous = {
   referenceDate: "2026-10-31",
   savedAt: "2026-11-01T12:00:00Z",
@@ -66,6 +69,30 @@ export function PlannerDemo() {
               {plannerCurrency(comparePlannerReview(current, previous))}
             </p>
           </div>
+        </div>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-5 gap-y-2 rounded-xl border bg-card px-4 py-3">
+          <div>
+            <p className="text-sm font-medium">
+              Aportes informados pela cliente
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Separados da variação do saldo da carteira.
+            </p>
+          </div>
+          <dl className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+            <div className="flex items-baseline gap-2">
+              <dt className="text-muted-foreground">Outubro</dt>
+              <dd className="font-medium tabular-nums">
+                {plannerCurrency(declaredContributions.previous)}
+              </dd>
+            </div>
+            <div className="flex items-baseline gap-2">
+              <dt className="text-muted-foreground">Novembro</dt>
+              <dd className="font-semibold tabular-nums">
+                {plannerCurrency(declaredContributions.current)}
+              </dd>
+            </div>
+          </dl>
         </div>
         <Button
           onClick={() =>
