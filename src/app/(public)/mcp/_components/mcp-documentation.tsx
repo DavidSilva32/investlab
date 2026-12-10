@@ -37,7 +37,7 @@ const connectionSteps = [
   {
     title: "Escolha OAuth e autorize",
     description:
-      "Para só consultar, mantenha a conexão atual. Atualizar a lista de ferramentas não libera a escrita. Se a ação de cadastro ou edição aparecer e o ChatGPT oferecer a opção de autorizar, revise e confirme a permissão no InvestLab. Se a ação ou a opção de autorizar não aparecer, você pode continuar consultando normalmente.",
+      "Para só consultar, use a configuração padrão. Atualizar a lista de ferramentas não libera a escrita. Se a ação de cadastro ou edição aparecer e o ChatGPT oferecer a opção de autorizar, revise e confirme a permissão no InvestLab. Se a ação ou a opção de autorizar não aparecer, você pode continuar consultando normalmente.",
   },
 ];
 
