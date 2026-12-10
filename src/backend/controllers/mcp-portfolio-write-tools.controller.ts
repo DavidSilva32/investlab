@@ -3,6 +3,7 @@ import { mcpPortfolioToolsService } from "@/backend/services/mcp-portfolio-tools
 import { toolError } from "@/backend/controllers/mcp-tool-result";
 import { manualPortfolioPositionInputSchema } from "@/backend/services/manual-portfolio-position.service";
 import { z } from "zod";
+import { mcpResource } from "@/infrastructure/mcp/mcp-configuration";
 
 const updateObjectiveSchema = z.object({
   objectiveId: z.string().uuid(),
@@ -88,8 +89,31 @@ const writeToolMeta = {
   securitySchemes: [{ type: "oauth2", scopes: ["mcp:read", "mcp:write"] }],
 };
 
+function writeConsentRequired() {
+  const metadata = new URL(
+    "/.well-known/oauth-protected-resource/api/mcp",
+    mcpResource,
+  );
+  const challenge = `Bearer resource_metadata="${metadata}", scope="mcp:read mcp:write", error="insufficient_scope", error_description="Write access requires explicit consent"`;
+  return {
+    isError: true,
+    content: [
+      {
+        type: "text" as const,
+        text: "Autorize a permissão de alteração no InvestLab antes de continuar. Nenhum dado foi alterado.",
+      },
+    ],
+    _meta: { "mcp/www_authenticate": [challenge] },
+  };
+}
+
 export class McpPortfolioWriteToolsController {
-  register(server: McpServer, userId: string, requestId: string) {
+  register(
+    server: McpServer,
+    userId: string,
+    requestId: string,
+    canWrite: boolean,
+  ) {
     server.registerTool(
       "write_create_objective",
       {
@@ -100,6 +124,7 @@ export class McpPortfolioWriteToolsController {
         annotations: { readOnlyHint: false, openWorldHint: false },
       },
       async (input) => {
+        if (!canWrite) return writeConsentRequired();
         try {
           const result = await mcpPortfolioToolsService.createMyObjective(
             userId,
@@ -127,6 +152,7 @@ export class McpPortfolioWriteToolsController {
         annotations: { readOnlyHint: false, openWorldHint: false },
       },
       async (input) => {
+        if (!canWrite) return writeConsentRequired();
         try {
           const result = await mcpPortfolioToolsService.updateMyObjective(
             userId,
@@ -160,6 +186,7 @@ export class McpPortfolioWriteToolsController {
         },
       },
       async (input) => {
+        if (!canWrite) return writeConsentRequired();
         try {
           const result = await mcpPortfolioToolsService.deleteMyObjective(
             userId,
@@ -186,6 +213,7 @@ export class McpPortfolioWriteToolsController {
         annotations: { readOnlyHint: false, openWorldHint: false },
       },
       async (input) => {
+        if (!canWrite) return writeConsentRequired();
         try {
           const result = await mcpPortfolioToolsService.saveMyObservedBalance(
             userId,
@@ -213,6 +241,7 @@ export class McpPortfolioWriteToolsController {
         annotations: { readOnlyHint: false, openWorldHint: false },
       },
       async (input) => {
+        if (!canWrite) return writeConsentRequired();
         try {
           const { idempotencyKey, ...position } = input;
           const result = await mcpPortfolioToolsService.createMyManualPosition(
@@ -237,6 +266,7 @@ export class McpPortfolioWriteToolsController {
         annotations: { readOnlyHint: false, openWorldHint: false },
       },
       async (input) => {
+        if (!canWrite) return writeConsentRequired();
         try {
           const { positionId, expectedUpdatedAt, idempotencyKey, ...position } =
             input;
@@ -268,6 +298,7 @@ export class McpPortfolioWriteToolsController {
         },
       },
       async (input) => {
+        if (!canWrite) return writeConsentRequired();
         try {
           const result = await mcpPortfolioToolsService.deleteMyManualPosition(
             userId,
