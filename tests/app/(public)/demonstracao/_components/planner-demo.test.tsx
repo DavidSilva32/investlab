@@ -1,8 +1,16 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import { PlannerDemo } from "@/app/(public)/demonstracao/_components/planner-demo";
+
+afterEach(cleanup);
 
 describe("planner demo draft", () => {
   it("generates the example, protects edits on cancel, and restores on confirmation", () => {
