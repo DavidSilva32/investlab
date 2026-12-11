@@ -193,6 +193,19 @@ describe("Área do Planejador", () => {
       await screen.findByRole("button", { name: "Abrir ficha" }),
     );
     expect(await screen.findByText("Aporte de novembro de 2026")).toBeTruthy();
+    const agenda = screen.getByRole("navigation", { name: "Pauta da reunião" });
+    const links = within(agenda).getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual([
+      "Última revisão",
+      "Aporte do mês",
+      "Próximo passo",
+    ]);
+    for (const link of links) {
+      await userEvent.click(link);
+      const target = document.getElementById(link.getAttribute("href")!.slice(1));
+      expect(target).not.toBeNull();
+      expect(document.activeElement).toBe(target);
+    }
     expect(screen.getByText(/R\$ 0,00 · informado pelo cliente/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Editar aporte/ })).toBeNull();
   });
@@ -364,6 +377,7 @@ describe("Área do Planejador", () => {
       {
         ...record,
         current: null,
+        contributionMonth: undefined,
         previous: null,
         email: null,
         whatsapp: null,
@@ -377,6 +391,8 @@ describe("Área do Planejador", () => {
       await screen.findByRole("button", { name: "Abrir ficha" }),
     );
     await screen.findByText("Sem posição cadastrada");
+    const agenda = screen.getByRole("navigation", { name: "Pauta da reunião" });
+    expect(within(agenda).queryByRole("link", { name: "Aporte do mês" })).toBeNull();
     cleanup();
     mockApi({
       own: [one],
@@ -396,6 +412,7 @@ describe("Área do Planejador", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Acesso revogado.",
     );
+    expect(screen.queryByRole("navigation", { name: "Pauta da reunião" })).toBeNull();
   });
   it("explains pending invitations without drawing a second empty card on mobile", async () => {
     mockApi({ ...base, own: [waiting] });
