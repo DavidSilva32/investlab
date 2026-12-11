@@ -5,14 +5,70 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
 import { PlannerDemo } from "@/app/(public)/demonstracao/_components/planner-demo";
 
 afterEach(cleanup);
 
 describe("planner demo draft", () => {
+  it.each([
+    ["Revisão mensal", "Revisão de Marina Costa"],
+    ["Primeira revisão", "Primeira revisão de Ana Lima"],
+  ])("preserves keyboard focus through %s", async (label, expected) => {
+    const user = userEvent.setup();
+    render(<PlannerDemo />);
+    const editor = () =>
+      screen.getByRole<HTMLTextAreaElement>("textbox", {
+        name: "Resumo para revisar",
+      });
+    const restore = () =>
+      screen.getByRole("button", { name: "Restaurar resumo de exemplo" });
+
+    await user.tab();
+    if (label === "Primeira revisão") await user.tab();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: label }),
+    );
+    await user.keyboard("{Enter}");
+    await user.tab();
+    if (label === "Revisão mensal") await user.tab();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Gerar resumo de exemplo" }),
+    );
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(editor());
+    expect(editor().value).toContain(expected);
+
+    await user.clear(editor());
+    await user.keyboard("Preservar esta nota fictícia");
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(restore());
+    await user.keyboard("{Enter}");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(document.activeElement).toBe(restore()));
+    expect(editor().value).toBe("Preservar esta nota fictícia");
+
+    await user.keyboard("{Enter}");
+    const dialog = screen.getByRole("alertdialog", {
+      name: "Descartar suas alterações?",
+    });
+    const confirm = within(dialog).getByRole("button", {
+      name: "Restaurar exemplo",
+    });
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole("button", { name: "Cancelar" }),
+    );
+    await user.tab();
+    expect(document.activeElement).toBe(confirm);
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(document.activeElement).toBe(editor()));
+    expect(editor().value).toContain(expected);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
   it("generates the example, protects edits on cancel, and restores on confirmation", () => {
     render(<PlannerDemo />);
 
