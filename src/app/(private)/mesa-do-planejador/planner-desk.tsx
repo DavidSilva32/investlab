@@ -173,7 +173,20 @@ export function PlannerDesk() {
     { kind: "open" } | { kind: "return"; clientId: string } | null
   >(null);
 
+  const previouslyOpen = useRef(false);
+  const desk = useQuery({
+    queryKey: key,
+    queryFn: () => request<Desk>(),
+    staleTime: 0,
+    gcTime: 0,
+  });
+  if (chosen && desk.data?.own.length === 0) {
+    setChosen(null);
+  }
+
   useLayoutEffect(() => {
+    const wasOpen = previouslyOpen.current;
+    previouslyOpen.current = chosen !== null;
     const intent = pendingFocus.current;
     if (intent?.kind === "open" && chosen) {
       pendingFocus.current = null;
@@ -191,18 +204,14 @@ export function PlannerDesk() {
       } else {
         listTitleRef.current?.focus();
       }
+    } else if (wasOpen && !chosen) {
+      listTitleRef.current?.focus();
     }
   }, [chosen]);
   const [issuedCode, setIssuedCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState("");
-  const desk = useQuery({
-    queryKey: key,
-    queryFn: () => request<Desk>(),
-    staleTime: 0,
-    gcTime: 0,
-  });
   const client = useQuery({
     queryKey: [...key, chosen?.id],
     queryFn: ({ signal }) =>
