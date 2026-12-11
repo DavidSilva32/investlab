@@ -358,6 +358,7 @@ describe("FinancialEntriesTable", () => {
       render(
         <FinancialEntriesTable
           entries={[{ ...entry, kind, actualAmount: null, actualDate: null }]}
+          readOnly={false}
           onEdit={() => {}}
         />,
       );
