@@ -41,12 +41,39 @@ const exampleSummary = plannerMeetingSummary({
   goals: [{ name: "Reserva de emergência" }],
 });
 
+const scenarios = {
+  complete: { name: "Marina Costa", label: "Revisão mensal" },
+  first: { name: "Ana Lima", label: "Primeira revisão" },
+} as const;
+
+type Scenario = keyof typeof scenarios;
+
+const firstReviewSummary = [
+  "Primeira revisão de Ana Lima",
+  "Aporte deste mês: não informado.",
+  "Carteira: sem data de referência.",
+  "Ainda não há revisão anterior para comparar.",
+  "Próximo passo: combinar quais informações serão trazidas para a próxima reunião.",
+].join("\n\n");
+
 export function PlannerDemo() {
-  const [draft, setDraft] = useState<string | null>(null);
+  const [scenario, setScenario] = useState<Scenario>("complete");
+  const [drafts, setDrafts] = useState<Record<Scenario, string | null>>({
+    complete: null,
+    first: null,
+  });
+  const draft = drafts[scenario];
   const [restoreOpen, setRestoreOpen] = useState(false);
 
+  const first = scenario === "first";
+  const original = first ? firstReviewSummary : exampleSummary;
+
+  function setDraft(value: string) {
+    setDrafts((previous) => ({ ...previous, [scenario]: value }));
+  }
+
   function restoreDraft() {
-    setDraft(exampleSummary);
+    setDraft(original);
     setRestoreOpen(false);
   }
   return (
@@ -63,30 +90,50 @@ export function PlannerDemo() {
           <h2 className="mt-2 text-2xl">Prepare uma reunião de exemplo</h2>
         </CardTitle>
         <p className="max-w-lg text-sm text-muted-foreground">
-          Veja o que mudou na carteira e gere um resumo para revisar. Os dados
-          são fictícios. Nada é salvo ou enviado.
+          Escolha um cenário e prepare um resumo. Os dados são fictícios.
+          Nada é salvo ou enviado.
         </p>
       </CardHeader>
       <CardContent className="space-y-4">
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">Cenário fictício</legend>
+          <div className="flex flex-wrap gap-2">
+            {(["complete", "first"] as const).map((choice) => (
+              <Button
+                key={choice}
+                type="button"
+                variant={scenario === choice ? "default" : "outline"}
+                aria-pressed={scenario === choice}
+                onClick={() => setScenario(choice)}
+              >
+                {scenarios[choice].label}
+              </Button>
+            ))}
+          </div>
+        </fieldset>
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="rounded-xl border bg-card p-4">
             <p className="text-sm text-muted-foreground">Cliente fictícia</p>
-            <p className="font-semibold">Marina Costa</p>
+            <p className="font-semibold">{scenarios[scenario].name}</p>
           </div>
           <div className="rounded-xl border bg-card p-4">
             <p className="text-sm text-muted-foreground">
-              Carteira em 30/11/2026
+              {first ? "Carteira" : "Carteira em 30/11/2026"}
             </p>
             <p className="font-semibold tabular-nums">
-              {plannerCurrency(current.knownValueCents)}
+              {first
+                ? "Sem data de referência"
+                : plannerCurrency(current.knownValueCents)}
             </p>
           </div>
           <div className="rounded-xl border bg-card p-4">
             <p className="text-sm text-muted-foreground">
-              Desde a revisão de outubro
+              {first ? "Histórico" : "Desde a revisão de outubro"}
             </p>
             <p className="font-semibold tabular-nums">
-              {plannerCurrency(comparePlannerReview(current, previous))}
+              {first
+                ? "Sem revisão anterior"
+                : plannerCurrency(comparePlannerReview(current, previous))}
             </p>
           </div>
         </div>
@@ -100,25 +147,31 @@ export function PlannerDemo() {
             </p>
           </div>
           <dl className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+            {!first && (
+              <div className="flex items-baseline gap-2">
+                <dt className="text-muted-foreground">Outubro</dt>
+                <dd className="font-medium tabular-nums">
+                  {plannerCurrency(declaredContributions.previous)}
+                </dd>
+              </div>
+            )}
             <div className="flex items-baseline gap-2">
-              <dt className="text-muted-foreground">Outubro</dt>
-              <dd className="font-medium tabular-nums">
-                {plannerCurrency(declaredContributions.previous)}
-              </dd>
-            </div>
-            <div className="flex items-baseline gap-2">
-              <dt className="text-muted-foreground">Novembro</dt>
+              <dt className="text-muted-foreground">
+                {first ? "Este mês" : "Novembro"}
+              </dt>
               <dd className="font-semibold tabular-nums">
-                {plannerCurrency(declaredContributions.current)}
+                {first
+                  ? "Não informado"
+                  : plannerCurrency(declaredContributions.current)}
               </dd>
             </div>
           </dl>
         </div>
         {draft === null ? (
-          <Button onClick={() => setDraft(exampleSummary)}>
+          <Button onClick={() => setDraft(original)}>
             Gerar resumo de exemplo
           </Button>
-        ) : draft === exampleSummary ? (
+        ) : draft === original ? (
           <Button variant="outline" disabled>
             Restaurar resumo de exemplo
           </Button>
