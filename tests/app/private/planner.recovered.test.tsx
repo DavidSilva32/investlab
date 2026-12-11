@@ -202,7 +202,9 @@ describe("Área do Planejador", () => {
     ]);
     for (const link of links) {
       await userEvent.click(link);
-      const target = document.getElementById(link.getAttribute("href")!.slice(1));
+      const target = document.getElementById(
+        link.getAttribute("href")!.slice(1),
+      );
       expect(target).not.toBeNull();
       expect(document.activeElement).toBe(target);
     }
@@ -392,7 +394,9 @@ describe("Área do Planejador", () => {
     );
     await screen.findByText("Sem posição cadastrada");
     const agenda = screen.getByRole("navigation", { name: "Pauta da reunião" });
-    expect(within(agenda).queryByRole("link", { name: "Aporte do mês" })).toBeNull();
+    expect(
+      within(agenda).queryByRole("link", { name: "Aporte do mês" }),
+    ).toBeNull();
     cleanup();
     mockApi({
       own: [one],
