@@ -169,11 +169,13 @@ export function PlannerDesk() {
   const clientPanelRef = useRef<HTMLDivElement>(null);
   const backButtonRef = useRef<HTMLButtonElement>(null);
   const openButtons = useRef(new Map<string, HTMLButtonElement>());
-  const returnClientId = useRef<string>(null);
-  const pendingFocus = useRef<"open" | "return" | null>(null);
+  const pendingFocus = useRef<
+    { kind: "open" } | { kind: "return"; clientId: string } | null
+  >(null);
 
   useLayoutEffect(() => {
-    if (pendingFocus.current === "open" && chosen) {
+    const intent = pendingFocus.current;
+    if (intent?.kind === "open" && chosen) {
       pendingFocus.current = null;
       clientPanelRef.current?.scrollIntoView?.({ block: "nearest" });
       const backButton = backButtonRef.current;
@@ -181,10 +183,9 @@ export function PlannerDesk() {
       if (backButton && backButton.getClientRects().length > 0) {
         backButton.focus({ preventScroll: true });
       }
-    } else if (pendingFocus.current === "return" && !chosen) {
+    } else if (intent?.kind === "return" && !chosen) {
       pendingFocus.current = null;
-      const id = returnClientId.current;
-      const returnButton = id ? openButtons.current.get(id) : undefined;
+      const returnButton = openButtons.current.get(intent.clientId);
       if (returnButton?.isConnected) {
         returnButton.focus();
       } else {
@@ -359,8 +360,7 @@ export function PlannerDesk() {
                         }}
                         onClick={() => {
                           if (chosen?.id === row.id) return;
-                          returnClientId.current = row.id;
-                          pendingFocus.current = "open";
+                          pendingFocus.current = { kind: "open" };
                           setChosen(row);
                         }}
                       >
@@ -443,7 +443,10 @@ export function PlannerDesk() {
                   variant="ghost"
                   className="mb-3 min-h-11 lg:hidden"
                   onClick={() => {
-                    pendingFocus.current = "return";
+                    pendingFocus.current = {
+                      kind: "return",
+                      clientId: chosen.id,
+                    };
                     setChosen(null);
                   }}
                 >
