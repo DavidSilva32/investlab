@@ -133,6 +133,50 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe("Área do Planejador", () => {
+  it.each([true, false])(
+    "keeps ficha navigation focus (mobile: %s)",
+    async (mobile) => {
+      const other = { ...one, id: second, email: "outro@example.test" };
+      mockApi({ ...base, own: [other, one] });
+      const user = userEvent.setup();
+      const scroll = vi.fn();
+      Element.prototype.scrollIntoView = scroll;
+      const visibleRects = {
+        length: 1,
+        item: () => null,
+        [Symbol.iterator]: function* () {},
+      } as unknown as DOMRectList;
+      vi.spyOn(Element.prototype, "getClientRects").mockImplementation(
+        function (this: Element) {
+          return mobile && this.classList.contains("lg:hidden")
+            ? visibleRects
+            : ([] as unknown as DOMRectList);
+        },
+      );
+      renderDesk();
+      const client = await screen.findByText(one.email);
+      const open = within(client.parentElement!.parentElement!).getByRole(
+        "button",
+        { name: "Abrir ficha" },
+      );
+      open.focus();
+      await user.keyboard("{Enter}");
+      const back = button("Voltar aos clientes");
+      expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+      expect(document.activeElement).toBe(mobile ? back : open);
+      if (mobile) {
+        await user.keyboard("{Enter}");
+        expect(document.activeElement).toBe(open);
+        await user.tab();
+        expect(document.activeElement).toBe(
+          within(client.parentElement!.parentElement!).getByRole("button", {
+            name: "Encerrar acesso",
+          }),
+        );
+      }
+    },
+  );
+
   it("leads with an authorized client meeting and opens the right ficha", async () => {
     const formatDate = new Intl.DateTimeFormat("sv-SE", {
       timeZone: "America/Sao_Paulo",
