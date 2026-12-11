@@ -54,4 +54,51 @@ describe("planner demo draft", () => {
     expect(draft.value).toBe(example);
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
+  it("separates missing data and preserves a draft for each fictitious scenario", () => {
+    render(<PlannerDemo />);
+    const pick = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    const generate = () => {
+      pick("Gerar resumo de exemplo");
+      return screen.getByRole<HTMLTextAreaElement>("textbox", {
+        name: "Resumo para revisar",
+      });
+    };
+
+    fireEvent.change(generate(), {
+      target: { value: "Minha revisão mensal." },
+    });
+    pick("Primeira revisão");
+    expect(
+      screen
+        .getByRole("button", { name: "Primeira revisão" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(screen.getByText("Não informado")).toBeTruthy();
+    expect(screen.getByText("Sem data de referência")).toBeTruthy();
+    expect(screen.getByText("Sem revisão anterior")).toBeTruthy();
+    expect(screen.queryByText("R$ 0,00")).toBeNull();
+
+    const partial = generate();
+    expect(partial.value).toContain("Aporte deste mês: não informado.");
+    expect(partial.value).toContain("Carteira: sem data de referência.");
+    fireEvent.change(partial, { target: { value: "Meu primeiro resumo." } });
+    pick("Revisão mensal");
+    expect(
+      screen.getByRole<HTMLTextAreaElement>("textbox", {
+        name: "Resumo para revisar",
+      }).value,
+    ).toBe("Minha revisão mensal.");
+    pick("Primeira revisão");
+    expect(partial.value).toBe("Meu primeiro resumo.");
+
+    pick("Restaurar resumo de exemplo");
+    const dialog = screen.getByRole("alertdialog", {
+      name: "Descartar suas alterações?",
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Restaurar exemplo" }),
+    );
+    expect(partial.value).toContain("Primeira revisão de Ana Lima");
+  });
 });
