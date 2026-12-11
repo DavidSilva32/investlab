@@ -1,6 +1,12 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -159,6 +165,33 @@ export function PlannerDesk() {
   const cache = useQueryClient();
   const key = ["planner", viewer];
   const [chosen, setChosen] = useState<ClientRow | null>(null);
+  const listTitleRef = useRef<HTMLHeadingElement>(null);
+  const clientPanelRef = useRef<HTMLDivElement>(null);
+  const backButtonRef = useRef<HTMLButtonElement>(null);
+  const openButtons = useRef(new Map<string, HTMLButtonElement>());
+  const returnClientId = useRef<string>(null);
+  const pendingFocus = useRef<"open" | "return" | null>(null);
+
+  useLayoutEffect(() => {
+    if (pendingFocus.current === "open" && chosen) {
+      pendingFocus.current = null;
+      clientPanelRef.current?.scrollIntoView?.({ block: "nearest" });
+      const backButton = backButtonRef.current;
+      // On desktop the client list stays visible; keep focus on its button.
+      if (backButton && backButton.getClientRects().length > 0) {
+        backButton.focus({ preventScroll: true });
+      }
+    } else if (pendingFocus.current === "return" && !chosen) {
+      pendingFocus.current = null;
+      const id = returnClientId.current;
+      const returnButton = id ? openButtons.current.get(id) : undefined;
+      if (returnButton?.isConnected) {
+        returnButton.focus();
+      } else {
+        listTitleRef.current?.focus();
+      }
+    }
+  }, [chosen]);
   const [issuedCode, setIssuedCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -275,7 +308,7 @@ export function PlannerDesk() {
           >
             <CardHeader>
               <CardTitle>
-                <h3>
+                <h3 ref={listTitleRef} tabIndex={-1}>
                   {hasClients
                     ? "Meus clientes"
                     : "Convide seu primeiro cliente"}
@@ -320,11 +353,15 @@ export function PlannerDesk() {
                       <Button
                         size="sm"
                         variant={chosen?.id === row.id ? "default" : "outline"}
+                        ref={(button) => {
+                          if (button) openButtons.current.set(row.id, button);
+                          else openButtons.current.delete(row.id);
+                        }}
                         onClick={() => {
+                          if (chosen?.id === row.id) return;
+                          returnClientId.current = row.id;
+                          pendingFocus.current = "open";
                           setChosen(row);
-                          document
-                            .getElementById("planner-ficha")
-                            ?.scrollIntoView({ block: "nearest" });
                         }}
                       >
                         Abrir ficha
@@ -395,15 +432,20 @@ export function PlannerDesk() {
           {hasClients && (
             <div
               id="planner-ficha"
+              ref={clientPanelRef}
               className={
                 chosen ? "min-w-0 scroll-mt-24" : "hidden min-w-0 lg:block"
               }
             >
               {chosen ? (
                 <Button
+                  ref={backButtonRef}
                   variant="ghost"
                   className="mb-3 min-h-11 lg:hidden"
-                  onClick={() => setChosen(null)}
+                  onClick={() => {
+                    pendingFocus.current = "return";
+                    setChosen(null);
+                  }}
                 >
                   <ArrowLeft aria-hidden="true" /> Voltar aos clientes
                 </Button>
