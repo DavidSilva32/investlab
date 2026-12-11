@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -111,13 +112,11 @@ function mockApi(desk: DeskShape = base, detail: unknown = record) {
     return json(String(path).includes("?id=") ? detail : desk);
   });
 }
-function renderDesk() {
+function renderDesk(
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   return render(
-    <QueryClientProvider
-      client={
-        new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      }
-    >
+    <QueryClientProvider client={client}>
       <PlannerDesk />
     </QueryClientProvider>,
   );
@@ -133,6 +132,107 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe("Área do Planejador", () => {
+  it.each([true, false])(
+    "keeps ficha navigation focus (mobile: %s)",
+    async (mobile) => {
+      const other = { ...one, id: second, email: "outro@example.test" };
+      mockApi({ ...base, own: [other, one] });
+      const user = userEvent.setup();
+      const scroll = vi.fn();
+      Element.prototype.scrollIntoView = scroll;
+      const visibleRects = {
+        length: 1,
+        item: () => null,
+        [Symbol.iterator]: function* () {},
+      } as unknown as DOMRectList;
+      vi.spyOn(Element.prototype, "getClientRects").mockImplementation(
+        function (this: Element) {
+          return mobile && this.classList.contains("lg:hidden")
+            ? visibleRects
+            : ([] as unknown as DOMRectList);
+        },
+      );
+      renderDesk();
+      const client = await screen.findByText(one.email);
+      const open = within(client.parentElement!.parentElement!).getByRole(
+        "button",
+        { name: "Abrir ficha" },
+      );
+      open.focus();
+      await user.keyboard("{Enter}");
+      const back = button("Voltar aos clientes");
+      expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+      expect(document.activeElement).toBe(mobile ? back : open);
+      if (!mobile) {
+        await user.keyboard("{Enter}");
+        expect(scroll).toHaveBeenCalledTimes(1);
+        expect(document.activeElement).toBe(open);
+      }
+      if (mobile) {
+        await user.keyboard("{Enter}");
+        expect(document.activeElement).toBe(open);
+        await user.tab();
+        expect(document.activeElement).toBe(
+          within(client.parentElement!.parentElement!).getByRole("button", {
+            name: "Encerrar acesso",
+          }),
+        );
+      }
+    },
+  );
+
+  it("returns focus to the list heading if the selected client leaves the list", async () => {
+    const other = { ...one, id: second, email: "outro@example.test" };
+    mockApi({ ...base, own: [one, other] });
+    const cache = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const user = userEvent.setup();
+    renderDesk(cache);
+    const client = await screen.findByText(one.email);
+    const open = within(client.parentElement!.parentElement!).getByRole(
+      "button",
+      { name: "Abrir ficha" },
+    );
+    await user.click(open);
+    const back = button("Voltar aos clientes");
+    act(() => {
+      cache.setQueryData(["planner", "fixture"], { ...base, own: [other] });
+    });
+    await waitFor(() => expect(open.isConnected).toBe(false));
+    await user.click(back);
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Meus clientes" }),
+    );
+  });
+
+  it("unhides the empty list and focuses its heading if the last client leaves", async () => {
+    mockApi({ ...base, own: [one] });
+    const cache = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const user = userEvent.setup();
+    renderDesk(cache);
+    const open = await screen.findByRole("button", { name: "Abrir ficha" });
+    open.focus();
+    await user.keyboard("{Enter}");
+    expect(button("Voltar aos clientes")).toBeTruthy();
+    await screen.findByText(record.name);
+
+    act(() => {
+      cache.setQueryData(["planner", "fixture"], base);
+    });
+    const heading = await screen.findByRole("heading", {
+      name: "Convide seu primeiro cliente",
+    });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(heading.closest(".hidden")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Voltar aos clientes" }),
+    ).toBeNull();
+    expect(screen.queryByText(record.name)).toBeNull();
+  });
+
   it("leads with an authorized client meeting and opens the right ficha", async () => {
     const formatDate = new Intl.DateTimeFormat("sv-SE", {
       timeZone: "America/Sao_Paulo",
