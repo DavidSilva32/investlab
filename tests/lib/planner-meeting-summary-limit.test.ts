@@ -17,4 +17,10 @@ describe("limite do resumo de reunião", () => {
     expect(exceedsMeetingSummaryLimit(summary)).toBe(true);
     expect(summary.length).toBe(10_001);
   });
+  it("conta pontos de código Unicode como a validação da API", () => {
+    const emoji = "😀";
+    const summary = emoji.repeat(MEETING_SUMMARY_MAX_LENGTH);
+    expect(exceedsMeetingSummaryLimit(summary)).toBe(false);
+    expect(exceedsMeetingSummaryLimit(summary + emoji)).toBe(true);
+  });
 });
