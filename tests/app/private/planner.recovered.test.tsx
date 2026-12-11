@@ -200,6 +200,7 @@ describe("Área do Planejador", () => {
       "Aporte do mês",
       "Próximo passo",
     ]);
+    const originalHash = window.location.hash;
     for (const link of links) {
       await userEvent.click(link);
       const target = document.getElementById(
@@ -208,6 +209,7 @@ describe("Área do Planejador", () => {
       expect(target).not.toBeNull();
       expect(document.activeElement).toBe(target);
     }
+    expect(window.location.hash).toBe(originalHash);
     expect(screen.getByText(/R\$ 0,00 · informado pelo cliente/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Editar aporte/ })).toBeNull();
   });
