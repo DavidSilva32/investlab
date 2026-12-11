@@ -210,6 +210,18 @@ describe("Área do Planejador", () => {
       expect(document.activeElement).toBe(target);
     }
     expect(window.location.hash).toBe(originalHash);
+    const absent = document.getElementById("planner-agenda-review")!;
+    const idBefore = absent.id;
+    absent.removeAttribute("id");
+    try {
+      const event = new MouseEvent("click", {
+        bubbles: true,
+        cancelable: true,
+      });
+      expect(links[0].dispatchEvent(event)).toBe(true);
+    } finally {
+      absent.id = idBefore;
+    }
     expect(screen.getByText(/R\$ 0,00 · informado pelo cliente/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Editar aporte/ })).toBeNull();
   });
