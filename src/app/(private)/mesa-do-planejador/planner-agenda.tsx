@@ -25,8 +25,12 @@ export function PlannerAgenda({
             <Button asChild size="sm" variant="outline" className="min-h-10">
               <a
                 href={`#${id}`}
-                onClick={() => {
-                  document.getElementById(id)?.focus({ preventScroll: true });
+                onClick={(event) => {
+                  const target = document.getElementById(id);
+                  if (!target) return;
+                  event.preventDefault();
+                  target.focus({ preventScroll: true });
+                  target.scrollIntoView({ block: "start" });
                 }}
               >
                 {label}
