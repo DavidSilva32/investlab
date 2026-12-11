@@ -416,7 +416,9 @@ describe("Área do Planejador", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Acesso revogado.",
     );
-    expect(screen.queryByRole("navigation", { name: "Pauta da reunião" })).toBeNull();
+    expect(
+      screen.queryByRole("navigation", { name: "Pauta da reunião" }),
+    ).toBeNull();
   });
   it("explains pending invitations without drawing a second empty card on mobile", async () => {
     mockApi({ ...base, own: [waiting] });
