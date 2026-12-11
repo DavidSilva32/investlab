@@ -795,9 +795,54 @@ describe("FinancialOverview", () => {
       await screen.findByText("Mostrando o lançamento selecionado."),
     ).toBeTruthy();
     expect(screen.queryByText("Outra conta fictícia")).toBeNull();
-    expect(
+    const user = userEvent.setup();
+    await user.click(
       screen.getByRole("button", { name: "Registrar pagamento" }),
+    );
+    const payment = await screen.findByRole("dialog", {
+      name: "Registrar realização",
+    });
+    expect(within(payment).getByText(/não movimenta dinheiro/)).toBeTruthy();
+    await user.click(within(payment).getByRole("button", { name: "Cancelar" }));
+    expect(
+      screen.queryByRole("dialog", { name: "Registrar realização" }),
+    ).toBeNull();
+
+    state.searchParams = "mes=2027-01";
+    rerender(
+      <QueryClientProvider client={client}>
+        <FinancialOverview />
+      </QueryClientProvider>,
+    );
+    // Reopening the same link after clearing it must still work.
+    await user.click(
+      screen.getByRole("button", { name: "Ver todos os lançamentos" }),
+    );
+    expect(await screen.findByText("Outra conta fictícia")).toBeTruthy();
+    state.searchParams = "mes=2027-01&lancamento=bill";
+    rerender(
+      <QueryClientProvider client={client}>
+        <FinancialOverview />
+      </QueryClientProvider>,
+    );
+    expect(
+      await screen.findByRole("button", { name: "Registrar pagamento" }),
     ).toBeTruthy();
+  });
+
+  it("closes manually opened recurrences without replacing the finance URL", async () => {
+    state.searchParams = "mes=2027-01";
+    renderFinance();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Recorrências" }));
+    expect(
+      await screen.findByRole("dialog", { name: "Gerenciar recorrências" }),
+    ).toBeTruthy();
+    await user.keyboard("{Escape}");
+    expect(
+      screen.queryByRole("dialog", { name: "Gerenciar recorrências" }),
+    ).toBeNull();
+    expect(state.replace).not.toHaveBeenCalled();
   });
 
   it("opens a linked recurrence by itself and allows seeing the other models", async () => {
