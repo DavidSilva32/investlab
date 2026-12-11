@@ -1,0 +1,84 @@
+// @vitest-environment jsdom
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { MeetingDraft } from "@/app/(private)/mesa-do-planejador/meeting-draft";
+
+afterEach(cleanup);
+
+function pendingSave() {
+  let finish = (_result: unknown) => {};
+  const save = vi.fn(
+    (_text: string) =>
+      new Promise<unknown>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  return { save, finish: (result: unknown) => finish(result) };
+}
+
+function start(template: string) {
+  fireEvent.click(screen.getByRole("button", { name: "Gerar resumo" }));
+  const editor = screen.getByRole("textbox", { name: "Resumo para revisar" });
+  fireEvent.change(editor, { target: { value: template } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar no histórico" }));
+  return editor;
+}
+
+it("preserva o texto digitado enquanto guarda a versão enviada", async () => {
+  const { save, finish } = pendingSave();
+  render(
+    <MeetingDraft template="Exemplo" save={save} copy={vi.fn()}>
+      {null}
+    </MeetingDraft>,
+  );
+  const editor = start("Versão 1");
+  fireEvent.change(editor, { target: { value: "Versão 2" } });
+  await act(async () => finish({ ok: true }));
+  expect(save.mock.calls).toEqual([["Versão 1"]]);
+  expect(screen.getByRole("textbox")).toBe(editor);
+  expect((editor as HTMLTextAreaElement).value).toBe("Versão 2");
+});
+
+it("fecha só quando a versão enviada ainda é a atual e o envio deu certo", async () => {
+  const { save, finish } = pendingSave();
+  render(
+    <MeetingDraft template="Exemplo" save={save} copy={vi.fn()}>
+      {null}
+    </MeetingDraft>,
+  );
+  const editor = start("Rascunho");
+  await act(async () => finish(undefined));
+  expect(screen.getByRole("textbox")).toBe(editor);
+  expect((editor as HTMLTextAreaElement).value).toBe("Rascunho");
+  fireEvent.click(screen.getByRole("button", { name: "Guardar no histórico" }));
+  await act(async () => finish({ ok: true }));
+  expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+it("não aplica a confirmação antiga a outra ficha", async () => {
+  const { save, finish } = pendingSave();
+  const copy = vi.fn();
+  const view = render(
+    <MeetingDraft key="a" template="Ficha A" save={save} copy={copy}>
+      {null}
+    </MeetingDraft>,
+  );
+  start("Rascunho A");
+  view.rerender(
+    <MeetingDraft key="b" template="Ficha B" copy={copy}>
+      {null}
+    </MeetingDraft>,
+  );
+  expect(screen.queryByRole("textbox")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Gerar resumo" }));
+  await act(async () => finish({ ok: true }));
+  expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
+    "Ficha B",
+  );
+});

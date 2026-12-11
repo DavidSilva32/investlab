@@ -60,11 +60,16 @@ export function MeetingDraft({
               className="ml-2"
               size="sm"
               disabled={!draft.trim() || busy}
-              onClick={() =>
-                void save(draft).then((result) => {
-                  if (result) setDraft(null);
-                })
-              }
+              onClick={() => {
+                const submitted = draft;
+                void save(submitted).then((result) => {
+                  if (result) {
+                    setDraft((current) =>
+                      current === submitted ? null : current,
+                    );
+                  }
+                });
+              }}
             >
               Guardar no histórico
             </Button>
