@@ -26,6 +26,7 @@ import {
 } from "@/lib/planner-phase-two";
 import { MeetingDraft } from "./meeting-draft";
 import { PlannerAgenda } from "./planner-agenda";
+import { CopyNextAction } from "./copy-next-action";
 import { comparePlannerReview, plannerCurrency } from "@/lib/planner-summary";
 
 import {
@@ -845,6 +846,11 @@ function PlannerFollowUp({
                 {next.completed ? "Reabrir ação" : "Concluir ação"}
               </Button>
             </div>
+            <CopyNextAction
+              key={JSON.stringify([next.text, next.dueDate])}
+              text={next.text}
+              dueDate={next.dueDate}
+            />
           </>
         ) : (
           <p className="text-sm text-muted-foreground">
