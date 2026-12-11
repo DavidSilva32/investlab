@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -111,13 +112,11 @@ function mockApi(desk: DeskShape = base, detail: unknown = record) {
     return json(String(path).includes("?id=") ? detail : desk);
   });
 }
-function renderDesk() {
+function renderDesk(
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   return render(
-    <QueryClientProvider
-      client={
-        new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      }
-    >
+    <QueryClientProvider client={client}>
       <PlannerDesk />
     </QueryClientProvider>,
   );
@@ -164,6 +163,11 @@ describe("Área do Planejador", () => {
       const back = button("Voltar aos clientes");
       expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
       expect(document.activeElement).toBe(mobile ? back : open);
+      if (!mobile) {
+        await user.keyboard("{Enter}");
+        expect(scroll).toHaveBeenCalledTimes(1);
+        expect(document.activeElement).toBe(open);
+      }
       if (mobile) {
         await user.keyboard("{Enter}");
         expect(document.activeElement).toBe(open);
@@ -176,6 +180,31 @@ describe("Área do Planejador", () => {
       }
     },
   );
+
+  it("returns focus to the list heading if the selected client leaves the list", async () => {
+    const other = { ...one, id: second, email: "outro@example.test" };
+    mockApi({ ...base, own: [one, other] });
+    const cache = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const user = userEvent.setup();
+    renderDesk(cache);
+    const client = await screen.findByText(one.email);
+    const open = within(client.parentElement!.parentElement!).getByRole(
+      "button",
+      { name: "Abrir ficha" },
+    );
+    await user.click(open);
+    const back = button("Voltar aos clientes");
+    act(() => {
+      cache.setQueryData(["planner", "fixture"], { ...base, own: [other] });
+    });
+    await waitFor(() => expect(open.isConnected).toBe(false));
+    await user.click(back);
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Meus clientes" }),
+    );
+  });
 
   it("leads with an authorized client meeting and opens the right ficha", async () => {
     const formatDate = new Intl.DateTimeFormat("sv-SE", {
