@@ -256,6 +256,8 @@ export function FinancialOverview() {
   const ownScope = canEdit ? authenticatedUserId : undefined;
   const monthParam = searchParams.get("mes");
   const targetEntry = searchParams.get("lancamento");
+  const recurrenceIntent = searchParams.get("gerenciar") === "recorrencias";
+  const recurrenceParam = searchParams.get("recorrencia");
   const [month, setMonth] = useState(() => financeMonth(monthParam));
   const [importedStatement, setImportedStatement] = useState<
     (ImportedReviewStatement & { owner: string }) | null
@@ -287,6 +289,34 @@ export function FinancialOverview() {
     searchParams.get("recorrencia"),
   );
   const entriesHeading = useRef<HTMLHeadingElement>(null);
+  const [recurrencesOpen, setRecurrencesOpen] = useState(recurrenceIntent);
+  const routeIntent =
+    targetEntry || recurrenceIntent
+      ? JSON.stringify([
+          monthParam,
+          targetEntry,
+          recurrenceIntent,
+          recurrenceParam,
+        ])
+      : null;
+  const [handledRouteIntent, setHandledRouteIntent] = useState<string | null>(
+    null,
+  );
+  if (handledRouteIntent !== routeIntent) {
+    setHandledRouteIntent(routeIntent);
+    if (routeIntent) {
+      setCategoryFocus(null);
+      setImportReview(null);
+      setSelectionFromSearch(false);
+      setImportedStatement(null);
+      setFocusedEntryId(targetEntry);
+      setMonth(financeMonth(monthParam));
+      if (recurrenceIntent) {
+        setTargetRecurrence(recurrenceParam);
+        setRecurrencesOpen(true);
+      }
+    }
+  }
 
   useEffect(() => {
     function restoreMonth() {
@@ -340,9 +370,6 @@ export function FinancialOverview() {
     }
   }
 
-  const [recurrencesOpen, setRecurrencesOpen] = useState(
-    searchParams.get("gerenciar") === "recorrencias",
-  );
   const [statementImportOpen, setStatementImportOpen] = useState(false);
   const [statementReviewOpen, setStatementReviewOpen] = useState(false);
   const [reviewImportMonth, setReviewImportMonth] = useState<string | null>(
@@ -1031,6 +1058,7 @@ export function FinancialOverview() {
                       : allEntries
                   }
                   readOnly={!canEdit}
+                  focusedEntryId={focusedEntryId}
                   onSaved={() => void invalidateFinances(client)}
                   onRealized={(entry) => {
                     const paidMonth = entry.actualDate?.slice(0, 7);
@@ -1141,7 +1169,19 @@ export function FinancialOverview() {
         open={recurrencesOpen}
         onOpenChange={(open) => {
           setRecurrencesOpen(open);
-          if (!open) setTargetRecurrence(null);
+          if (!open) {
+            setTargetRecurrence(null);
+            if (recurrenceIntent) {
+              const remaining = new URLSearchParams(searchParams.toString());
+              remaining.delete("gerenciar");
+              remaining.delete("recorrencia");
+              const query = remaining.toString();
+              router.replace(
+                `/financas${query ? `?${query}` : ""}${window.location.hash}`,
+                { scroll: false },
+              );
+            }
+          }
         }}
         month={month}
         targetRecurrenceId={targetRecurrence}

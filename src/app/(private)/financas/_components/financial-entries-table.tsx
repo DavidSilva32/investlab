@@ -121,12 +121,14 @@ export function FinancialEntriesTable({
   onCopy,
   onSaved,
   onRealized,
+  focusedEntryId,
 }: {
   entries: FinancialEntryRow[];
   readOnly: boolean;
   onEdit: (entry: FinancialEntryRow) => void;
   onCopy?: (entry: FinancialEntryRow) => void;
   onSaved?: () => void;
+  focusedEntryId?: string | null;
   onRealized?: (entry: Pick<FinancialEntryRow, "id" | "actualDate">) => void;
 }) {
   const [rowsToDelete, setRowsToDelete] = useState<TableRow[]>([]);
@@ -262,7 +264,11 @@ export function FinancialEntriesTable({
         },
         "Não foi possível registrar a realização.",
       );
-      toast.success("Realização registrada.");
+      toast.success(
+        row.entry.kind === "EXPENSE"
+          ? "Pagamento registrado. A conta sai das pendências."
+          : "Realização registrada.",
+      );
       setRealizing(null);
       onSaved?.();
       if (saved?.id && saved.actualDate) onRealized?.(saved);
@@ -558,8 +564,26 @@ export function FinancialEntriesTable({
     },
   ];
 
+  const focusedPayable = !readOnly
+    ? rows.find(
+        (row) =>
+          row.entry.id === focusedEntryId &&
+          row.entry.kind === "EXPENSE" &&
+          row.state === "Previsto",
+      )
+    : undefined;
   return (
     <>
+      {focusedPayable && (
+        <Button
+          type="button"
+          variant="outline"
+          className="mb-3 min-h-11"
+          onClick={() => openRealization(focusedPayable)}
+        >
+          Registrar pagamento
+        </Button>
+      )}
       <PortfolioTable
         preservePageOnRowsChange
         columns={columns}
@@ -649,6 +673,12 @@ export function FinancialEntriesTable({
           <DialogHeader>
             <DialogTitle>Registrar realização</DialogTitle>
             <DialogDescription>
+              {realizing?.entry.kind === "EXPENSE" && (
+                <span className="mb-1 block">
+                  Registre um pagamento já feito. O Invest Lab não movimenta
+                  dinheiro.
+                </span>
+              )}
               {realizing?.description} · previsão{" "}
               {dateLabel(
                 realizing?.entry.expectedDate ?? realizing?.realDate ?? null,

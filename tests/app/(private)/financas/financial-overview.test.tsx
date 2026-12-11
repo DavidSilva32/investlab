@@ -760,6 +760,91 @@ describe("FinancialOverview", () => {
     expect(await screen.findByText("Outra conta")).toBeTruthy();
   });
 
+  it("selects a payable from client-side navigation without remounting Finanças", async () => {
+    const due = {
+      id: "bill",
+      kind: "EXPENSE",
+      description: "Conta fictícia",
+      categoryId,
+      categoryName: "Moradia",
+      expectedAmount: "22.00",
+      expectedDate: "2027-01-10",
+      actualAmount: null,
+      actualDate: null,
+    };
+    api.request.mockImplementation((url: string) =>
+      url.startsWith("/api/finance-overview")
+        ? Promise.resolve({
+            ...overview,
+            entries: [
+              due,
+              { ...due, id: "other", description: "Outra conta fictícia" },
+            ],
+          })
+        : Promise.resolve({}),
+    );
+    const { client, rerender } = renderFinance();
+    await screen.findByText("Outra conta fictícia");
+    state.searchParams = "mes=2027-01&lancamento=bill";
+    rerender(
+      <QueryClientProvider client={client}>
+        <FinancialOverview />
+      </QueryClientProvider>,
+    );
+    expect(
+      await screen.findByText("Mostrando o lançamento selecionado."),
+    ).toBeTruthy();
+    expect(screen.queryByText("Outra conta fictícia")).toBeNull();
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("button", { name: "Registrar pagamento" }),
+    );
+    const payment = await screen.findByRole("dialog", {
+      name: "Registrar realização",
+    });
+    expect(within(payment).getByText(/não movimenta dinheiro/)).toBeTruthy();
+    await user.click(within(payment).getByRole("button", { name: "Cancelar" }));
+    expect(
+      screen.queryByRole("dialog", { name: "Registrar realização" }),
+    ).toBeNull();
+
+    state.searchParams = "mes=2027-01";
+    rerender(
+      <QueryClientProvider client={client}>
+        <FinancialOverview />
+      </QueryClientProvider>,
+    );
+    // Reopening the same link after clearing it must still work.
+    await user.click(
+      screen.getByRole("button", { name: "Ver todos os lançamentos" }),
+    );
+    expect(await screen.findByText("Outra conta fictícia")).toBeTruthy();
+    state.searchParams = "mes=2027-01&lancamento=bill";
+    rerender(
+      <QueryClientProvider client={client}>
+        <FinancialOverview />
+      </QueryClientProvider>,
+    );
+    expect(
+      await screen.findByRole("button", { name: "Registrar pagamento" }),
+    ).toBeTruthy();
+  });
+
+  it("closes manually opened recurrences without replacing the finance URL", async () => {
+    state.searchParams = "mes=2027-01";
+    renderFinance();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Recorrências" }));
+    expect(
+      await screen.findByRole("dialog", { name: "Gerenciar recorrências" }),
+    ).toBeTruthy();
+    await user.keyboard("{Escape}");
+    expect(
+      screen.queryByRole("dialog", { name: "Gerenciar recorrências" }),
+    ).toBeNull();
+    expect(state.replace).not.toHaveBeenCalled();
+  });
+
   it("opens a linked recurrence by itself and allows seeing the other models", async () => {
     state.searchParams = "mes=2027-01&gerenciar=recorrencias&recorrencia=one";
     const recurrence = {
@@ -797,6 +882,9 @@ describe("FinancialOverview", () => {
     expect(
       screen.queryByRole("dialog", { name: "Gerenciar recorrências" }),
     ).toBeNull();
+    expect(state.replace).toHaveBeenCalledWith("/financas?mes=2027-01", {
+      scroll: false,
+    });
   });
 
   it("gives a recoverable message when the linked recurrence no longer exists", async () => {
