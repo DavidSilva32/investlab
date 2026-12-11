@@ -27,7 +27,9 @@ export function CopyNextAction({
     } catch {
       preview.current?.focus();
       preview.current?.select();
-      setStatus("Não deu para copiar automaticamente. Copie o texto selecionado.");
+      setStatus(
+        "Não deu para copiar automaticamente. Copie o texto selecionado.",
+      );
     }
   }
 
