@@ -206,6 +206,33 @@ describe("Área do Planejador", () => {
     );
   });
 
+  it("unhides the empty list and focuses its heading if the last client leaves", async () => {
+    mockApi({ ...base, own: [one] });
+    const cache = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const user = userEvent.setup();
+    renderDesk(cache);
+    const open = await screen.findByRole("button", { name: "Abrir ficha" });
+    open.focus();
+    await user.keyboard("{Enter}");
+    expect(button("Voltar aos clientes")).toBeTruthy();
+    await screen.findByText(record.name);
+
+    act(() => {
+      cache.setQueryData(["planner", "fixture"], base);
+    });
+    const heading = await screen.findByRole("heading", {
+      name: "Convide seu primeiro cliente",
+    });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(heading.closest(".hidden")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Voltar aos clientes" }),
+    ).toBeNull();
+    expect(screen.queryByText(record.name)).toBeNull();
+  });
+
   it("leads with an authorized client meeting and opens the right ficha", async () => {
     const formatDate = new Intl.DateTimeFormat("sv-SE", {
       timeZone: "America/Sao_Paulo",
