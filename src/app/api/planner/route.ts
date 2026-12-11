@@ -30,6 +30,8 @@ import {
   plannerMeetingSummary,
 } from "@/lib/planner-summary";
 
+import { MEETING_SUMMARY_MAX_LENGTH } from "@/lib/planner-meeting-summary-limit";
+
 export const runtime = "nodejs";
 const path = "/api/planner";
 const idSchema = z.uuid();
@@ -51,7 +53,7 @@ const inputSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("archive-meeting-summary"),
     id: idSchema,
-    summary: z.string().trim().min(1).max(10000),
+    summary: z.string().trim().min(1).max(MEETING_SUMMARY_MAX_LENGTH),
   }),
   z.object({
     action: z.literal("meeting"),
