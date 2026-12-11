@@ -91,4 +91,3 @@ it("preserva ação e prazo editados durante o salvamento e ignora confirmaçõe
   await act(async () => finish[3]({ ok: true }));
   expect(screen.queryByRole("textbox", { name: "Ação combinada" })).toBeNull();
 });
-
