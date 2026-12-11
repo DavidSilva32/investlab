@@ -25,6 +25,7 @@ import {
   type PlannerNextAction,
 } from "@/lib/planner-phase-two";
 import { MeetingDraft } from "./meeting-draft";
+import { PlannerAgenda } from "./planner-agenda";
 import { comparePlannerReview, plannerCurrency } from "@/lib/planner-summary";
 
 import {
@@ -500,7 +501,14 @@ function ClientPanel({
         </div>
       </CardHeader>
       <CardContent className="space-y-5">
-        <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <PlannerAgenda hasContributionMonth={Boolean(row.contributionMonth)} />
+        <div
+          id="planner-agenda-review"
+          role="group"
+          aria-labelledby="planner-agenda-review-label"
+          tabIndex={-1}
+          className="grid min-w-0 scroll-mt-24 gap-3 sm:grid-cols-2"
+        >
           <div className="min-w-0 rounded-xl border bg-muted/35 p-4">
             <p className="text-sm text-muted-foreground">
               {row.current
@@ -519,7 +527,10 @@ function ClientPanel({
             </p>
           </div>
           <div className="min-w-0 rounded-xl border p-4">
-            <p className="text-sm text-muted-foreground">
+            <p
+              id="planner-agenda-review-label"
+              className="text-sm text-muted-foreground"
+            >
               Desde a última revisão
             </p>
             <p className="break-words text-xl font-semibold tabular-nums">
@@ -538,8 +549,10 @@ function ClientPanel({
         />
         {row.contributionMonth && (
           <section
+            id="planner-agenda-contribution"
+            tabIndex={-1}
             aria-label="Aportes informados"
-            className="space-y-1 border-y py-2 text-sm"
+            className="scroll-mt-24 space-y-1 border-y py-2 text-sm"
           >
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
               <span>
@@ -738,8 +751,10 @@ function PlannerFollowUp({
   const [dueDate, setDueDate] = useState("");
   return (
     <section
+      id="planner-agenda-follow-up"
+      tabIndex={-1}
       aria-label="Acompanhamento da reunião"
-      className="min-w-0 space-y-3"
+      className="min-w-0 scroll-mt-24 space-y-3"
     >
       <section
         aria-label="Próximo passo"
