@@ -37,11 +37,11 @@ describe("cópia do próximo passo do planejador", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Preparar cópia" }));
     const text = `Próximo passo: ${fixture}\nPrazo: 18/12/2026`;
-    expect(screen.getByRole("textbox")).toHaveValue(text);
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(text);
     expect(writeText).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Copiar combinado" }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Combinado copiado."));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Combinado copiado."));
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(writeText).toHaveBeenCalledWith(text);
 
@@ -54,10 +54,10 @@ describe("cópia do próximo passo do planejador", () => {
     render(<CopyNextAction text={fixture} dueDate={null} />);
     fireEvent.click(screen.getByRole("button", { name: "Preparar cópia" }));
     const preview = screen.getByRole("textbox") as HTMLTextAreaElement;
-    expect(preview).toHaveValue(`Próximo passo: ${fixture}`);
+    expect(preview.value).toBe(`Próximo passo: ${fixture}`);
     fireEvent.click(screen.getByRole("button", { name: "Copiar combinado" }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Copie o texto selecionado."));
-    expect(preview).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Copie o texto selecionado."));
+    expect(document.activeElement).toBe(preview);
     expect(preview.selectionStart).toBe(0);
     expect(preview.selectionEnd).toBe(preview.value.length);
   });
