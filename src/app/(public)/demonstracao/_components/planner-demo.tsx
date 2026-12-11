@@ -90,8 +90,8 @@ export function PlannerDemo() {
           <h2 className="mt-2 text-2xl">Prepare uma reunião de exemplo</h2>
         </CardTitle>
         <p className="max-w-lg text-sm text-muted-foreground">
-          Escolha um cenário e prepare um resumo. Os dados são fictícios.
-          Nada é salvo ou enviado.
+          Escolha um cenário e prepare um resumo. Os dados são fictícios. Nada é
+          salvo ou enviado.
         </p>
       </CardHeader>
       <CardContent className="space-y-4">
