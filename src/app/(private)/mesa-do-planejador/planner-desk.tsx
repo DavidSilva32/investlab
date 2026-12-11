@@ -527,7 +527,10 @@ function ClientPanel({
             </p>
           </div>
           <div className="min-w-0 rounded-xl border p-4">
-            <p id="planner-agenda-review-label" className="text-sm text-muted-foreground">
+            <p
+              id="planner-agenda-review-label"
+              className="text-sm text-muted-foreground"
+            >
               Desde a última revisão
             </p>
             <p className="break-words text-xl font-semibold tabular-nums">
