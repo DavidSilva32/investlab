@@ -347,6 +347,33 @@ describe("FinancialEntriesTable", () => {
     });
   });
 
+  it.each([
+    ["EXPENSE", "Pagamento registrado. A conta sai das pendências."],
+    ["INCOME", "Realização registrada."],
+  ] as const)(
+    "confirms a recorded %s with the appropriate message",
+    async (kind, message) => {
+      const user = userEvent.setup();
+      api.request.mockResolvedValue({});
+      render(
+        <FinancialEntriesTable
+          entries={[{ ...entry, kind, actualAmount: null, actualDate: null }]}
+          onEdit={() => {}}
+        />,
+      );
+      await user.click(
+        screen.getByRole("button", { name: "Ações para Aluguel" }),
+      );
+      await user.click(
+        await screen.findByRole("menuitem", { name: "Registrar realizado" }),
+      );
+      await user.click(
+        screen.getByRole("button", { name: "Salvar realização" }),
+      );
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith(message));
+    },
+  );
+
   it("preserves the amount cursor while applying the Brazilian currency mask", async () => {
     const user = userEvent.setup();
     render(
