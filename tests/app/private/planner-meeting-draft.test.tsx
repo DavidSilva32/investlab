@@ -105,3 +105,33 @@ it("reenvia apenas a edição mais recente depois de uma falha", async () => {
   await act(async () => finish({ ok: true }));
   expect(screen.queryByRole("textbox")).toBeNull();
 });
+
+it("mantém a edição disponível durante a gravação, sem duplicar o envio", async () => {
+  const { save, finish } = pendingSave();
+  const copy = vi.fn();
+  const view = render(
+    <MeetingDraft template="Exemplo" save={save} copy={copy}>
+      {null}
+    </MeetingDraft>,
+  );
+  const editor = start("Versão 1");
+  view.rerender(
+    <MeetingDraft template="Modelo atualizado" save={save} copy={copy} busy>
+      {null}
+    </MeetingDraft>,
+  );
+
+  const saveButton = screen.getByRole("button", {
+    name: "Guardar no histórico",
+  });
+  expect((saveButton as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(saveButton);
+  fireEvent.change(editor, { target: { value: "Versão 2" } });
+  expect((editor as HTMLTextAreaElement).value).toBe("Versão 2");
+  expect(save.mock.calls).toEqual([["Versão 1"]]);
+
+  await act(async () => finish({ ok: true }));
+  expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
+    "Versão 2",
+  );
+});
