@@ -176,7 +176,7 @@ describe("FinancialOverview controlled entry dialog callback", () => {
     expect(
       screen.queryByRole("dialog", { name: "Editar lançamento" }),
     ).toBeNull();
-    await user.click(screen.getAllByRole("button", { name: "Lançamento" })[0]);
+    await user.click(screen.getByRole("button", { name: "Novo lançamento" }));
     expect(
       await screen.findByRole("dialog", { name: "Novo lançamento" }),
     ).toBeTruthy();
