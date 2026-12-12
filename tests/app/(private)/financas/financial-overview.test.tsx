@@ -1153,6 +1153,11 @@ describe("FinancialOverview", () => {
     expect(screen.getByText("dezembro de 2026")).toBeTruthy();
     expect(screen.getByText(example.description)).toBeTruthy();
     expect(window.location.search).toBe("?mes=2026-12&lancamento=old-a");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole("heading", { name: "Lançamentos e vencimentos" }),
+      );
+    });
 
     const historyLength = window.history.length;
     await user.click(screen.getByRole("button", { name: "Buscar lançamento" }));
