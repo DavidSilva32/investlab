@@ -437,15 +437,40 @@ describe("FinancialOverview", () => {
     const entries = screen.getByRole("heading", {
       name: "Lançamentos e vencimentos",
     });
+    const summary = screen.getByRole("heading", { name: "Resumo do mês" });
+    const search = screen.getByRole("button", { name: "Buscar lançamento" });
+    const planning = screen.getByRole("heading", {
+      name: "Planejamento do mês",
+    });
+    const analysis = screen.getByRole("heading", {
+      name: "Análises e projeções",
+    });
     const categories = screen.getByRole("heading", {
       name: "Categorias e limites",
     });
+    const dailyOrder = [
+      summary,
+      bills,
+      entries,
+      search,
+      planning,
+      categories,
+      analysis,
+    ];
+    dailyOrder.slice(1).forEach((element, index) => {
+      expect(
+        dailyOrder[index].compareDocumentPosition(element) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
     expect(
-      bills.compareDocumentPosition(entries) & Node.DOCUMENT_POSITION_FOLLOWING,
+      screen.getByRole("region", { name: "Resumo do mês" }).textContent,
+    ).toContain("não saldo bancário");
+    expect(
+      screen.getByRole("button", { name: "Importar extrato" }),
     ).toBeTruthy();
     expect(
-      entries.compareDocumentPosition(categories) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      screen.getByRole("button", { name: "Novo lançamento" }),
     ).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: "Simular compra parcelada" }),
