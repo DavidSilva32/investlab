@@ -546,24 +546,10 @@ export function FinancialOverview() {
             }}
           >
             <Plus className="mr-2 size-4" />
-            Lançamento
+            Novo lançamento
           </Button>
         </div>
       </header>
-      {canEdit && (
-        <FinancialEntrySearch
-          categories={data?.categories ?? []}
-          onFocusResult={() => entriesHeading.current?.focus()}
-          onSelect={(entry) => {
-            setSavedLocation(null);
-            setImportReview(null);
-            setSelectionFromSearch(true);
-            setCategoryFocus(null);
-            navigateToMonth(entry.date.slice(0, 7), entry.id);
-            setFocusedEntryId(entry.id);
-          }}
-        />
-      )}
       {savedLocation && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3">
           <p role="status" className="text-sm font-medium">
@@ -657,7 +643,7 @@ export function FinancialOverview() {
                   tone: "text-status-danger",
                 },
                 {
-                  label: "Resultado do período",
+                  label: "Resultado registrado",
                   value: data?.summary.recordedBalance,
                   tone:
                     Number(data?.summary.recordedBalance) < 0
@@ -692,145 +678,6 @@ export function FinancialOverview() {
           {canEdit && month === monthNow() && (data || ownScope) && (
             <DashboardBillsCard />
           )}
-          <section aria-label="Organizar este mês" className="space-y-3">
-            {ownScope && (
-              <>
-                <MonthlyContributionRow
-                  key={month + ":" + ownScope}
-                  month={month}
-                  owner={ownScope}
-                />
-                <MonthlyContributionTarget
-                  key={"target:" + month + ":" + ownScope}
-                  month={month}
-                  owner={ownScope}
-                />
-              </>
-            )}
-            {canEdit && (
-              <div className="flex flex-wrap items-center gap-2">
-                <FinancialMonthlyUpdate
-                  key={month + ":" + ownScope}
-                  ownerScope={ownScope}
-                  month={month}
-                  onBankImport={() => {
-                    setReviewImportMonth(month);
-                    setStatementImportOpen(true);
-                  }}
-                />
-                <Dialog
-                  open={statementReviewOpen}
-                  onOpenChange={setStatementReviewOpen}
-                >
-                  <DialogTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="min-h-11"
-                      disabled={monthLoading}
-                    >
-                      <ListChecks aria-hidden="true" />
-                      Conferir extratos
-                    </Button>
-                  </DialogTrigger>
-                  <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
-                    <DialogHeader>
-                      <DialogTitle>Conferir extratos</DialogTitle>
-                      <DialogDescription>
-                        {monthLabel(month)} · confira o que está registrado.
-                      </DialogDescription>
-                    </DialogHeader>
-                    <FinancialAccountReconciliation
-                      key={JSON.stringify([
-                        "bank-reconciliation",
-                        ownScope,
-                        month,
-                      ])}
-                      month={month}
-                      disabled={monthLoading}
-                      entries={allEntries}
-                      confirmation={
-                        ownScope &&
-                        achievements &&
-                        overview.isSuccess &&
-                        data?.month === month
-                          ? {
-                              ownerScope: ownScope,
-                              importedStatement:
-                                importedStatement?.owner === ownScope &&
-                                importedStatement.month === month
-                                  ? importedStatement
-                                  : null,
-                              onDiscardImportedStatement: () =>
-                                setImportedStatement(null),
-                              onFirstConfirmed: (account) => {
-                                setImportedStatement((previous) =>
-                                  previous?.owner === ownScope &&
-                                  previous.month === month &&
-                                  previous.account
-                                    .trim()
-                                    .toLocaleLowerCase("pt-BR") ===
-                                    account.trim().toLocaleLowerCase("pt-BR")
-                                    ? null
-                                    : previous,
-                                );
-                                notifyAchievementsUpdated();
-                                void client.invalidateQueries({
-                                  queryKey: sourceScopeKey(ownScope, month),
-                                });
-                              },
-                              monthInProgress: month >= monthNow(),
-                              onBankImport: () => {
-                                setStatementReviewOpen(false);
-                                setReviewImportMonth(month);
-                                setStatementImportOpen(true);
-                              },
-                            }
-                          : undefined
-                      }
-                    />
-                    {ownScope &&
-                      achievements &&
-                      overview.isSuccess &&
-                      data?.month === month &&
-                      month < monthNow() && (
-                        <FinancialSourceScopePanel
-                          key={JSON.stringify([
-                            "financial-source-scope",
-                            ownScope,
-                            month,
-                          ])}
-                          month={month}
-                          owner={ownScope}
-                        />
-                      )}
-                    {ownScope &&
-                      achievements &&
-                      overview.isSuccess &&
-                      data?.month === month &&
-                      month < monthNow() &&
-                      data.categoryContributions && (
-                        <FinancialPaidEssentialReview
-                          key={JSON.stringify([
-                            "paid-essential-review",
-                            ownScope,
-                            month,
-                          ])}
-                          month={month}
-                          expenses={data.categoryContributions.expenses}
-                          realizedEntries={allEntries}
-                          pendingReconciliation={Boolean(
-                            data.transferCandidates?.length ||
-                            data.reversalReviews?.length,
-                          )}
-                        />
-                      )}
-                  </DialogContent>
-                </Dialog>
-              </div>
-            )}
-          </section>
-
           {data?.summary.completeness === "no_data" && (
             <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
               Ainda não há registros neste mês. Cadastre uma receita, despesa ou
@@ -868,6 +715,20 @@ export function FinancialOverview() {
                     </Button>
                   )}
               </div>
+              {canEdit && (
+                <FinancialEntrySearch
+                  categories={data?.categories ?? []}
+                  onFocusResult={() => entriesHeading.current?.focus()}
+                  onSelect={(entry) => {
+                    setSavedLocation(null);
+                    setImportReview(null);
+                    setSelectionFromSearch(true);
+                    setCategoryFocus(null);
+                    navigateToMonth(entry.date.slice(0, 7), entry.id);
+                    setFocusedEntryId(entry.id);
+                  }}
+                />
+              )}
               {categoryFocus && (
                 <div className="flex flex-wrap items-center gap-2">
                   <p role="status" className="text-sm text-muted-foreground">
@@ -1090,6 +951,150 @@ export function FinancialOverview() {
               )}
             </CardContent>
           </Card>
+          <section
+            aria-labelledby="finance-month-planning"
+            className="space-y-3"
+          >
+            <h3 id="finance-month-planning" className="text-base font-semibold">
+              Planejamento do mês
+            </h3>
+            {ownScope && (
+              <>
+                <MonthlyContributionRow
+                  key={month + ":" + ownScope}
+                  month={month}
+                  owner={ownScope}
+                />
+                <MonthlyContributionTarget
+                  key={"target:" + month + ":" + ownScope}
+                  month={month}
+                  owner={ownScope}
+                />
+              </>
+            )}
+            {canEdit && (
+              <div className="flex flex-wrap items-center gap-2">
+                <FinancialMonthlyUpdate
+                  key={month + ":" + ownScope}
+                  ownerScope={ownScope}
+                  month={month}
+                  onBankImport={() => {
+                    setReviewImportMonth(month);
+                    setStatementImportOpen(true);
+                  }}
+                />
+                <Dialog
+                  open={statementReviewOpen}
+                  onOpenChange={setStatementReviewOpen}
+                >
+                  <DialogTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="min-h-11"
+                      disabled={monthLoading}
+                    >
+                      <ListChecks aria-hidden="true" />
+                      Conferir extratos
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
+                    <DialogHeader>
+                      <DialogTitle>Conferir extratos</DialogTitle>
+                      <DialogDescription>
+                        {monthLabel(month)} · confira o que está registrado.
+                      </DialogDescription>
+                    </DialogHeader>
+                    <FinancialAccountReconciliation
+                      key={JSON.stringify([
+                        "bank-reconciliation",
+                        ownScope,
+                        month,
+                      ])}
+                      month={month}
+                      disabled={monthLoading}
+                      entries={allEntries}
+                      confirmation={
+                        ownScope &&
+                        achievements &&
+                        overview.isSuccess &&
+                        data?.month === month
+                          ? {
+                              ownerScope: ownScope,
+                              importedStatement:
+                                importedStatement?.owner === ownScope &&
+                                importedStatement.month === month
+                                  ? importedStatement
+                                  : null,
+                              onDiscardImportedStatement: () =>
+                                setImportedStatement(null),
+                              onFirstConfirmed: (account) => {
+                                setImportedStatement((previous) =>
+                                  previous?.owner === ownScope &&
+                                  previous.month === month &&
+                                  previous.account
+                                    .trim()
+                                    .toLocaleLowerCase("pt-BR") ===
+                                    account.trim().toLocaleLowerCase("pt-BR")
+                                    ? null
+                                    : previous,
+                                );
+                                notifyAchievementsUpdated();
+                                void client.invalidateQueries({
+                                  queryKey: sourceScopeKey(ownScope, month),
+                                });
+                              },
+                              monthInProgress: month >= monthNow(),
+                              onBankImport: () => {
+                                setStatementReviewOpen(false);
+                                setReviewImportMonth(month);
+                                setStatementImportOpen(true);
+                              },
+                            }
+                          : undefined
+                      }
+                    />
+                    {ownScope &&
+                      achievements &&
+                      overview.isSuccess &&
+                      data?.month === month &&
+                      month < monthNow() && (
+                        <FinancialSourceScopePanel
+                          key={JSON.stringify([
+                            "financial-source-scope",
+                            ownScope,
+                            month,
+                          ])}
+                          month={month}
+                          owner={ownScope}
+                        />
+                      )}
+                    {ownScope &&
+                      achievements &&
+                      overview.isSuccess &&
+                      data?.month === month &&
+                      month < monthNow() &&
+                      data.categoryContributions && (
+                        <FinancialPaidEssentialReview
+                          key={JSON.stringify([
+                            "paid-essential-review",
+                            ownScope,
+                            month,
+                          ])}
+                          month={month}
+                          expenses={data.categoryContributions.expenses}
+                          realizedEntries={allEntries}
+                          pendingReconciliation={Boolean(
+                            data.transferCandidates?.length ||
+                            data.reversalReviews?.length,
+                          )}
+                        />
+                      )}
+                  </DialogContent>
+                </Dialog>
+              </div>
+            )}
+          </section>
           <FinancialEntryReviews
             transfers={data?.transferCandidates ?? []}
             reversals={data?.reversalReviews ?? []}
@@ -1131,19 +1136,24 @@ export function FinancialOverview() {
               />
             )}
           </section>
-          <FinancialMonthlyPortfolioReview
-            month={month}
-            loadingOverview={monthLoading}
-          />
-          <FinancialHistory
-            months={data?.history.months ?? []}
-            loading={monthLoading}
-          />
-          <FinancialCapacitySimulator
-            key={`simulator:${month}`}
-            month={month}
-            disabled={monthLoading}
-          />
+          <section aria-labelledby="finance-analysis" className="space-y-3">
+            <h3 id="finance-analysis" className="text-base font-semibold">
+              Análises e projeções
+            </h3>
+            <FinancialMonthlyPortfolioReview
+              month={month}
+              loadingOverview={monthLoading}
+            />
+            <FinancialHistory
+              months={data?.history.months ?? []}
+              loading={monthLoading}
+            />
+            <FinancialCapacitySimulator
+              key={`simulator:${month}`}
+              month={month}
+              disabled={monthLoading}
+            />
+          </section>
         </>
       )}
       <EntryDialog
