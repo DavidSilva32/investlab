@@ -473,7 +473,7 @@ describe("FinancialOverview", () => {
     expect(state.replace).toHaveBeenCalledWith("/financas?origem=dashboard", {
       scroll: false,
     });
-    await user.click(screen.getByRole("button", { name: "Lançamento" }));
+    await user.click(screen.getByRole("button", { name: "Novo lançamento" }));
     expect(
       await screen.findByRole("dialog", { name: "Novo lançamento" }),
     ).toBeTruthy();
@@ -500,7 +500,7 @@ describe("FinancialOverview", () => {
       return Promise.resolve({ recurrences: [], recurrenceOccurrences: [] });
     });
     renderFinance();
-    await user.click(screen.getByRole("button", { name: "Lançamento" }));
+    await user.click(screen.getByRole("button", { name: "Novo lançamento" }));
     const dialog = within(await screen.findByRole("dialog"));
     const submit = dialog.getByRole("button", { name: "Salvar lançamento" });
     expect(dialog.getByText("Carregando categorias…")).toBeTruthy();
@@ -558,7 +558,7 @@ describe("FinancialOverview", () => {
         : Promise.resolve({ recurrences: [], recurrenceOccurrences: [] }),
     );
     renderFinance();
-    await user.click(screen.getByRole("button", { name: "Lançamento" }));
+    await user.click(screen.getByRole("button", { name: "Novo lançamento" }));
     const dialog = within(await screen.findByRole("dialog"));
     expect(
       await dialog.findByText(
@@ -1179,7 +1179,7 @@ describe("FinancialOverview", () => {
       renderFinance();
       if (source !== "panel") {
         await user.click(
-          await screen.findByRole("button", { name: "Lançamento" }),
+          await screen.findByRole("button", { name: "Novo lançamento" }),
         );
       }
       await screen.findByRole("dialog", { name: "Novo lançamento" });
@@ -1623,7 +1623,7 @@ describe("FinancialOverview", () => {
     for (const label of [
       "Entradas realizadas",
       "Saídas realizadas",
-      "Resultado do período",
+      "Resultado registrado",
       "Por categoria",
     ]) {
       expect((await screen.findAllByText(label)).length).toBeGreaterThan(0);
@@ -1861,7 +1861,7 @@ describe("FinancialOverview", () => {
     renderFinance();
     await screen.findByText(/Ainda não há registros neste mês/);
 
-    await user.click(screen.getByRole("button", { name: "Lançamento" }));
+    await user.click(screen.getByRole("button", { name: "Novo lançamento" }));
 
     expect(
       await screen.findByRole("dialog", { name: "Novo lançamento" }),
@@ -1915,7 +1915,7 @@ describe("FinancialOverview", () => {
     renderFinance();
     await screen.findByText(/Ainda não há registros neste mês/);
 
-    await user.click(screen.getByRole("button", { name: "Lançamento" }));
+    await user.click(screen.getByRole("button", { name: "Novo lançamento" }));
     await user.type(screen.getByLabelText("Descrição"), "Conta de luz");
     await user.click(screen.getByRole("combobox", { name: "Categoria" }));
     await user.click(await screen.findByRole("option", { name: "Moradia" }));
@@ -2213,7 +2213,7 @@ describe("FinancialOverview", () => {
     expect(screen.queryByRole("button", { name: "Novo" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Close" }));
 
-    await user.click(screen.getByRole("button", { name: "Lançamento" }));
+    await user.click(screen.getByRole("button", { name: "Novo lançamento" }));
     await user.type(screen.getByLabelText("Descrição"), "Aluguel");
     await user.click(screen.getByRole("combobox", { name: "Categoria" }));
     await user.click(await screen.findByRole("option", { name: "Moradia" }));
@@ -2282,7 +2282,7 @@ describe("FinancialOverview", () => {
     ).toBe(true);
     expect(
       screen
-        .getByRole("button", { name: "Lançamento" })
+        .getByRole("button", { name: "Novo lançamento" })
         .hasAttribute("disabled"),
     ).toBe(true);
     expect(screen.queryByRole("button", { name: "Novo" })).toBeNull();
@@ -2396,7 +2396,7 @@ describe("FinancialOverview", () => {
     renderFinance();
 
     expect(await screen.findByText("Conta de luz")).toBeTruthy();
-    expect(screen.getAllByText("Resultado do período").length).toBeGreaterThan(
+    expect(screen.getAllByText("Resultado registrado").length).toBeGreaterThan(
       0,
     );
     expect(
@@ -2423,7 +2423,7 @@ describe("FinancialOverview", () => {
       screen.queryByRole("dialog", { name: "Editar lançamento" }),
     ).toBeNull();
 
-    await user.click(screen.getAllByRole("button", { name: "Lançamento" })[0]);
+    await user.click(screen.getByRole("button", { name: "Novo lançamento" }));
     expect(
       await screen.findByRole("dialog", { name: "Novo lançamento" }),
     ).toBeTruthy();
@@ -2488,7 +2488,7 @@ describe("FinancialOverview", () => {
 
     await screen.findByText("Conta de teste");
     expect(
-      screen.getAllByText("Resultado do período")[0].parentElement
+      screen.getAllByText("Resultado registrado")[0].parentElement
         ?.parentElement?.className,
     ).toContain("text-status-danger");
 
