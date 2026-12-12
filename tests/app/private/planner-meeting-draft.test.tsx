@@ -82,3 +82,26 @@ it("não aplica a confirmação antiga a outra ficha", async () => {
     "Ficha B",
   );
 });
+
+it("reenvia apenas a edição mais recente depois de uma falha", async () => {
+  const { save, finish } = pendingSave();
+  const copy = vi.fn();
+  render(
+    <MeetingDraft template="Exemplo" save={save} copy={copy}>
+      {null}
+    </MeetingDraft>,
+  );
+  const editor = start("Versão 1");
+  fireEvent.change(editor, { target: { value: "Versão 2" } });
+  await act(async () => finish(undefined));
+
+  expect(save.mock.calls).toEqual([["Versão 1"]]);
+  expect((editor as HTMLTextAreaElement).value).toBe("Versão 2");
+  fireEvent.click(screen.getByRole("button", { name: "Copiar resumo" }));
+  expect(copy.mock.calls).toEqual([["Versão 2", "Resumo copiado."]]);
+
+  fireEvent.click(screen.getByRole("button", { name: "Guardar no histórico" }));
+  expect(save.mock.calls).toEqual([["Versão 1"], ["Versão 2"]]);
+  await act(async () => finish({ ok: true }));
+  expect(screen.queryByRole("textbox")).toBeNull();
+});
