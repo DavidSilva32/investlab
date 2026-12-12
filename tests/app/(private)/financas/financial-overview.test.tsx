@@ -1095,7 +1095,7 @@ describe("FinancialOverview", () => {
     },
   );
 
-  it("only changes the visible month when a search result is chosen", async () => {
+  it("keeps the search after a failure and opens the selected month", async () => {
     vi.setSystemTime(new Date("2027-01-03T14:00:00Z"));
     const example = {
       id: "old-a",
@@ -1108,8 +1108,15 @@ describe("FinancialOverview", () => {
       actualDate: "2026-12-12",
       actualAmount: "39.90",
     };
-    api.request.mockImplementation((url: string) => {
-      if (url === "/api/financial-entries/search")
+    let attempts = 0;
+    api.request.mockImplementation((url: string, options?: RequestInit) => {
+      if (url === "/api/financial-entries/search") {
+        expect(JSON.parse(String(options?.body))).toEqual({
+          term: "Compra",
+          page: 1,
+        });
+        if (++attempts === 1)
+          return Promise.reject(new ApiError("Busca indisponível", 503));
         return Promise.resolve({
           start: "2026-02-01",
           end: "2027-01-31",
@@ -1125,6 +1132,7 @@ describe("FinancialOverview", () => {
           ],
           hasMore: false,
         });
+      }
       if (url === "/api/finance-overview?month=2026-12")
         return Promise.resolve({ ...overview, entries: [example] });
       if (url.startsWith("/api/finance-overview"))
@@ -1138,6 +1146,10 @@ describe("FinancialOverview", () => {
     await user.click(screen.getByRole("button", { name: "Buscar lançamento" }));
     await user.type(screen.getByLabelText("Descrição"), "Compra");
     await user.click(screen.getByRole("button", { name: "Buscar" }));
+    expect(
+      await screen.findByText("Não foi possível buscar os lançamentos."),
+    ).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
     const match = await screen.findByRole("button", {
       name: /Compra de outro mês/,
     });
@@ -1158,6 +1170,8 @@ describe("FinancialOverview", () => {
         screen.getByRole("heading", { name: "Lançamentos e vencimentos" }),
       );
     });
+
+    expect(attempts).toBe(2);
 
     const historyLength = window.history.length;
     await user.click(screen.getByRole("button", { name: "Buscar lançamento" }));
