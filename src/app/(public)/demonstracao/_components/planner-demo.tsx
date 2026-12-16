@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { CalendarDays } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -64,6 +64,17 @@ export function PlannerDemo() {
   });
   const draft = drafts[scenario];
   const [restoreOpen, setRestoreOpen] = useState(false);
+  const editorRef = useRef<HTMLTextAreaElement | null>(null);
+  const focusAfterGenerate = useRef(false);
+  const focusAfterRestore = useRef(false);
+
+  const attachEditor = useCallback((element: HTMLTextAreaElement | null) => {
+    editorRef.current = element;
+    if (element && focusAfterGenerate.current) {
+      focusAfterGenerate.current = false;
+      element.focus();
+    }
+  }, []);
 
   const first = scenario === "first";
   const original = first ? firstReviewSummary : exampleSummary;
@@ -73,6 +84,7 @@ export function PlannerDemo() {
   }
 
   function restoreDraft() {
+    focusAfterRestore.current = true;
     setDraft(original);
     setRestoreOpen(false);
   }
@@ -168,7 +180,12 @@ export function PlannerDemo() {
           </dl>
         </div>
         {draft === null ? (
-          <Button onClick={() => setDraft(original)}>
+          <Button
+            onClick={() => {
+              focusAfterGenerate.current = true;
+              setDraft(original);
+            }}
+          >
             Gerar resumo de exemplo
           </Button>
         ) : draft === original ? (
@@ -184,6 +201,12 @@ export function PlannerDemo() {
             description="Isso substitui o texto editado pelo resumo de exemplo."
             confirmLabel="Restaurar exemplo"
             onConfirm={restoreDraft}
+            onCloseAutoFocus={(event) => {
+              if (!focusAfterRestore.current) return;
+              focusAfterRestore.current = false;
+              event.preventDefault();
+              editorRef.current?.focus();
+            }}
           />
         )}
         {draft !== null && (
@@ -191,6 +214,7 @@ export function PlannerDemo() {
             <Label htmlFor="demo-draft">Resumo para revisar</Label>
             <Textarea
               id="demo-draft"
+              ref={attachEditor}
               rows={7}
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
