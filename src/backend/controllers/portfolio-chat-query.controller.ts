@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ApplicationError } from "@/backend/errors/application-error";
 import { portfolioChatConcentrationService } from "@/backend/services/portfolio-chat-concentration.service";
 import { portfolioChatReconciliationService } from "@/backend/services/portfolio-chat-reconciliation.service";
+import { emergencyReserveService } from "@/backend/services/emergency-reserve.service";
 import { emergencyReserveYieldService } from "@/backend/services/emergency-reserve-yield.service";
 import { financialService } from "@/backend/services/financial.service";
 import type { PortfolioChatLeftoverView } from "@/lib/portfolio-chat-leftover";
@@ -20,6 +21,13 @@ import {
 
 const monthSchema = z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/);
 const requestSchema = z.union([
+  z.object({ intent: z.literal("reserve-status") }).strict(),
+  z
+    .object({
+      intent: z.literal("finance-summary"),
+      month: monthSchema.optional(),
+    })
+    .strict(),
   z
     .object({
       intent: z.enum(["asset-value", "asset-class-value", "asset-list"]),
@@ -123,6 +131,55 @@ function authenticatedOwner() {
   const ownerId = getDataOwnerId();
   if (!ownerId) throw new ApplicationError("Não autenticado.", 401);
   return ownerId;
+}
+
+const insightNumber = new Intl.NumberFormat("pt-BR", {
+  maximumFractionDigits: 1,
+});
+
+async function reserveStatusAnswer(requestId: string) {
+  const status = await emergencyReserveService.getSummary(requestId);
+  if (!status.hasObservedBalance || status.balanceCents === null)
+    return "Ainda não há saldo da reserva registrado. Sem ele, não consigo calcular cobertura, progresso ou quanto falta para a meta.";
+  const date = status.balanceDate
+    ? ` em ${displayDate(status.balanceDate)}`
+    : "";
+  const balance = `Saldo da reserva registrado${date}: ${formatCurrencyCents(status.balanceCents)}.`;
+  if (status.coveredMonths === null || status.monthlyExpensesCents == null)
+    return `${balance} Ainda não há uma base mensal de despesas suficiente para calcular a cobertura em meses.`;
+
+  const coverage = `Cobertura estimada: ${insightNumber.format(status.coveredMonths)} meses, usando a base mensal de ${formatCurrencyCents(status.monthlyExpensesCents)} do InvestLab.`;
+  if (
+    status.targetValueCents == null ||
+    status.differenceCents == null ||
+    status.progressPercentage === null
+  )
+    return `${balance} ${coverage} A meta ainda não está disponível para calcular quanto falta.`;
+
+  const difference = BigInt(status.differenceCents);
+  const gap =
+    difference > 0n
+      ? `Faltam ${formatCurrencyCents(difference)} para a meta.`
+      : difference < 0n
+        ? `O saldo está ${formatCurrencyCents(-difference)} acima da meta.`
+        : "O saldo atingiu a meta.";
+  const target = `Meta: ${formatCurrencyCents(status.targetValueCents)}. Progresso: ${insightNumber.format(status.progressPercentage)}%. ${gap}`;
+  return `${balance} ${coverage} ${target}`;
+}
+
+async function monthlyFinanceSummaryAnswer(ownerId: string, month?: string) {
+  const selected = month ?? currentMonth();
+  const { summary } = await mcpPortfolioToolsService.getMyFinancialSummary(
+    ownerId,
+    selected,
+  );
+  return [
+    `Finanças em ${formatMonth(selected)} (valores registrados):`,
+    `Entradas realizadas: ${money(summary.income)}.`,
+    `Saídas realizadas: ${money(summary.expenses)}.`,
+    `Resultado registrado: ${money(summary.periodResult)}.`,
+    "Dados podem estar incompletos. “Sem dados” não é zero. O resultado não é saldo bancário e não inclui previsões nem compras de cartão.",
+  ].join("\n");
 }
 
 function reserveAnswer(
@@ -411,6 +468,18 @@ export class PortfolioChatQueryController {
       throw new ApplicationError("Revise a pergunta enviada.", 400);
 
     const input = parsed.data;
+    if (
+      input.intent === "reserve-status" ||
+      input.intent === "finance-summary"
+    ) {
+      const ownerId = authenticatedOwner();
+      const message =
+        input.intent === "reserve-status"
+          ? await reserveStatusAnswer(requestId)
+          : await monthlyFinanceSummaryAnswer(ownerId, input.month);
+      return Response.json({ message });
+    }
+
     if (
       input.intent === "portfolio-concentration" ||
       input.intent === "reconciliation-status"

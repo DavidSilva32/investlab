@@ -205,6 +205,54 @@ afterEach(() => {
 });
 
 describe("PortfolioChatAssistant", () => {
+  it("offers reserve coverage and month-summary starters with distinct authenticated read requests", async () => {
+    const user = userEvent.setup();
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({ message: "Cobertura estimada: 3,5 meses." }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ message: "Entradas realizadas: sem dados." }),
+      );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url, init) =>
+        url === "/api/portfolio/chat/query"
+          ? query(url, init)
+          : jsonResponse({ objectives: [] }),
+      ),
+    );
+    renderAssistant();
+    const open = () =>
+      user.click(
+        screen.getByRole("button", { name: "Abrir assistente da carteira" }),
+      );
+    await open();
+    await user.click(screen.getByRole("button", { name: "Mais consultas" }));
+    await user.click(
+      screen.getByRole("button", { name: "Cobertura da reserva" }),
+    );
+    await screen.findByText("Cobertura estimada: 3,5 meses.");
+    expect(JSON.parse(query.mock.calls[0][1].body)).toEqual({
+      intent: "reserve-status",
+    });
+    await user.keyboard("{Escape}");
+    await open();
+    await user.click(screen.getByRole("button", { name: "Mais consultas" }));
+    await user.click(
+      screen.getByRole("button", { name: "Finanças deste mês" }),
+    );
+    await screen.findByText("Entradas realizadas: sem dados.");
+    expect(JSON.parse(query.mock.calls[1][1].body)).toMatchObject({
+      intent: "finance-summary",
+      month: expect.stringMatching(/^20\d{2}-\d{2}$/),
+    });
+    await askQuestion(user, "Resumo financeiro de novembro e dezembro");
+    expect(screen.getByText(/Posso resumir um mês por vez/)).toBeTruthy();
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
   it("guides explicit help back to the WhatsApp shortcut without opening it", async () => {
     const user = userEvent.setup();
     const fetchMock = vi

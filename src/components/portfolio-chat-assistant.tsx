@@ -14,6 +14,10 @@ import {
   X,
 } from "lucide-react";
 import { WhatsAppMark } from "@/components/whatsapp-mark";
+import {
+  resolvePortfolioChatInsight,
+  type PortfolioChatInsightMatch,
+} from "@/lib/portfolio-chat-insight";
 import { resolvePortfolioChatNavigation } from "@/lib/portfolio-chat-navigation";
 import { isPortfolioChatHelpIntent } from "@/lib/portfolio-chat-help-intent";
 import { usePortfolioObjectives } from "@/lib/queries/portfolio";
@@ -149,7 +153,10 @@ function isRemotePortfolioChatMatch(
   );
 }
 
-type ReadQueryMatch = PortfolioChatQueryMatch | PortfolioChatLeftoverMatch;
+type ReadQueryMatch =
+  | PortfolioChatQueryMatch
+  | PortfolioChatLeftoverMatch
+  | PortfolioChatInsightMatch;
 
 type ChatMessage = {
   id: number;
@@ -930,6 +937,24 @@ function AssistantConversation({
       return true;
     }
 
+    const insight = resolvePortfolioChatInsight(message);
+    if (insight) {
+      addMessage("user", message);
+      setDraft("");
+      setPromptSuggestions([]);
+      if ("match" in insight) {
+        void queryPortfolio(insight.match);
+      } else {
+        setIntent(null);
+        setAssetChoices([]);
+        setAssetList([]);
+        setSelectedObjective(null);
+        setPlanningHref(null);
+        addMessage("assistant", insight.clarification);
+      }
+      return true;
+    }
+
     const clarified = resolvePortfolioChatSuggestionReply(
       message,
       promptSuggestions,
@@ -1214,6 +1239,27 @@ function AssistantConversation({
                         </CollapsibleTrigger>
                         <CollapsibleContent>
                           <div className="flex flex-wrap gap-2">
+                            {[
+                              {
+                                label: "Quantos meses minha reserva cobre?",
+                                shortcut: "Cobertura da reserva",
+                              },
+                              {
+                                label: "Resumo financeiro deste mês",
+                                shortcut: "Finanças deste mês",
+                              },
+                            ].map(({ label, shortcut }) => (
+                              <Button
+                                key={label}
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className={quickPromptButtonClass}
+                                onClick={() => submitMessageText(label)}
+                              >
+                                {shortcut}
+                              </Button>
+                            ))}
                             <Button
                               type="button"
                               size="sm"
