@@ -286,6 +286,11 @@ describe("Área do Planejador", () => {
     renderDesk();
     await screen.findByText("Convide seu primeiro cliente");
     expect(
+      screen
+        .getByRole("link", { name: "Ver ficha de exemplo" })
+        .getAttribute("href"),
+    ).toBe("/demonstracao#mesa-do-planejador");
+    expect(
       screen.queryByText(
         "A ficha aparece aqui depois que o cliente autorizar a consulta.",
       ),
@@ -302,6 +307,31 @@ describe("Área do Planejador", () => {
     await user.click(button("Copiar código"));
     expect(clipboard).toHaveBeenCalledWith(code);
     await screen.findByText("Código copiado.");
+    await user.click(button("Copiar mensagem"));
+    const message = clipboard.mock.lastCall?.[0];
+    expect(message).toContain("Conferir convite");
+    expect(message).toContain("Aceitar e autorizar");
+    expect(message).toContain(`Código: ${code}`);
+    expect(message).toContain("7 dias");
+    const link = message?.split("\n").find((line) => line.startsWith("http"));
+    expect(link).toBe(
+      `${window.location.origin}/privacidade-conta#compartilhamento-com-planejador`,
+    );
+    expect(link).not.toContain(code);
+    await screen.findByText("Mensagem do convite copiada.");
+    expect(screen.queryByLabelText("Mensagem do convite")).toBeNull();
+
+    clipboard.mockRejectedValueOnce(new Error("clipboard blocked"));
+    await user.click(button("Copiar mensagem"));
+    expect(
+      (
+        (await screen.findByLabelText(
+          "Mensagem do convite",
+        )) as HTMLTextAreaElement
+      ).value,
+    ).toBe(message);
+    await user.click(button("Copiar mensagem"));
+    expect(screen.queryByLabelText("Mensagem do convite")).toBeNull();
   });
   it("renders complete evidence and contacts; enables editing and removing access", async () => {
     mockApi({

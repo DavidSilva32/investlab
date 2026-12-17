@@ -37,8 +37,8 @@ export default function RootLayout({
         >
           <QueryProvider>
             <NetworkConnectionNotice />
-            {children}
             <CookieConsentManager />
+            {children}
             <Toaster />
           </QueryProvider>
         </ThemeProvider>

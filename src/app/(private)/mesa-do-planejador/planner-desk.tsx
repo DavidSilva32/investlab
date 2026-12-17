@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -13,6 +14,7 @@ import { useShellAuthenticatedUserId } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DatePickerField } from "@/components/ui/date-picker-field";
+import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -160,6 +162,7 @@ export function PlannerDesk() {
   const key = ["planner", viewer];
   const [chosen, setChosen] = useState<ClientRow | null>(null);
   const [issuedCode, setIssuedCode] = useState("");
+  const [inviteCopyFallback, setInviteCopyFallback] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState("");
@@ -210,9 +213,30 @@ export function PlannerDesk() {
       await navigator.clipboard.writeText(value);
       setProblem("");
       setMessage(success);
+      return true;
     } catch {
       setProblem("Não foi possível copiar. Selecione o texto para copiar.");
+      return false;
     }
+  }
+
+  async function copyInvitationMessage(code: string) {
+    const url = new URL(
+      "/privacidade-conta#compartilhamento-com-planejador",
+      window.location.origin,
+    );
+    const invitation = [
+      "Olá! Quero convidar você a compartilhar sua carteira comigo no InvestLab.",
+      "Entre com o mesmo e-mail informado no convite. Depois de entrar, abra:",
+      url.href,
+      "",
+      "Em Recebi um convite, cole o código abaixo, selecione Conferir convite e, se estiver de acordo, Aceitar e autorizar.",
+      `Código: ${code}`,
+      "",
+      "O código vale por 7 dias. Você pode encerrar o compartilhamento quando quiser.",
+    ].join("\n");
+    const copied = await copy(invitation, "Mensagem do convite copiada.");
+    setInviteCopyFallback(copied ? "" : invitation);
   }
   const revoke = (id: string) => act({ id }, "Acesso encerrado.", true);
   const data = desk.data;
@@ -282,10 +306,18 @@ export function PlannerDesk() {
                 </h3>
               </CardTitle>
               {!hasClients && (
-                <p className="max-w-md text-sm text-muted-foreground">
-                  A ficha fica disponível depois que o cliente aceitar o convite
-                  e autorizar a consulta.
-                </p>
+                <div className="space-y-2">
+                  <p className="max-w-md text-sm text-muted-foreground">
+                    A ficha fica disponível depois que o cliente aceitar o
+                    convite e autorizar a consulta.
+                  </p>
+                  <Link
+                    href="/demonstracao#mesa-do-planejador"
+                    className="inline-flex min-h-10 items-center rounded-md text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    Ver ficha de exemplo
+                  </Link>
+                </div>
               )}
             </CardHeader>
             <CardContent className="space-y-3">
@@ -348,10 +380,11 @@ export function PlannerDesk() {
                 onSubmit={(event: FormEvent<HTMLFormElement>) => {
                   event.preventDefault();
                   setIssuedCode("");
+                  setInviteCopyFallback("");
                   const email = new FormData(event.currentTarget).get("email");
                   void act(
                     { action: "invite", email },
-                    "Convite criado. Copie o código e envie por um canal de confiança.",
+                    "Convite criado. Copie a mensagem e envie por um canal de confiança.",
                   );
                 }}
               >
@@ -381,13 +414,38 @@ export function PlannerDesk() {
                   >
                     <Input id="issued-code" value={issuedCode} readOnly />
                   </Field>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => void copy(issuedCode, "Código copiado.")}
-                  >
-                    Copiar código
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="min-h-11"
+                      onClick={() => void copyInvitationMessage(issuedCode)}
+                    >
+                      Copiar mensagem
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="min-h-11"
+                      onClick={() => void copy(issuedCode, "Código copiado.")}
+                    >
+                      Copiar código
+                    </Button>
+                  </div>
+                  {inviteCopyFallback && (
+                    <Field
+                      name="invite-copy-fallback"
+                      label="Mensagem do convite"
+                    >
+                      <Textarea
+                        id="invite-copy-fallback"
+                        rows={6}
+                        value={inviteCopyFallback}
+                        readOnly
+                      />
+                    </Field>
+                  )}
                 </div>
               )}
             </CardContent>
@@ -440,7 +498,9 @@ export function PlannerDesk() {
                   id={chosen.id}
                   busy={busy}
                   act={act}
-                  copy={copy}
+                  copy={async (value, success) => {
+                    await copy(value, success);
+                  }}
                 />
               )}
             </div>
