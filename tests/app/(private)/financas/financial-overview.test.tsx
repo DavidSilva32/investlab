@@ -442,24 +442,25 @@ describe("FinancialOverview", () => {
     });
     const summary = screen.getByRole("heading", { name: "Resumo do mês" });
     const search = screen.getByRole("button", { name: "Buscar lançamento" });
-    expect(screen.queryByRole("heading", { name: "Planejamento do mês" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Importar extrato" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Importações do mês" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Conferir extratos" })).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: "Planejamento do mês" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Importar extrato" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Importações do mês" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Conferir extratos" }),
+    ).toBeNull();
     const analysis = screen.getByRole("heading", {
       name: "Análises e projeções",
     });
     const categories = screen.getByRole("heading", {
       name: "Categorias e limites",
     });
-    const dailyOrder = [
-      summary,
-      bills,
-      entries,
-      search,
-      categories,
-      analysis,
-    ];
+    const dailyOrder = [summary, bills, entries, search, categories, analysis];
     dailyOrder.slice(1).forEach((element, index) => {
       expect(
         dailyOrder[index].compareDocumentPosition(element) &
@@ -1146,7 +1147,9 @@ describe("FinancialOverview", () => {
     });
     renderFinance();
     const user = userEvent.setup();
-    const searchTrigger = screen.getByRole("button", { name: "Buscar lançamento" });
+    const searchTrigger = screen.getByRole("button", {
+      name: "Buscar lançamento",
+    });
     searchTrigger.focus();
     await user.keyboard("{Enter}");
     await user.type(screen.getByLabelText("Descrição"), "Compra");
@@ -2656,7 +2659,9 @@ describe("local paid essential expense review through Finanças", () => {
   it("classifies a net actual payment, never a budget or bill aggregate, and does not claim scope or write", async () => {
     scenario();
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Importações do mês" }));
+    await user.click(
+      screen.getByRole("button", { name: "Importações do mês" }),
+    );
     await user.click(
       await screen.findByRole("button", { name: "Conferir extratos" }),
     );
@@ -2693,7 +2698,9 @@ describe("local paid essential expense review through Finanças", () => {
   it("keeps all known sources and records the declaration only on explicit save", async () => {
     scenario();
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Importações do mês" }));
+    await user.click(
+      screen.getByRole("button", { name: "Importações do mês" }),
+    );
     await user.click(
       await screen.findByRole("button", { name: "Conferir extratos" }),
     );
@@ -2743,7 +2750,9 @@ describe("local paid essential expense review through Finanças", () => {
   it("withholds the subtotal while reconciliation is pending", async () => {
     scenario({ pending: true });
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Importações do mês" }));
+    await user.click(
+      screen.getByRole("button", { name: "Importações do mês" }),
+    );
     await user.click(
       await screen.findByRole("button", { name: "Conferir extratos" }),
     );
@@ -2766,7 +2775,9 @@ describe("local paid essential expense review through Finanças", () => {
   it("fails closed on duplicate expense observations", async () => {
     scenario({ duplicate: true });
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Importações do mês" }));
+    await user.click(
+      screen.getByRole("button", { name: "Importações do mês" }),
+    );
     await user.click(
       await screen.findByRole("button", { name: "Conferir extratos" }),
     );

@@ -122,7 +122,9 @@ describe("FinancialEntriesTable", () => {
     );
 
     expect(screen.queryByText(/selecionado\(s\) nesta página/)).toBeNull();
-    expect(screen.queryByRole("button", { name: /Remover selecionados/ })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /Remover selecionados/ }),
+    ).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Próxima página" }));
     await user.click(
