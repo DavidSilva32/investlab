@@ -634,7 +634,11 @@ export function FinancialStatementImportDialog({
               Importação concluída
             </DialogTitle>
             <DialogDescription>
-              Resumo do que aconteceu com os lançamentos do extrato.
+              {keepReviewMonth
+                ? "Volte ao mês para conferir os registros."
+                : reviewMonth
+                  ? "Abra os lançamentos do mês para revisar o que entrou."
+                  : "Não há novos lançamentos para revisar."}
             </DialogDescription>
           </DialogHeader>
           {keepReviewMonth &&

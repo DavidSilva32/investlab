@@ -470,7 +470,7 @@ export function FinancialOverview() {
       : null;
     const date = changedDate || saved?.actualDate || saved?.expectedDate;
     const savedMonth = date?.slice(0, 7);
-    if (!saved?.id || !savedMonth || savedMonth === month) {
+    if (!saved?.id || !savedMonth) {
       setSavedLocation(null);
       return false;
     }
@@ -670,7 +670,9 @@ export function FinancialOverview() {
       {savedLocation && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3">
           <p role="status" className="text-sm font-medium">
-            Lançamento salvo em {monthLabel(savedLocation.month)}.
+            {savedLocation.month === month
+              ? "Lançamento salvo."
+              : `Lançamento salvo em ${monthLabel(savedLocation.month)}.`}
           </p>
           <div className="flex items-center gap-2">
             <Button
@@ -797,8 +799,10 @@ export function FinancialOverview() {
           )}
           {data?.summary.completeness === "no_data" && (
             <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
-              Ainda não há registros neste mês. Cadastre uma receita, despesa ou
-              compromisso recorrente para acompanhar seu fluxo.
+              Ainda não há registros neste mês.
+              {canEdit
+                ? " Use Novo lançamento ou Importar extrato para começar."
+                : null}
             </p>
           )}
           <Card>

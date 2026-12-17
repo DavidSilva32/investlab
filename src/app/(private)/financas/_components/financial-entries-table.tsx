@@ -375,6 +375,7 @@ export function FinancialEntriesTable({
     {
       id: "date",
       mobileRole: "secondary",
+      className: "max-md:row-start-1 max-md:col-span-1",
       label: "Data",
       width: "110px",
       value: (row) => row.displayDate,
@@ -384,6 +385,7 @@ export function FinancialEntriesTable({
     {
       id: "description",
       mobileRole: "primary",
+      className: "max-md:row-start-2",
       label: "Lançamento",
       width: "180px",
       value: (row) => row.description,
