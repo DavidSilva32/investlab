@@ -55,11 +55,18 @@ describe("FinancialEntriesTable", () => {
       }),
     ).toBeNull();
 
-    const deleteSelected = screen.getByRole("button", {
-      name: "Remover selecionados (0)",
+    expect(
+      screen.queryByRole("button", { name: /Remover selecionados/ }),
+    ).toBeNull();
+    expect(screen.queryByText(/selecionado\(s\) nesta página/)).toBeNull();
+
+    await userEvent.click(selectAll);
+    const deleteSelected = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Remover selecionados (1)",
     });
     expect(deleteSelected.textContent).toBe("");
-    expect((deleteSelected as HTMLButtonElement).disabled).toBe(true);
+    expect(deleteSelected.disabled).toBe(false);
+    expect(screen.getByText("1 selecionado(s) nesta página")).toBeTruthy();
   });
 
   it("selects and clears the current page from the header checkbox", async () => {
