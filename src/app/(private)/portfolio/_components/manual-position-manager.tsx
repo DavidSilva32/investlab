@@ -129,6 +129,75 @@ const currencyOptions = [
   { value: "EUR", label: "EUR · Euro" },
 ];
 
+const manualPositionTypes = [
+  { id: "cdb", label: "CDB", assetClass: "Renda fixa", subClass: "CDB" },
+  {
+    id: "tesouro-selic",
+    label: "Tesouro Selic",
+    assetClass: "Renda fixa",
+    subClass: "Tesouro Selic",
+  },
+  {
+    id: "tesouro-prefixado",
+    label: "Tesouro Prefixado",
+    assetClass: "Renda fixa",
+    subClass: "Tesouro Prefixado",
+  },
+  {
+    id: "tesouro-ipca",
+    label: "Tesouro IPCA+",
+    assetClass: "Renda fixa",
+    subClass: "Tesouro IPCA+",
+  },
+  { id: "other-fixed", label: "Outra renda fixa", assetClass: "Renda fixa" },
+  {
+    id: "br-stock",
+    label: "Ação brasileira",
+    assetClass: "Renda variável",
+    subClass: "Ação",
+    geography: "Brasil",
+  },
+  {
+    id: "foreign-stock",
+    label: "Ação estrangeira",
+    assetClass: "Renda variável",
+    subClass: "Ação",
+    geography: "Exterior",
+  },
+  { id: "bdr", label: "BDR", assetClass: "Renda variável", subClass: "BDR" },
+  { id: "fii", label: "FII", assetClass: "Renda variável", subClass: "FII" },
+  {
+    id: "br-etf",
+    label: "ETF de ações no Brasil",
+    assetClass: "Renda variável",
+    subClass: "ETF de ações",
+    geography: "Brasil",
+  },
+  {
+    id: "foreign-etf",
+    label: "ETF de ações no exterior",
+    assetClass: "Renda variável",
+    subClass: "ETF de ações",
+    geography: "Exterior",
+  },
+  {
+    id: "fixed-etf",
+    label: "ETF de renda fixa",
+    assetClass: "Renda fixa",
+    subClass: "ETF de renda fixa",
+  },
+  { id: "fund", label: "Fundo de investimento", assetClass: "Fundos" },
+  { id: "crypto", label: "Cripto", assetClass: "Criptoativos" },
+  { id: "property", label: "Imóvel", assetClass: "Imóveis" },
+  { id: "other", label: "Outro", assetClass: "Outros" },
+] satisfies ReadonlyArray<{
+  id: string;
+  label: string;
+  assetClass: (typeof portfolioAssetClassOptions)[number];
+  subClass?: string;
+  geography?: (typeof portfolioAssetGeographyOptions)[number];
+}>;
+
 const emptyValues = (): FormValues => ({
   product: "",
   assetClass: "",
@@ -327,6 +396,41 @@ export function ManualPositionManager({
           currencyPrefix(values.currency),
         )
       : "";
+  const selectedManualType = manualPositionTypes.find(
+    (type) =>
+      type.assetClass === values.assetClass &&
+      (type.subClass ?? "") === values.subClass &&
+      (type.geography ?? "__not_informed__") === values.geography,
+  );
+  const currencyField = (
+    <div className="space-y-2">
+      <Label htmlFor="manual-currency">Moeda</Label>
+      <Select
+        value={values.currency}
+        onValueChange={(value) => set("currency", value)}
+      >
+        <SelectTrigger
+          id="manual-currency"
+          className={editing ? undefined : "w-fit"}
+        >
+          <SelectValue>{editing ? undefined : values.currency}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {currencyOptions.map((option) => (
+            <SelectItem value={option.value} key={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+          {!currencyOptions.some(
+            (option) => option.value === values.currency,
+          ) && (
+            <SelectItem value={values.currency}>{values.currency}</SelectItem>
+          )}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!values.assetClass) {
@@ -593,8 +697,9 @@ export function ManualPositionManager({
               {editing ? "Editar posição" : "Adicionar posição manual"}
             </DialogTitle>
             <DialogDescription>
-              Anote quanto seu investimento valia em uma data. Isso não registra
-              uma compra.
+              {editing
+                ? "Anote quanto seu investimento valia em uma data. Isso não registra uma compra."
+                : "Registre o saldo, não uma compra."}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={submit} className="space-y-5">
@@ -613,13 +718,30 @@ export function ManualPositionManager({
                     Tipo de investimento
                   </Label>
                   <Select
-                    value={values.assetClass}
+                    value={
+                      editing
+                        ? values.assetClass
+                        : (selectedManualType?.id ?? "")
+                    }
                     onValueChange={(value) => {
-                      setValues((current) => ({
-                        ...current,
-                        assetClass: value,
-                        subClass: "",
-                      }));
+                      if (editing) {
+                        setValues((current) => ({
+                          ...current,
+                          assetClass: value,
+                          subClass: "",
+                        }));
+                      } else {
+                        const type = manualPositionTypes.find(
+                          (option) => option.id === value,
+                        );
+                        if (!type) return;
+                        setValues((current) => ({
+                          ...current,
+                          assetClass: type.assetClass,
+                          subClass: type.subClass ?? "",
+                          geography: type.geography ?? "__not_informed__",
+                        }));
+                      }
                       setAssetClassError(false);
                     }}
                   >
@@ -633,11 +755,17 @@ export function ManualPositionManager({
                       <SelectValue placeholder="Selecione um tipo" />
                     </SelectTrigger>
                     <SelectContent>
-                      {portfolioAssetClassOptions.map((assetClass) => (
-                        <SelectItem key={assetClass} value={assetClass}>
-                          {assetClass}
-                        </SelectItem>
-                      ))}
+                      {editing
+                        ? portfolioAssetClassOptions.map((assetClass) => (
+                            <SelectItem key={assetClass} value={assetClass}>
+                              {assetClass}
+                            </SelectItem>
+                          ))
+                        : manualPositionTypes.map(({ id, label }) => (
+                            <SelectItem key={id} value={id}>
+                              {label}
+                            </SelectItem>
+                          ))}
                     </SelectContent>
                   </Select>
                   {assetClassError && (
@@ -651,43 +779,60 @@ export function ManualPositionManager({
                   )}
                 </div>
                 <div className="min-w-0 space-y-2">
-                  {values.valueBasis === "unit_price" ? (
-                    <AmountField
-                      id="manual-unit-price"
-                      label={`Preço por unidade (${values.currency})`}
-                      describedBy="manual-amount-help"
-                      prefix={currencyPrefix(values.currency)}
-                      value={values.unitPrice}
-                      onChange={(value) => set("unitPrice", value)}
-                      required
-                    />
-                  ) : (
-                    <AmountField
-                      id="manual-total-value"
-                      label={
-                        values.currency === "BRL"
-                          ? "Quanto vale no total?"
-                          : `Quanto vale no total? (${values.currency})`
-                      }
-                      describedBy="manual-amount-help"
-                      prefix={currencyPrefix(values.currency)}
-                      value={values.totalValue}
-                      onChange={(value) => set("totalValue", value)}
-                      required
-                    />
-                  )}
-                  <p
-                    id="manual-amount-help"
-                    className="flex items-start gap-1.5 text-xs text-muted-foreground"
+                  <div
+                    className={
+                      editing
+                        ? undefined
+                        : "grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2"
+                    }
                   >
-                    <Info
-                      aria-hidden="true"
-                      className="mt-px size-3.5 shrink-0 text-brand"
-                    />
-                    {values.valueBasis === "unit_price"
-                      ? "Informe o preço de uma cota ou ação. Calculamos o total pela quantidade."
-                      : "Informe o saldo total desse investimento no extrato."}
-                  </p>
+                    {values.valueBasis === "unit_price" ? (
+                      <AmountField
+                        id="manual-unit-price"
+                        label={`Preço por unidade (${values.currency})`}
+                        describedBy="manual-amount-help"
+                        prefix={currencyPrefix(values.currency)}
+                        value={values.unitPrice}
+                        onChange={(value) => set("unitPrice", value)}
+                        required
+                      />
+                    ) : (
+                      <AmountField
+                        id="manual-total-value"
+                        label={
+                          values.currency === "BRL"
+                            ? "Quanto vale no total?"
+                            : `Quanto vale no total? (${values.currency})`
+                        }
+                        describedBy={editing ? "manual-amount-help" : undefined}
+                        prefix={currencyPrefix(values.currency)}
+                        value={values.totalValue}
+                        onChange={(value) => set("totalValue", value)}
+                        required
+                      />
+                    )}
+                    {!editing && currencyField}
+                  </div>
+                  {!editing && values.currency !== "BRL" && (
+                    <p className="text-xs text-muted-foreground">
+                      Para incluir no total em reais, informe a conversão em
+                      Editar.
+                    </p>
+                  )}
+                  {editing && (
+                    <p
+                      id="manual-amount-help"
+                      className="flex items-start gap-1.5 text-xs text-muted-foreground"
+                    >
+                      <Info
+                        aria-hidden="true"
+                        className="mt-px size-3.5 shrink-0 text-brand"
+                      />
+                      {values.valueBasis === "unit_price"
+                        ? "Informe o preço de uma cota ou ação. Calculamos o total pela quantidade."
+                        : "Informe o saldo total desse investimento no extrato."}
+                    </p>
+                  )}
                 </div>
                 <div className="min-w-0 space-y-2">
                   <DatePickerField
@@ -695,20 +840,8 @@ export function ManualPositionManager({
                     label="Data desse valor"
                     value={values.positionDate}
                     onChange={(value) => set("positionDate", value)}
-                    describedBy={
-                      editing ? undefined : "manual-position-date-help"
-                    }
                     required
                   />
-                  {!editing && (
-                    <p
-                      id="manual-position-date-help"
-                      className="text-xs text-muted-foreground"
-                    >
-                      Já começa com a data de hoje. Altere se o valor for de
-                      outro dia.
-                    </p>
-                  )}
                 </div>
               </div>
               {unitTotal && (
@@ -716,166 +849,146 @@ export function ManualPositionManager({
                   Total calculado (aprox.): {unitTotal}
                 </p>
               )}
-              <details
-                className="group rounded-lg border"
-                open={
-                  editing
-                    ? editing.valueBasis === "unit_price" ||
-                      (editing.currency != null &&
-                        editing.currency !== "BRL") ||
-                      editing.quantity !== "1"
-                    : undefined
-                }
-                onInvalidCapture={(event) => {
-                  event.currentTarget.open = true;
-                }}
-              >
-                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
-                  <span>
-                    <span className="block">Mais detalhes</span>
-                    <span className="block text-xs font-normal text-muted-foreground">
-                      Moeda, quantidade, preço por unidade e classificação
+              {editing && (
+                <details
+                  className="group rounded-lg border"
+                  open={
+                    editing
+                      ? editing.valueBasis === "unit_price" ||
+                        (editing.currency != null &&
+                          editing.currency !== "BRL") ||
+                        editing.quantity !== "1"
+                      : undefined
+                  }
+                  onInvalidCapture={(event) => {
+                    event.currentTarget.open = true;
+                  }}
+                >
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+                    <span>
+                      <span className="block">Mais detalhes</span>
+                      <span className="block text-xs font-normal text-muted-foreground">
+                        Moeda, quantidade, preço por unidade e classificação
+                      </span>
                     </span>
-                  </span>
-                  <ChevronDown
-                    aria-hidden="true"
-                    className="size-4 shrink-0 group-open:rotate-180"
-                  />
-                </summary>
-                <div className="min-w-0 space-y-4 border-t p-3">
-                  <div className="grid min-w-0 gap-4 sm:grid-cols-3">
-                    <div className="space-y-2">
-                      <Label htmlFor="manual-currency">Moeda</Label>
-                      <Select
-                        value={values.currency}
-                        onValueChange={(value) => set("currency", value)}
-                      >
-                        <SelectTrigger id="manual-currency">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {currencyOptions.map((option) => (
-                            <SelectItem value={option.value} key={option.value}>
-                              {option.label}
-                            </SelectItem>
-                          ))}
-                          {!currencyOptions.some(
-                            (option) => option.value === values.currency,
-                          ) && (
-                            <SelectItem value={values.currency}>
-                              {values.currency}
-                            </SelectItem>
-                          )}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <Field
-                      id="manual-quantity"
-                      label="Quantidade"
-                      type="number"
-                      step="any"
-                      value={values.quantity}
-                      onChange={(value) => set("quantity", value)}
-                      required
+                    <ChevronDown
+                      aria-hidden="true"
+                      className="size-4 shrink-0 group-open:rotate-180"
                     />
-                    <div className="min-w-0 space-y-2">
-                      <Label htmlFor="manual-value-basis">
-                        Forma de informar o valor
-                      </Label>
-                      <Select
-                        value={values.valueBasis}
-                        onValueChange={(value: FormValues["valueBasis"]) =>
-                          set("valueBasis", value)
-                        }
-                      >
-                        <SelectTrigger id="manual-value-basis">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="total_value">
-                            Valor total
-                          </SelectItem>
-                          <SelectItem value="unit_price">
-                            Preço por unidade
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                  {values.currency !== "BRL" && (
-                    <div className="space-y-3 rounded-lg border p-4">
-                      <p className="text-xs text-muted-foreground">
-                        Não consultamos cotações. Se quiser informar o
-                        equivalente em reais, inclua a data da conversão.
-                      </p>
-                      <div className="grid gap-4 sm:grid-cols-2">
-                        <AmountField
-                          id="manual-converted-value"
-                          label="Valor convertido para BRL (opcional)"
-                          prefix="R$ "
-                          value={values.convertedValueBrl}
-                          onChange={(value) => set("convertedValueBrl", value)}
-                        />
-                        <DatePickerField
-                          id="manual-conversion-date"
-                          label="Data da conversão"
-                          value={values.conversionDate}
-                          onChange={(value) => set("conversionDate", value)}
-                        />
+                  </summary>
+                  <div className="min-w-0 space-y-4 border-t p-3">
+                    <div className="grid min-w-0 gap-4 sm:grid-cols-3">
+                      {currencyField}
+                      <Field
+                        id="manual-quantity"
+                        label="Quantidade"
+                        type="number"
+                        step="any"
+                        value={values.quantity}
+                        onChange={(value) => set("quantity", value)}
+                        required
+                      />
+                      <div className="min-w-0 space-y-2">
+                        <Label htmlFor="manual-value-basis">
+                          Forma de informar o valor
+                        </Label>
+                        <Select
+                          value={values.valueBasis}
+                          onValueChange={(value: FormValues["valueBasis"]) =>
+                            set("valueBasis", value)
+                          }
+                        >
+                          <SelectTrigger id="manual-value-basis">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="total_value">
+                              Valor total
+                            </SelectItem>
+                            <SelectItem value="unit_price">
+                              Preço por unidade
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
                       </div>
                     </div>
-                  )}
-                  <div className="grid min-w-0 gap-4 border-t pt-4 sm:grid-cols-2">
-                    <div className="space-y-2">
-                      <Label htmlFor="manual-sub-class">Subclasse</Label>
-                      <AssetSubclassInput
-                        id="manual-sub-class"
-                        name="subClass"
-                        assetClass={values.assetClass}
-                        value={values.subClass}
-                        onChange={(value) => set("subClass", value)}
+                    {values.currency !== "BRL" && (
+                      <div className="space-y-3 rounded-lg border p-4">
+                        <p className="text-xs text-muted-foreground">
+                          Não consultamos cotações. Se quiser informar o
+                          equivalente em reais, inclua a data da conversão.
+                        </p>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <AmountField
+                            id="manual-converted-value"
+                            label="Valor convertido para BRL (opcional)"
+                            prefix="R$ "
+                            value={values.convertedValueBrl}
+                            onChange={(value) =>
+                              set("convertedValueBrl", value)
+                            }
+                          />
+                          <DatePickerField
+                            id="manual-conversion-date"
+                            label="Data da conversão"
+                            value={values.conversionDate}
+                            onChange={(value) => set("conversionDate", value)}
+                          />
+                        </div>
+                      </div>
+                    )}
+                    <div className="grid min-w-0 gap-4 border-t pt-4 sm:grid-cols-2">
+                      <div className="space-y-2">
+                        <Label htmlFor="manual-sub-class">Subclasse</Label>
+                        <AssetSubclassInput
+                          id="manual-sub-class"
+                          name="subClass"
+                          assetClass={values.assetClass}
+                          value={values.subClass}
+                          onChange={(value) => set("subClass", value)}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="manual-geography">Geografia</Label>
+                        <Select
+                          value={values.geography}
+                          onValueChange={(value) => set("geography", value)}
+                        >
+                          <SelectTrigger id="manual-geography">
+                            <SelectValue placeholder="Não informado" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="__not_informed__">
+                              Não informado
+                            </SelectItem>
+                            {portfolioAssetGeographyOptions.map((geography) => (
+                              <SelectItem key={geography} value={geography}>
+                                {portfolioAssetGeographyLabels[geography]}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <p className="text-xs text-muted-foreground">
+                          {portfolioAssetGeographyHelpText}
+                        </p>
+                      </div>
+                      <Field
+                        id="manual-ticker"
+                        label="Ticker ou código (opcional)"
+                        placeholder="Ex.: VOO"
+                        value={values.assetCode}
+                        onChange={(value) => set("assetCode", value)}
+                      />
+                      <Field
+                        id="manual-institution"
+                        label="Instituição (opcional)"
+                        value={values.institution}
+                        onChange={(value) => set("institution", value)}
                       />
                     </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="manual-geography">Geografia</Label>
-                      <Select
-                        value={values.geography}
-                        onValueChange={(value) => set("geography", value)}
-                      >
-                        <SelectTrigger id="manual-geography">
-                          <SelectValue placeholder="Não informado" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="__not_informed__">
-                            Não informado
-                          </SelectItem>
-                          {portfolioAssetGeographyOptions.map((geography) => (
-                            <SelectItem key={geography} value={geography}>
-                              {portfolioAssetGeographyLabels[geography]}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <p className="text-xs text-muted-foreground">
-                        {portfolioAssetGeographyHelpText}
-                      </p>
-                    </div>
-                    <Field
-                      id="manual-ticker"
-                      label="Ticker ou código (opcional)"
-                      placeholder="Ex.: VOO"
-                      value={values.assetCode}
-                      onChange={(value) => set("assetCode", value)}
-                    />
-                    <Field
-                      id="manual-institution"
-                      label="Instituição (opcional)"
-                      value={values.institution}
-                      onChange={(value) => set("institution", value)}
-                    />
                   </div>
-                </div>
-              </details>
+                </details>
+              )}
             </div>
             <DialogFooter className="border-t px-6 py-4 sm:px-8">
               <Button
