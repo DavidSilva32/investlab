@@ -459,6 +459,38 @@ describe("ManualPositionManager", () => {
     expect(toast.success).toHaveBeenCalledWith("Posição atualizada.");
   });
 
+  it.each([
+    ["BRL", "1", false],
+    ["BRL", "2", true],
+    ["USD", "1", true],
+  ] as const)(
+    "sets the initial details disclosure for %s total value with %s units",
+    (currency, quantity, expectedOpen) => {
+      render(
+        <ManualPositionManager
+          positions={[
+            { ...row, currency, quantity, valueBasis: "total_value" },
+          ]}
+        />,
+      );
+      expandManualPositions();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Editar ETF internacional" }),
+      );
+      expect(
+        screen.getByText("Mais detalhes").closest("details"),
+      ).toHaveProperty("open", expectedOpen);
+      const amountLabel =
+        currency === "BRL"
+          ? "Quanto vale no total?"
+          : "Quanto vale no total? (USD)";
+      expect(screen.getByLabelText(amountLabel)).toHaveProperty(
+        "value",
+        currency === "BRL" ? "R$ 100,00" : "US$ 100,00",
+      );
+    },
+  );
+
   it("formats the manual amount using the selected EUR currency", () => {
     render(<ManualPositionManager positions={[{ ...row, currency: "EUR" }]} />);
     expandManualPositions();
