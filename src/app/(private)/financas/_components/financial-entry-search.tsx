@@ -122,9 +122,15 @@ export function FinancialEntrySearch({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" className="min-h-11">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-label="Buscar lançamento"
+          className="min-h-11 shrink-0"
+        >
           <Search aria-hidden="true" className="size-4" />
-          Buscar lançamento
+          Buscar
         </Button>
       </DialogTrigger>
       <DialogContent

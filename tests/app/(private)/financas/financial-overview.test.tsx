@@ -439,9 +439,9 @@ describe("FinancialOverview", () => {
     });
     const summary = screen.getByRole("heading", { name: "Resumo do mês" });
     const search = screen.getByRole("button", { name: "Buscar lançamento" });
-    const planning = screen.getByRole("heading", {
-      name: "Planejamento do mês",
-    });
+    expect(screen.queryByRole("heading", { name: "Planejamento do mês" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Importar extrato" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Conferir extratos" })).toBeTruthy();
     const analysis = screen.getByRole("heading", {
       name: "Análises e projeções",
     });
@@ -453,7 +453,6 @@ describe("FinancialOverview", () => {
       bills,
       entries,
       search,
-      planning,
       categories,
       analysis,
     ];
