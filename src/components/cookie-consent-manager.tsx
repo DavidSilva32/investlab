@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Cookie } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -42,6 +42,7 @@ export function CookieConsentManager() {
   );
   const [writeError, setWriteError] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
+  const bannerRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const openPreferences = () => setIsOpen(true);
@@ -49,6 +50,12 @@ export function CookieConsentManager() {
     return () =>
       window.removeEventListener(COOKIE_CONSENT_OPEN_EVENT, openPreferences);
   }, []);
+
+  useEffect(() => {
+    if (isOpen) {
+      bannerRef.current?.focus();
+    }
+  }, [isOpen]);
 
   if (consentSnapshot === "loading") return null;
 
@@ -75,7 +82,9 @@ export function CookieConsentManager() {
     <section
       aria-describedby="cookie-consent-description"
       aria-label="Preferências de cookies"
-      className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 mx-auto max-w-5xl rounded-2xl border border-border bg-card p-3 text-card-foreground shadow-xl sm:inset-x-6 sm:p-4 md:bottom-6"
+      className="mx-auto my-3 w-[calc(100%-1.5rem)] max-w-5xl rounded-2xl border border-border bg-card p-3 text-card-foreground shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:my-4 sm:w-[calc(100%-3rem)] sm:p-4"
+      ref={bannerRef}
+      tabIndex={-1}
       role="region"
     >
       <div className="flex flex-col gap-2 md:flex-row md:gap-5 md:items-center md:justify-between">

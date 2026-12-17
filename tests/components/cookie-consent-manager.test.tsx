@@ -1,5 +1,6 @@
 ﻿// @vitest-environment jsdom
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -29,13 +30,19 @@ afterEach(() => {
 });
 
 describe("CookieConsentManager", () => {
-  it("shows a bottom-level choice and saves rejection for the browser", async () => {
+  it("does not show a choice before the browser preference is known", () => {
+    expect(renderToString(<CookieConsentManager />)).toBe("");
+  });
+
+  it("shows a first-visit choice and saves rejection for the browser", async () => {
     const user = userEvent.setup();
     render(<CookieConsentManager />);
 
     const banner = await screen.findByRole("region", {
       name: /Prefer\u00eancias de cookies/,
     });
+    expect(document.activeElement).not.toBe(banner);
+    expect(readCookieConsent(localStorage)).toBeNull();
     expect(banner.textContent).toMatch(/necess\u00e1rios.*ficam ativos/i);
     expect(
       screen.getByRole("link", { name: /Leia a Pol\u00edtica de Cookies/ }),
@@ -74,7 +81,11 @@ describe("CookieConsentManager", () => {
     ).toBeNull();
 
     window.dispatchEvent(new Event(COOKIE_CONSENT_OPEN_EVENT));
-    await screen.findByRole("region", { name: /Prefer\u00eancias de cookies/ });
+    const preferences = await screen.findByRole("region", {
+      name: /Prefer\u00eancias de cookies/,
+    });
+    expect(document.activeElement).toBe(preferences);
+    expect(readCookieConsent(localStorage)).toBe("accepted");
     await user.click(screen.getByRole("button", { name: "Rejeitar" }));
     expect(readCookieConsent(localStorage)).toBe("rejected");
     expect(
