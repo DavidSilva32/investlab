@@ -62,7 +62,7 @@ for (const width of [320, 390, 768, 1440]) {
     ).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Organizar minhas finanças" }),
-    ).toHaveAttribute("href", "/demonstracao");
+    ).toHaveAttribute("href", "/demonstracao#visita-financeira");
     const preview = page.getByRole("region", {
       name: "Prévia fictícia da vida financeira no InvestLab",
     });
@@ -87,6 +87,20 @@ for (const width of [320, 390, 768, 1440]) {
     ).toBeVisible();
   });
 }
+
+test("the personal path opens the interactive example directly", async ({
+  page,
+}) => {
+  await page.goto("/apresentacao");
+  await page.getByRole("button", { name: "Rejeitar", exact: true }).click();
+  await page.getByRole("link", { name: "Organizar minhas finanças" }).click();
+  await expect(page).toHaveURL(/\/demonstracao#visita-financeira$/);
+  await expect(
+    page.locator("#visita-financeira").getByRole("heading", {
+      name: "Do mês à carteira, em três passos",
+    }),
+  ).toBeInViewport();
+});
 
 test("the landing only advertises the available beta and links to its registration", async ({
   page,

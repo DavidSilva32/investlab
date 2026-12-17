@@ -51,12 +51,12 @@ describe("LandingPage", () => {
       screen
         .getByRole("link", { name: "Organizar minhas finanças" })
         .getAttribute("href"),
-    ).toBe("/demonstracao");
+    ).toBe("/demonstracao#visita-financeira");
     expect(
       screen
         .getAllByRole("link")
         .filter((link) => link.getAttribute("href") === "/demonstracao"),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
     expect(
       screen
         .getByRole("link", { name: "Criar conta beta gratuita" })

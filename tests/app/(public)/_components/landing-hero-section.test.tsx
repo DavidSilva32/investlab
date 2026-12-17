@@ -36,7 +36,7 @@ describe("LandingHeroSection", () => {
       screen
         .getByRole("link", { name: "Organizar minhas finanças" })
         .getAttribute("href"),
-    ).toBe("/demonstracao");
+    ).toBe("/demonstracao#visita-financeira");
     expect(screen.getByText("Recebi um convite").closest("details")?.open).toBe(
       false,
     );

@@ -30,8 +30,8 @@ export function LandingHeroSection() {
             <span className="text-primary">Combine o próximo passo.</span>
           </h1>
           <p className="mt-4 max-w-xl text-base leading-6 text-muted-foreground sm:text-lg sm:leading-8">
-            Compare a carteira com a última revisão, acompanhe as metas e
-            prepare um resumo para conversar com seu cliente.
+            Compare a carteira, acompanhe as metas e prepare a próxima conversa
+            com seu cliente.
           </p>
           <div className="mt-6">
             <Button
@@ -44,11 +44,11 @@ export function LandingHeroSection() {
               </Link>
             </Button>
             <p className="mt-2 text-sm text-muted-foreground">
-              Experimente com dados fictícios, sem cadastro.
+              Dados fictícios, sem cadastro.
             </p>
             <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1">
               <Link
-                href="/demonstracao"
+                href="/demonstracao#visita-financeira"
                 className="inline-flex min-h-11 items-center rounded-md text-sm font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 Organizar minhas finanças
@@ -137,13 +137,21 @@ export function LandingHeroSection() {
                           focusable="false"
                           viewBox="0 0 100 4"
                           preserveAspectRatio="none"
-                          className="mt-2 block h-1 w-full overflow-hidden rounded-full motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500"
+                          className="mt-2 block h-1 w-full overflow-hidden rounded-full motion-content-reveal"
                         >
-                          <rect width="100" height="4" className="fill-muted-foreground/20" />
+                          <rect
+                            width="100"
+                            height="4"
+                            className="fill-muted-foreground/20"
+                          />
                           <rect
                             width={(amount / demoBalanceScale) * 100}
                             height="4"
-                            className={index === 0 ? "fill-muted-foreground" : "fill-primary"}
+                            className={
+                              index === 0
+                                ? "fill-muted-foreground"
+                                : "fill-primary"
+                            }
                           />
                         </svg>
                       </dd>
