@@ -287,6 +287,41 @@ describe("ManualPositionManager", () => {
     expect(summary.closest("details")).toHaveProperty("open", true);
   });
 
+  it("finds types without accents, selects by keyboard, and closes search before the form", async () => {
+    const user = userEvent.setup();
+    render(<ManualPositionManager positions={[]} />);
+    await user.click(screen.getByRole("button", { name: "Adicionar posição" }));
+    const trigger = screen.getByRole("combobox", {
+      name: "Tipo de investimento",
+    });
+    trigger.focus();
+    await user.keyboard("{Enter}");
+    let input = screen.getByRole("combobox", {
+      name: "Buscar tipo de investimento",
+    });
+    await user.type(input, "acao");
+    expect(
+      screen.getByRole("option", { name: "Ação brasileira" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("option", { name: "Ação estrangeira" }),
+    ).toBeTruthy();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(
+      screen.getByRole("dialog", { name: "Adicionar posição manual" }),
+    ).toBeTruthy();
+    expect(document.activeElement).toBe(trigger);
+    await user.keyboard("{Enter}");
+    input = screen.getByRole("combobox", {
+      name: "Buscar tipo de investimento",
+    });
+    await user.type(input, "fii");
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(trigger.textContent).toContain("Fundo imobiliário (FII)");
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it("closes the form through its cancel action", () => {
     render(<ManualPositionManager positions={[]} />);
     fireEvent.click(screen.getByRole("button", { name: /adicionar posição/i }));
@@ -357,7 +392,7 @@ describe("ManualPositionManager", () => {
     expect(screen.queryByLabelText(/Valor convertido/)).toBeNull();
     expect(screen.queryByText("Mais detalhes")).toBeNull();
     const total = screen.getByLabelText(
-      "Quanto vale no total? (USD)",
+      "Quanto vale no total?",
     ) as HTMLInputElement;
     fireEvent.change(total, { target: { value: "5000" } });
     expect(total.value).toBe("US$ 50,00");

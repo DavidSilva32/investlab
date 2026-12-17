@@ -31,6 +31,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { SearchablePicker } from "@/components/ui/searchable-picker";
 import { AssetSubclassInput } from "@/components/ui/asset-subclass-input";
 import {
   DatePickerField,
@@ -418,7 +419,7 @@ export function ManualPositionManager({
       >
         <SelectTrigger
           id="manual-currency"
-          className={editing ? undefined : "w-fit"}
+          className={editing ? undefined : "h-11 w-fit"}
         >
           <SelectValue>{editing ? undefined : values.currency}</SelectValue>
         </SelectTrigger>
@@ -712,7 +713,7 @@ export function ManualPositionManager({
           </DialogHeader>
           <form onSubmit={submit} className="space-y-5">
             <div className="space-y-4 px-6 sm:px-8">
-              <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+              <div className="grid min-w-0 items-start gap-4 sm:grid-cols-2 [&_input]:h-11">
                 <Field
                   id="manual-product"
                   label="Nome do investimento"
@@ -721,15 +722,30 @@ export function ManualPositionManager({
                   onChange={(value) => set("product", value)}
                   required
                 />
-                <div className="space-y-2">
+                <div className="min-w-0 space-y-2">
                   <Label htmlFor="manual-asset-class">
                     Tipo de investimento
                   </Label>
-                  <Select
+                  <SearchablePicker
+                    id="manual-asset-class"
+                    label="Tipo de investimento"
+                    searchLabel="Buscar tipo de investimento"
+                    placeholder="Selecione um tipo"
                     value={
                       editing
                         ? values.assetClass
                         : (selectedManualType?.id ?? "")
+                    }
+                    options={
+                      editing
+                        ? portfolioAssetClassOptions.map((value) => ({
+                            value,
+                            label: value,
+                          }))
+                        : manualPositionTypes.map(({ id, label }) => ({
+                            value: id,
+                            label,
+                          }))
                     }
                     onValueChange={(value) => {
                       if (editing) {
@@ -752,80 +768,47 @@ export function ManualPositionManager({
                       }
                       setAssetClassError(false);
                     }}
-                  >
-                    <SelectTrigger
-                      id="manual-asset-class"
-                      aria-invalid={assetClassError}
-                      aria-describedby={
-                        assetClassError ? "manual-asset-class-error" : undefined
-                      }
-                    >
-                      <SelectValue placeholder="Selecione um tipo" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {editing
-                        ? portfolioAssetClassOptions.map((assetClass) => (
-                            <SelectItem key={assetClass} value={assetClass}>
-                              {assetClass}
-                            </SelectItem>
-                          ))
-                        : manualPositionTypes.map(({ id, label }) => (
-                            <SelectItem key={id} value={id}>
-                              {label}
-                            </SelectItem>
-                          ))}
-                    </SelectContent>
-                  </Select>
-                  {assetClassError && (
-                    <p
-                      id="manual-asset-class-error"
-                      role="alert"
-                      className="text-sm text-destructive"
-                    >
-                      Selecione o tipo do investimento.
-                    </p>
-                  )}
-                </div>
-                <div className="min-w-0 space-y-2">
-                  <div
-                    className={
-                      editing
-                        ? undefined
-                        : "grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2"
+                    errorMessage={
+                      assetClassError
+                        ? "Selecione o tipo do investimento."
+                        : null
                     }
-                  >
-                    {values.valueBasis === "unit_price" ? (
-                      <AmountField
-                        id="manual-unit-price"
-                        label={`Preço por unidade (${values.currency})`}
-                        describedBy="manual-amount-help"
-                        prefix={currencyPrefix(values.currency)}
-                        value={values.unitPrice}
-                        onChange={(value) => set("unitPrice", value)}
-                        required
-                      />
-                    ) : (
-                      <AmountField
-                        id="manual-total-value"
-                        label={
-                          values.currency === "BRL"
-                            ? "Quanto vale no total?"
-                            : `Quanto vale no total? (${values.currency})`
-                        }
-                        describedBy={editing ? "manual-amount-help" : undefined}
-                        prefix={currencyPrefix(values.currency)}
-                        value={values.totalValue}
-                        onChange={(value) => set("totalValue", value)}
-                        required
-                      />
-                    )}
-                    {!editing && currencyField}
-                  </div>
-                  {!editing && values.currency !== "BRL" && (
-                    <p className="text-xs text-muted-foreground">
-                      Para incluir no total em reais, informe a conversão em
-                      Editar.
-                    </p>
+                    required
+                  />
+                </div>
+              </div>
+              <div
+                className={
+                  editing
+                    ? "grid min-w-0 items-start gap-4 sm:grid-cols-2"
+                    : "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] [&_input]:h-11"
+                }
+              >
+                <div className="min-w-0 space-y-2">
+                  {values.valueBasis === "unit_price" ? (
+                    <AmountField
+                      id="manual-unit-price"
+                      label={`Preço por unidade (${values.currency})`}
+                      describedBy="manual-amount-help"
+                      prefix={currencyPrefix(values.currency)}
+                      value={values.unitPrice}
+                      onChange={(value) => set("unitPrice", value)}
+                      required
+                    />
+                  ) : (
+                    <AmountField
+                      id="manual-total-value"
+                      label={
+                        !editing || values.currency === "BRL"
+                          ? "Quanto vale no total?"
+                          : `Quanto vale no total? (${values.currency})`
+                      }
+                      describedBy={editing ? "manual-amount-help" : undefined}
+                      prefix={currencyPrefix(values.currency)}
+                      value={values.totalValue}
+                      onChange={(value) => set("totalValue", value)}
+                      required
+                    />
                   )}
                   {editing && (
                     <p
@@ -842,7 +825,12 @@ export function ManualPositionManager({
                     </p>
                   )}
                 </div>
-                <div className="min-w-0 space-y-2">
+                {!editing && currencyField}
+                <div
+                  className={
+                    editing ? "min-w-0" : "col-span-2 min-w-0 sm:col-span-1"
+                  }
+                >
                   <DatePickerField
                     id="manual-position-date"
                     label="Data desse valor"
@@ -852,6 +840,11 @@ export function ManualPositionManager({
                   />
                 </div>
               </div>
+              {!editing && values.currency !== "BRL" && (
+                <p className="text-xs text-muted-foreground">
+                  Para incluir no total em reais, informe a conversão em Editar.
+                </p>
+              )}
               {unitTotal && (
                 <p className="text-sm font-medium" role="status">
                   Total calculado (aprox.): {unitTotal}

@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { SearchablePicker } from "@/components/ui/searchable-picker";
 import { AssetSubclassInput } from "@/components/ui/asset-subclass-input";
 import { Label } from "@/components/ui/label";
 import {
@@ -67,6 +68,10 @@ type Props = {
 
 const unknownLabel = "Não informado";
 const unknownValue = "__not_informed__";
+const assetClassPickerOptions = [
+  { value: unknownValue, label: "Não informado" },
+  ...portfolioAssetClassOptions.map((value) => ({ value, label: value })),
+];
 const noSelectionValue = "__select_value__";
 const bulkFields: Array<{ key: BulkField; label: string }> = [
   { key: "assetClass", label: "Aplicar classe" },
@@ -302,30 +307,18 @@ export function PortfolioClassificationList({
                   {key === "assetClass" && enabledBulkFields.has(key) && (
                     <div className="grid gap-1.5">
                       <Label htmlFor="bulk-asset-class">Classe em lote</Label>
-                      <Select
+                      <SearchablePicker
+                        id="bulk-asset-class"
+                        label="Classe em lote"
                         value={bulkAssetClass}
+                        options={assetClassPickerOptions}
+                        placeholder="Selecione uma classe"
+                        searchLabel="Buscar classe"
                         onValueChange={(value) => {
                           setBulkAssetClass(value);
                           setBulkSubClass("");
                         }}
-                      >
-                        <SelectTrigger id="bulk-asset-class">
-                          <SelectValue placeholder="Selecione uma classe" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={noSelectionValue} disabled>
-                            Selecione uma classe
-                          </SelectItem>
-                          <SelectItem value={unknownValue}>
-                            Não informado
-                          </SelectItem>
-                          {portfolioAssetClassOptions.map((option) => (
-                            <SelectItem key={option} value={option}>
-                              {option}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      />
                     </div>
                   )}
                   {key === "subClass" && enabledBulkFields.has(key) && (
@@ -477,8 +470,13 @@ export function PortfolioClassificationList({
                           <Label htmlFor={`asset-class-${position.id}`}>
                             Classe
                           </Label>
-                          <Select
+                          <SearchablePicker
+                            id={`asset-class-${position.id}`}
                             name="assetClass"
+                            label="Classe"
+                            options={assetClassPickerOptions}
+                            placeholder="Selecione uma classe"
+                            searchLabel="Buscar classe"
                             value={
                               rowAssetClasses[position.id] ??
                               position.classification.assetClass ??
@@ -494,21 +492,7 @@ export function PortfolioClassificationList({
                                 [position.id]: "",
                               }));
                             }}
-                          >
-                            <SelectTrigger id={`asset-class-${position.id}`}>
-                              <SelectValue placeholder="Selecione uma classe" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value={unknownValue}>
-                                Não informado
-                              </SelectItem>
-                              {portfolioAssetClassOptions.map((option) => (
-                                <SelectItem key={option} value={option}>
-                                  {option}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                          />
                         </div>
                         <div className="grid gap-1.5 text-sm">
                           <Label htmlFor={`sub-class-${position.id}`}>
