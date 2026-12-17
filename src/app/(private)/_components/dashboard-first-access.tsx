@@ -28,25 +28,18 @@ export function DashboardFirstAccess({
     <section aria-labelledby="dashboard-first-access-title">
       <Card className="motion-content-reveal overflow-hidden shadow-sm">
         <CardHeader className="gap-2 pb-4">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-            Primeiro passo
-          </p>
           <CardTitle id="dashboard-first-access-title" className="text-xl">
             Sua carteira começa aqui
           </CardTitle>
           <CardDescription className="max-w-2xl text-sm leading-relaxed">
-            Ainda não há investimentos cadastrados. Importe sua posição da B3 ou
-            informe um investimento manualmente para começar a acompanhar sua
-            carteira.
+            Importe suas posições da B3 ou cadastre um investimento.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3 pt-0 sm:grid-cols-2">
           <div className="flex min-w-0 flex-col items-start gap-4 rounded-xl border bg-card p-4 sm:p-5">
             <div className="space-y-1">
-              <h3 className="font-semibold">Importar arquivo da B3</h3>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Escolha o arquivo de posições da B3 e revise os dados antes de
-                confirmar.
+                Já tem o arquivo de posições? Revise antes de importar.
               </p>
               {!readOnly && (
                 <Link
@@ -77,9 +70,8 @@ export function DashboardFirstAccess({
           </div>
           <div className="flex min-w-0 flex-col items-start gap-4 rounded-xl border bg-card p-4 sm:p-5">
             <div className="space-y-1">
-              <h3 className="font-semibold">Cadastrar investimento</h3>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Informe os dados de uma posição para incluí-la na carteira.
+                Sem arquivo? Adicione uma posição por vez.
               </p>
             </div>
             {readOnly && !contextPending && !contextError ? (

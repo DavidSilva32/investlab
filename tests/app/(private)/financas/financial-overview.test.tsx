@@ -1937,6 +1937,7 @@ describe("FinancialOverview", () => {
 
   it("saves an entry and invalidates the monthly overview", async () => {
     const user = userEvent.setup();
+    state.searchParams = "mes=2026-10";
     let overviewReads = 0;
     api.request.mockImplementation((url: string, options?: RequestInit) => {
       if (url.startsWith("/api/finance-overview")) {
@@ -1961,7 +1962,7 @@ describe("FinancialOverview", () => {
           recurrenceOccurrences: [],
         });
       if (url === "/api/financial-entries" && options?.method === "POST")
-        return Promise.resolve({});
+        return Promise.resolve({ id: "saved-entry", actualDate: "2026-10-10" });
       return Promise.resolve({});
     });
     renderFinance();
@@ -1979,6 +1980,11 @@ describe("FinancialOverview", () => {
     await user.type(screen.getByLabelText("Quando?"), "10/10/2026");
     await user.click(screen.getByRole("button", { name: "Salvar lançamento" }));
 
+    expect(await screen.findByText("Lançamento salvo.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Ver lançamento" }));
+    await waitFor(() =>
+      expect(window.location.search).toContain("lancamento=saved-entry"),
+    );
     await waitFor(() => expect(overviewReads).toBeGreaterThanOrEqual(2));
     expect(api.request).toHaveBeenCalledWith(
       "/api/financial-entries",
