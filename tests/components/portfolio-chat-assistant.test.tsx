@@ -30,9 +30,23 @@ vi.mock("next/link", () => ({
   default: ({
     href,
     children,
+    onNavigate,
     ...props
-  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
-    <a href={href} {...props}>
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
+    href: string;
+    onNavigate?: () => void;
+  }) => (
+    <a
+      href={href}
+      {...props}
+      onClick={
+        onNavigate &&
+        ((event) => {
+          event.preventDefault();
+          onNavigate();
+        })
+      }
+    >
       {children}
     </a>
   ),
@@ -224,6 +238,68 @@ describe("PortfolioChatAssistant", () => {
       screen.queryByRole("dialog", { name: "Assistente da carteira" }),
     ).toBeNull();
     expect(open).not.toHaveBeenCalled();
+    expect(
+      fetchMock.mock.calls.every(
+        ([url]) => url === "/api/portfolio/objectives",
+      ),
+    ).toBe(true);
+  });
+
+  it("shows the emergency-reserve destination for a location question, not an amount prompt", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(() => jsonResponse({ objectives: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    renderAssistant();
+    await user.click(
+      screen.getByRole("button", { name: "Abrir assistente da carteira" }),
+    );
+    await askQuestion(user, "aonde eu vejo a reserva?");
+    const link = await screen.findByRole("link", {
+      name: "Abrir reserva de emergência",
+    });
+    expect(link.getAttribute("href")).toBe(
+      "/carteira?panel=objectives&objective=reserve",
+    );
+    expect(
+      screen.getByText("Na Carteira, abra Objetivos → Reserva de emergência."),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Quanto tenho em um objetivo?" }),
+    ).toBeNull();
+    expect(
+      fetchMock.mock.calls.every(
+        ([url]) => url === "/api/portfolio/objectives",
+      ),
+    ).toBe(true);
+    await user.click(link);
+    expect(
+      screen.queryByRole("dialog", { name: "Assistente da carteira" }),
+    ).toBeNull();
+  });
+
+  it("offers both legitimate destinations when the statement is ambiguous", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(() => jsonResponse({ objectives: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    renderAssistant();
+    await user.click(
+      screen.getByRole("button", { name: "Abrir assistente da carteira" }),
+    );
+    await askQuestion(user, "Onde vejo meu extrato?");
+    expect(
+      (
+        await screen.findByRole("link", {
+          name: "Abrir movimentações da carteira",
+        })
+      ).getAttribute("href"),
+    ).toBe("/carteira?view=movements");
+    expect(
+      screen.getByRole("link", { name: "Abrir Finanças" }).getAttribute("href"),
+    ).toBe("/financas");
     expect(
       fetchMock.mock.calls.every(
         ([url]) => url === "/api/portfolio/objectives",
