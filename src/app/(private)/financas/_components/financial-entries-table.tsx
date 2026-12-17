@@ -591,7 +591,7 @@ export function FinancialEntriesTable({
         emptyMessage="Nenhum lançamento ou vencimento neste mês."
         initialSort={{ id: "date", direction: "asc" }}
         toolbar={
-          !readOnly && rows.length > 0
+          !readOnly && totalSelectedRows > 0
             ? (visibleRows) => {
                 const selectedRows = visibleRows.filter((row) =>
                   selectedIds.has(row.id),
@@ -605,28 +605,32 @@ export function FinancialEntriesTable({
                         aria-live="polite"
                         className="text-sm text-muted-foreground"
                       >
-                        {selectedRows.length} selecionado(s) nesta página
+                        {selectedRows.length > 0
+                          ? `${selectedRows.length} selecionado(s) nesta página`
+                          : null}
                         {hiddenSelectedCount > 0
-                          ? ` · ${hiddenSelectedCount} fora da página (não serão removidos)`
+                          ? `${selectedRows.length > 0 ? " · " : ""}${hiddenSelectedCount} fora da página (não serão removidos)`
                           : null}
                       </span>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="destructive"
-                            size="icon"
-                            aria-label={`Remover selecionados (${selectedRows.length})`}
-                            disabled={selectedRows.length === 0 || deleting}
-                            onClick={() => setRowsToDelete(selectedRows)}
-                          >
-                            <Trash2 aria-hidden="true" />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          Remover selecionados ({selectedRows.length})
-                        </TooltipContent>
-                      </Tooltip>
+                      {selectedRows.length > 0 && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="destructive"
+                              size="icon"
+                              aria-label={`Remover selecionados (${selectedRows.length})`}
+                              disabled={deleting}
+                              onClick={() => setRowsToDelete(selectedRows)}
+                            >
+                              <Trash2 aria-hidden="true" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            Remover selecionados ({selectedRows.length})
+                          </TooltipContent>
+                        </Tooltip>
+                      )}
                     </div>
                   </TooltipProvider>
                 );

@@ -55,11 +55,18 @@ describe("FinancialEntriesTable", () => {
       }),
     ).toBeNull();
 
-    const deleteSelected = screen.getByRole("button", {
-      name: "Remover selecionados (0)",
+    expect(
+      screen.queryByRole("button", { name: /Remover selecionados/ }),
+    ).toBeNull();
+    expect(screen.queryByText(/selecionado\(s\) nesta página/)).toBeNull();
+
+    await userEvent.click(selectAll);
+    const deleteSelected = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Remover selecionados (1)",
     });
     expect(deleteSelected.textContent).toBe("");
-    expect((deleteSelected as HTMLButtonElement).disabled).toBe(true);
+    expect(deleteSelected.disabled).toBe(false);
+    expect(screen.getByText("1 selecionado(s) nesta página")).toBeTruthy();
   });
 
   it("selects and clears the current page from the header checkbox", async () => {
@@ -121,6 +128,11 @@ describe("FinancialEntriesTable", () => {
       />,
     );
 
+    expect(screen.queryByText(/selecionado\(s\) nesta página/)).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /Remover selecionados/ }),
+    ).toBeNull();
+
     await user.click(screen.getByRole("button", { name: "Próxima página" }));
     await user.click(
       screen.getByRole("checkbox", { name: "Selecionar Aluguel" }),
@@ -147,12 +159,9 @@ describe("FinancialEntriesTable", () => {
       screen.getByText(/1 fora da página \(não serão removidos\)/),
     ).toBeTruthy();
     expect(
-      (
-        screen.getByRole("button", {
-          name: "Remover selecionados (0)",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
+      screen.queryByRole("button", { name: "Remover selecionados (0)" }),
+    ).toBeNull();
+    expect(screen.queryByText(/0 selecionado\(s\) nesta página/)).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Próxima página" }));
     await user.click(
