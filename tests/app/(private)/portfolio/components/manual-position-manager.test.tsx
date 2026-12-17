@@ -244,13 +244,47 @@ describe("ManualPositionManager", () => {
     expect(details).not.toHaveProperty("open", true);
     expect(screen.getByLabelText("Subclasse").closest("details")).toBe(details);
     expect(screen.getByLabelText("Geografia").closest("details")).toBe(details);
+    expect(screen.getByLabelText("Moeda").closest("details")).toBe(details);
+    expect(screen.getByLabelText("Quantidade").closest("details")).toBe(
+      details,
+    );
+    expect(
+      screen.getByLabelText("Forma de informar o valor").closest("details"),
+    ).toBe(details);
+    expect(
+      screen.getByLabelText("Quanto vale no total?").closest("details"),
+    ).toBeNull();
+    const date = screen.getByLabelText("Data desse valor") as HTMLInputElement;
+    const today = new Date().toLocaleDateString("pt-BR");
+    expect(date.value).toBe(today);
+    expect(date.getAttribute("aria-describedby")).toContain(
+      "manual-position-date-help",
+    );
     expect(screen.queryByRole("alert")).toBeNull();
     submit();
     expect(screen.getByRole("alert").textContent).toContain("Selecione o tipo");
     expect(screen.queryByText(/Não consultamos cotações/i)).toBeNull();
     expect(
-      screen.getByText("Use o valor que aparece na sua corretora."),
+      screen.getByText("Informe o saldo total desse investimento no extrato."),
     ).toBeTruthy();
+  });
+
+  it("makes disclosure keyboard-accessible and reveals native invalid fields", async () => {
+    const user = userEvent.setup();
+    render(<ManualPositionManager positions={[]} />);
+    await user.click(screen.getByRole("button", { name: "Adicionar posição" }));
+    const summary = screen.getByText("Mais detalhes").closest("summary");
+    if (!summary) throw new Error("summary missing");
+    summary.focus();
+    expect(document.activeElement).toBe(summary);
+    // Native summary activation has no default key action in jsdom.
+    await user.click(summary);
+    const quantity = screen.getByLabelText("Quantidade");
+    fireEvent.change(quantity, { target: { value: "" } });
+    await user.click(summary);
+    expect(summary.closest("details")).toHaveProperty("open", false);
+    fireEvent.invalid(quantity);
+    expect(summary.closest("details")).toHaveProperty("open", true);
   });
 
   it("closes the form through its cancel action", () => {
@@ -269,9 +303,6 @@ describe("ManualPositionManager", () => {
       target: { value: "Tesouro Direto" },
     });
     await choose(user, "Tipo de investimento", /Renda fixa/);
-    fireEvent.change(screen.getByLabelText("Quantidade"), {
-      target: { value: "1" },
-    });
     fireEvent.change(screen.getByLabelText("Quanto vale no total?"), {
       target: { value: "546444" },
     });
