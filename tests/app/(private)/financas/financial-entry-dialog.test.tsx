@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { getTodayDateIso } from "@/components/ui/date-picker-field";
 import { useState } from "react";
 import { QueryClientWrapper } from "../../../utils/query-client-wrapper";
 import type { ReactNode } from "react";
@@ -145,6 +146,86 @@ describe("FinancialEntryDialog", () => {
     expect(api.request).not.toHaveBeenCalled();
   });
 
+  it("uses the local calendar day for ordinary launches and retains explicit edits", async () => {
+    const user = userEvent.setup();
+    vi.setSystemTime(new Date(2026, 11, 16, 23, 45));
+    try {
+      renderDialog(<StatefulEntryDialog />);
+      const date = screen.getByLabelText("Quando?");
+      expect(date).toHaveProperty("value", "16/12/2026");
+      await user.clear(date);
+      expect(date).toHaveProperty("value", "");
+      await user.type(date, "15/12/2026");
+      expect(date).toHaveProperty("value", "15/12/2026");
+      await user.click(screen.getByRole("button", { name: "Cancelar" }));
+      vi.setSystemTime(new Date(2026, 11, 17, 0, 15));
+      await user.click(
+        screen.getByRole("button", { name: "Abrir lançamento" }),
+      );
+      expect(screen.getByLabelText("Quando?")).toHaveProperty(
+        "value",
+        "17/12/2026",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not prefill a date while creating a launch in another calendar month", () => {
+    renderDialog(
+      <FinancialEntryDialog
+        open
+        onOpenChange={() => {}}
+        categories={categories}
+        calendarMonth="2000-11"
+        entry={null}
+        onSaved={() => {}}
+      />,
+    );
+    expect(screen.getByLabelText("Quando?")).toHaveProperty("value", "");
+  });
+
+  it("lists common categories first and supports keyboard search into special entries", async () => {
+    const user = userEvent.setup();
+    const expense = { kind: "EXPENSE" as const, active: true };
+    renderDialog(
+      <FinancialEntryDialog
+        open
+        onOpenChange={() => {}}
+        categories={[
+          { ...expense, id: "special", name: "Transferências enviadas" },
+          { ...expense, id: "house", name: "Moradia" },
+          { ...expense, id: "food", name: "Alimentação" },
+          { ...expense, id: "custom", name: "Fatura do cartão" },
+        ]}
+        entry={null}
+        onSaved={() => {}}
+      />,
+    );
+    const select = screen.getByRole("combobox", { name: "Categoria" });
+    await user.click(select);
+    expect(
+      screen.getAllByRole("option").map((option) => option.textContent),
+    ).toEqual([
+      "Alimentação",
+      "Moradia",
+      "Fatura do cartão",
+      "Transferências enviadas",
+    ]);
+    expect(screen.getByText("Categorias do dia a dia")).toBeTruthy();
+    expect(
+      screen.getByText("Transferências, investimentos e casos especiais"),
+    ).toBeTruthy();
+    await user.type(
+      screen.getByLabelText("Buscar categoria"),
+      "transferencias",
+    );
+    await user.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(select.textContent).toContain("Transferências enviadas"),
+    );
+  });
+
   it("clears draft data when reopening the new-entry form after cancelling", async () => {
     const user = userEvent.setup();
     renderDialog(<StatefulEntryDialog />);
@@ -156,6 +237,7 @@ describe("FinancialEntryDialog", () => {
     fireEvent.change(screen.getByLabelText("Valor (R$)"), {
       target: { value: "3990" },
     });
+    await user.clear(screen.getByLabelText("Quando?"));
     await user.type(screen.getByLabelText("Quando?"), "02122026");
     await user.click(screen.getByRole("combobox", { name: "Categoria" }));
     await user.click(screen.getByRole("option", { name: "Salário" }));
@@ -169,7 +251,10 @@ describe("FinancialEntryDialog", () => {
     ).toBe("true");
     expect(screen.getByLabelText("Descrição")).toHaveProperty("value", "");
     expect(screen.getByLabelText("Valor (R$)")).toHaveProperty("value", "");
-    expect(screen.getByLabelText("Quando?")).toHaveProperty("value", "");
+    expect(screen.getByLabelText("Quando?")).toHaveProperty(
+      "value",
+      getTodayDateIso().split("-").reverse().join("/"),
+    );
     expect(
       screen.getByRole("combobox", { name: "Categoria" }).textContent,
     ).not.toContain("Salário");
@@ -192,6 +277,7 @@ describe("FinancialEntryDialog", () => {
     expect(expense.getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByRole("alert")).toBeNull();
 
+    await user.clear(screen.getByLabelText("Quando?"));
     await user.click(screen.getByRole("button", { name: "Salvar lançamento" }));
     const description = screen.getByLabelText("Descrição");
     await waitFor(() => expect(document.activeElement).toBe(description));
@@ -208,6 +294,7 @@ describe("FinancialEntryDialog", () => {
 
     await user.type(description, "Compra na Shopee");
     await user.type(screen.getByLabelText("Valor (R$)"), "3990");
+    await user.clear(screen.getByLabelText("Quando?"));
     await user.type(screen.getByLabelText("Quando?"), "31/02/2026");
     await user.click(screen.getByRole("button", { name: "Salvar lançamento" }));
     await waitFor(() =>
@@ -276,6 +363,7 @@ describe("FinancialEntryDialog", () => {
     await user.click(screen.getByRole("combobox", { name: "Categoria" }));
     await user.click(screen.getByRole("option", { name: "Moradia" }));
     await user.type(screen.getByLabelText("Valor (R$)"), "3990");
+    await user.clear(screen.getByLabelText("Quando?"));
     await user.type(screen.getByLabelText("Quando?"), "02/12/2026");
     await revealRecurrence(user);
     await user.click(
@@ -387,6 +475,7 @@ describe("FinancialEntryDialog", () => {
       screen.getByLabelText("Valor (R$)", { selector: "#actual-amount" }),
       "500000",
     );
+    await user.clear(screen.getByLabelText("Quando?"));
     await user.type(screen.getByLabelText("Quando?"), "05/10/2026");
     await user.click(screen.getByRole("button", { name: "Salvar lançamento" }));
 
@@ -585,6 +674,7 @@ describe("FinancialEntryDialog", () => {
       screen.getByLabelText("Valor (R$)", { selector: "#actual-amount" }),
       "0",
     );
+    await user.clear(screen.getByLabelText("Quando?"));
     await user.type(screen.getByLabelText("Quando?"), "10/10/2026");
 
     expect(screen.queryByRole("alert")).toBeNull();
@@ -682,6 +772,7 @@ describe("FinancialEntryDialog", () => {
       screen.getByText("Informe um valor previsto maior que R$ 0,00."),
     ).toBeTruthy();
     await user.clear(screen.getByLabelText("Data prevista"));
+    await user.clear(screen.getByLabelText("Quando?"));
     await user.type(screen.getByLabelText("Quando?"), "11/10/2026");
     expect(
       screen.getByText("Informe um valor maior que R$ 0,00."),
@@ -926,6 +1017,7 @@ describe("FinancialEntryDialog", () => {
       screen.getByLabelText("Valor (R$)", { selector: "#actual-amount" }),
       "54000",
     );
+    await user.clear(screen.getByLabelText("Quando?"));
     await user.type(screen.getByLabelText("Quando?"), "20/10/2026");
     await revealRecurrence(user);
     await user.click(
@@ -1113,6 +1205,7 @@ describe("FinancialEntryDialog", () => {
       screen.getByLabelText("Valor (R$)", { selector: "#actual-amount" }),
       "40000",
     );
+    await user.clear(screen.getByLabelText("Quando?"));
     await user.type(screen.getByLabelText("Quando?"), "05/10/2026");
     await revealRecurrence(user);
     await user.click(

@@ -6,7 +6,10 @@ import { toast } from "sonner";
 import { apiRequest } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { NetworkConnectionNotice } from "@/components/network-connection-notice";
-import { DatePickerField } from "@/components/ui/date-picker-field";
+import {
+  DatePickerField,
+  getTodayDateIso,
+} from "@/components/ui/date-picker-field";
 import {
   Collapsible,
   CollapsibleContent,
@@ -138,6 +141,7 @@ export function FinancialEntryDialog({
   onOpenChange,
   categories,
   categoryStatus,
+  calendarMonth,
   entry,
   draft,
   onSaved,
@@ -148,6 +152,7 @@ export function FinancialEntryDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   categories: Category[];
+  calendarMonth?: string;
   categoryStatus?: { state: "loading" } | { state: "error"; retry: () => void };
   entry: Entry | null;
   draft?: FinancialEntryDraft;
@@ -184,7 +189,9 @@ export function FinancialEntryDialog({
         (draft?.mode === "actual" ? (draft.amount ?? "") : ""),
     ),
   );
-  const [actualDate, setActualDate] = useState(entry?.actualDate ?? "");
+  const [actualDateOverride, setActualDate] = useState<string | null>(
+    entry?.actualDate ?? null,
+  );
   const [busy, setBusy] = useState(false);
   const [createRecurrence, setCreateRecurrence] = useState(false);
   const [planningOpen, setPlanningOpen] = useState(
@@ -204,6 +211,16 @@ export function FinancialEntryDialog({
   const actualAmountInputRef = useRef<HTMLInputElement>(null);
   const expectedSelectionRef = useRef<CurrencyInputSelection | null>(null);
   const actualSelectionRef = useRef<CurrencyInputSelection | null>(null);
+  const today = getTodayDateIso();
+  const defaultActualDate =
+    !entry &&
+    !draft &&
+    entryMode === "actual" &&
+    !createRecurrence &&
+    (calendarMonth === undefined || calendarMonth === today.slice(0, 7))
+      ? today
+      : "";
+  const actualDate = actualDateOverride ?? defaultActualDate;
   const launchDate =
     [expectedDate, actualDate].filter(Boolean).sort().at(-1) ?? "";
   const nextOccurrence =
@@ -306,7 +323,7 @@ export function FinancialEntryDialog({
     }
     if (nextMode === "planned") {
       setActualAmount("");
-      setActualDate("");
+      setActualDate(null);
     }
   }
 
@@ -326,7 +343,7 @@ export function FinancialEntryDialog({
       setExpectedAmount("");
       setExpectedDate("");
       setActualAmount("");
-      setActualDate("");
+      setActualDate(null);
     }
     onOpenChange(nextOpen);
   }
@@ -427,7 +444,7 @@ export function FinancialEntryDialog({
           <DialogDescription>
             {draft
               ? "Informe uma nova data e revise os dados antes de salvar."
-              : "Anote um gasto ou recebimento. Você pode planejar ou repetir depois."}
+              : "Anote um gasto ou recebimento."}
           </DialogDescription>
         </DialogHeader>
         <NetworkConnectionNotice withinDialog />
@@ -660,6 +677,7 @@ export function FinancialEntryDialog({
               <FinancialCategoryPicker
                 id="entry-category"
                 label="Categoria"
+                groupForEntry
                 errorMessage={attemptedSave ? categoryError : null}
                 categories={available}
                 value={categoryId}
