@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, List, Target } from "lucide-react";
+import { ArrowRight, List, Plus, Target } from "lucide-react";
 import { toast } from "sonner";
 import {
   usePortfolioAllocation,
@@ -34,6 +34,7 @@ import type { ContributionGuidance } from "@/lib/next-contribution-guidance";
 import type { PortfolioInsights } from "@/lib/portfolio-insights";
 import type { PortfolioConcentration } from "@/lib/portfolio-concentration";
 import { getAnalyzableEquityTicker } from "@/lib/analyzable-equity";
+import { ManualPositionManager } from "./manual-position-manager";
 import { MovementDetails, PositionDetails } from "./portfolio-details";
 import {
   PortfolioOverview,
@@ -71,6 +72,7 @@ export function PortfolioClient({
 }) {
   const own = useShellAuthenticatedUserId();
   const support = useAdminSupportView();
+  const manualPositionTrigger = useRef<HTMLButtonElement>(null);
   const achievements = useAchievementExperience();
   const overviewQuery = usePortfolioOverview<Overview>(
     loadErrorMessage,
@@ -203,6 +205,33 @@ export function PortfolioClient({
     <>
       {activeView === "overview" ? (
         <div className="space-y-5">
+          {support === false && (
+            <>
+              <div className="flex sm:justify-end">
+                <Button
+                  ref={manualPositionTrigger}
+                  type="button"
+                  className="min-h-11 w-full sm:w-auto"
+                  onClick={() =>
+                    window.dispatchEvent(
+                      new Event("portfolio:manual-position:create"),
+                    )
+                  }
+                >
+                  <Plus aria-hidden="true" />
+                  Adicionar posição
+                </Button>
+              </div>
+              <ManualPositionManager
+                positions={overview.positions}
+                entryOnly
+                onCloseAutoFocus={(event) => {
+                  event.preventDefault();
+                  manualPositionTrigger.current?.focus();
+                }}
+              />
+            </>
+          )}
           <PortfolioOverview
             nextContributionGuidance={overview.nextContributionGuidance}
             emergencyReserve={overview.emergencyReserve}

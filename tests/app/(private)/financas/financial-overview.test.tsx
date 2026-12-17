@@ -503,6 +503,29 @@ describe("FinancialOverview", () => {
     ).toBeTruthy();
   });
 
+  it("uses local today for a new entry from the implicit finance month at midnight", async () => {
+    const user = userEvent.setup();
+    vi.setSystemTime(new Date(2027, 0, 1, 0, 10));
+    state.searchParams = "";
+    renderFinance();
+    await user.click(screen.getByRole("button", { name: "Novo lançamento" }));
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "Novo lançamento" }),
+    );
+    expect(dialog.getByLabelText("Quando?")).toHaveProperty(
+      "value",
+      "01/01/2027",
+    );
+    await user.click(dialog.getByRole("button", { name: "Cancelar" }));
+    await user.click(screen.getByRole("button", { name: "Mês anterior" }));
+    await user.click(screen.getByRole("button", { name: "Novo lançamento" }));
+    expect(
+      within(
+        screen.getByRole("dialog", { name: "Novo lançamento" }),
+      ).getByLabelText("Quando?"),
+    ).toHaveProperty("value", "");
+  });
+
   it("retries unavailable categories without resetting or submitting the open form", async () => {
     const user = userEvent.setup();
     const first = deferredOverview();
@@ -532,6 +555,7 @@ describe("FinancialOverview", () => {
     expect(dialog.queryByRole("combobox", { name: "Categoria" })).toBeNull();
     await user.type(dialog.getByLabelText("Descrição"), "Compra fictícia");
     await user.type(dialog.getByLabelText("Valor (R$)"), "3990");
+    await user.clear(dialog.getByLabelText("Quando?"));
     await user.type(dialog.getByLabelText("Quando?"), "02/12/2026");
     fireEvent.submit(submit.closest("form")!);
 
@@ -1237,6 +1261,7 @@ describe("FinancialOverview", () => {
         screen.getByLabelText("Valor (R$)", { selector: "#actual-amount" }),
         "3990",
       );
+      await user.clear(screen.getByLabelText("Quando?"));
       await user.type(screen.getByLabelText("Quando?"), "31/12/2025");
       await user.click(
         screen.getByRole("button", { name: "Salvar lançamento" }),
@@ -1433,6 +1458,7 @@ describe("FinancialOverview", () => {
     form = within(
       await screen.findByRole("dialog", { name: "Copiar lançamento" }),
     );
+    await user.clear(form.getByLabelText("Quando?"));
     await user.type(form.getByLabelText("Quando?"), "10/12/2026");
     await user.dblClick(
       form.getByRole("button", { name: "Salvar lançamento" }),
@@ -1972,6 +1998,7 @@ describe("FinancialOverview", () => {
     }) as HTMLInputElement;
     await user.type(actualAmount, "20000");
     expect(actualAmount.value).toBe("R$ 200,00");
+    await user.clear(screen.getByLabelText("Quando?"));
     await user.type(screen.getByLabelText("Quando?"), "10/10/2026");
     await user.click(screen.getByRole("button", { name: "Salvar lançamento" }));
 

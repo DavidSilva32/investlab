@@ -7,7 +7,7 @@ const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
 
 const identity = vi.hoisted(() => ({
   owner: undefined as string | undefined,
-  support: false,
+  support: false as boolean | null | "error",
   achievements: false,
 }));
 vi.mock("@/components/app-shell", async (load) => ({
@@ -205,6 +205,48 @@ describe("PortfolioClient", () => {
     toastError.mockReset();
     vi.restoreAllMocks();
   });
+
+  it("offers one primary action in the overview and opens the real position modal by keyboard", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", successfulPortfolioFetch());
+    renderPortfolio("overview");
+    const add = await screen.findByRole("button", {
+      name: "Adicionar posição",
+    });
+    expect(
+      screen.getAllByRole("button", { name: "Adicionar posição" }),
+    ).toHaveLength(1);
+    expect(add.className).toContain("w-full sm:w-auto");
+    add.focus();
+    await user.keyboard("{Enter}");
+    expect(
+      await screen.findByRole("dialog", { name: "Adicionar posição manual" }),
+    ).toBeTruthy();
+    expect(screen.getByText("Registre o saldo, não uma compra.")).toBeTruthy();
+    expect(screen.getByLabelText("Nome do investimento")).toBeTruthy();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(add));
+  });
+
+  it.each([true, null, "error"] as const)(
+    "does not expose manual creation before ownership is confirmed (%s)",
+    async (support) => {
+      identity.support = support;
+      vi.stubGlobal("fetch", successfulPortfolioFetch());
+      renderPortfolio("overview");
+      expect(
+        await screen.findByText("Valor conhecido da carteira"),
+      ).toBeTruthy();
+      expect(
+        screen.queryByRole("button", { name: "Adicionar posição" }),
+      ).toBeNull();
+      window.dispatchEvent(new Event("portfolio:manual-position:create"));
+      expect(
+        screen.queryByRole("dialog", { name: "Adicionar posição manual" }),
+      ).toBeNull();
+    },
+  );
 
   it.each([
     ["overview", "Valor conhecido da carteira"],
