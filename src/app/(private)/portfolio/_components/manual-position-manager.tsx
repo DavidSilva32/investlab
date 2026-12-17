@@ -736,16 +736,16 @@ export function ManualPositionManager({
                           subClass: "",
                         }));
                       } else {
-                        const type = manualPositionTypes.find(
-                          (option) => option.id === value,
-                        );
-                        if (!type) return;
-                        setValues((current) => ({
-                          ...current,
-                          assetClass: type.assetClass,
-                          subClass: type.subClass ?? "",
-                          geography: type.geography ?? "__not_informed__",
-                        }));
+                        manualPositionTypes
+                          .filter((option) => option.id === value)
+                          .forEach((type) => {
+                            setValues((current) => ({
+                              ...current,
+                              assetClass: type.assetClass,
+                              subClass: type.subClass ?? "",
+                              geography: type.geography ?? "__not_informed__",
+                            }));
+                          });
                       }
                       setAssetClassError(false);
                     }}
@@ -858,12 +858,9 @@ export function ManualPositionManager({
                 <details
                   className="group rounded-lg border"
                   open={
-                    editing
-                      ? editing.valueBasis === "unit_price" ||
-                        (editing.currency != null &&
-                          editing.currency !== "BRL") ||
-                        editing.quantity !== "1"
-                      : undefined
+                    editing.valueBasis === "unit_price" ||
+                    (editing.currency != null && editing.currency !== "BRL") ||
+                    editing.quantity !== "1"
                   }
                   onInvalidCapture={(event) => {
                     event.currentTarget.open = true;

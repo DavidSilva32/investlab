@@ -385,11 +385,12 @@ describe("ManualPositionManager", () => {
   });
 
   it.each([
-    ["Ação brasileira", "Ação", "Brasil"],
-    ["Fundo imobiliário (FII)", "FII", null],
+    ["Ação brasileira", "Renda variável", "Ação", "Brasil"],
+    ["Fundo imobiliário (FII)", "Renda variável", "FII", null],
+    ["Outro", "Outros", null, null],
   ])(
     "maps %s directly to the existing classification",
-    async (label, subClass, geography) => {
+    async (label, assetClass, subClass, geography) => {
       const user = userEvent.setup();
       const fetchMock = vi.fn().mockResolvedValue(jsonResponse());
       vi.stubGlobal("fetch", fetchMock);
@@ -411,7 +412,7 @@ describe("ManualPositionManager", () => {
       submit();
       await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
       expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
-        assetClass: "Renda variável",
+        assetClass,
         subClass,
         geography,
         currency: "BRL",
@@ -458,6 +459,74 @@ describe("ManualPositionManager", () => {
       conversionDate: row.conversionDate,
     });
     expect(toast.success).toHaveBeenCalledWith("Posição atualizada.");
+  });
+
+  it("updates classification and valuation details on an existing foreign position", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse());
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ManualPositionManager positions={[row]} />);
+    expandManualPositions();
+    await user.click(
+      screen.getByRole("button", { name: "Editar ETF internacional" }),
+    );
+    await choose(user, "Tipo de investimento", /^Renda fixa$/);
+    expect(screen.getByLabelText("Subclasse").textContent).not.toContain(
+      "ETF de ações",
+    );
+    await user.click(screen.getByLabelText("Subclasse"));
+    fireEvent.change(
+      screen.getByPlaceholderText("Digite para filtrar ou informar"),
+      {
+        target: { value: "ETF de renda fixa" },
+      },
+    );
+    await user.click(screen.getByRole("option", { name: "ETF de renda fixa" }));
+    await choose(user, "Geografia", /Global/);
+    fireEvent.change(screen.getByLabelText("Ticker ou código (opcional)"), {
+      target: { value: "BOND" },
+    });
+    fireEvent.change(screen.getByLabelText("Instituição (opcional)"), {
+      target: { value: "Corretora fictícia" },
+    });
+    fireEvent.change(screen.getByLabelText("Quantidade"), {
+      target: { value: "3" },
+    });
+    await choose(user, "Forma de informar o valor", /Valor total/);
+    await choose(user, "Forma de informar o valor", /Preço por unidade/);
+    fireEvent.change(screen.getByLabelText("Preço por unidade (USD)"), {
+      target: { value: "7500" },
+    });
+    expect(screen.getByRole("status").textContent).toBe(
+      "Total calculado (aprox.): US$ 225,00",
+    );
+    fireEvent.change(
+      screen.getByLabelText("Valor convertido para BRL (opcional)"),
+      {
+        target: { value: "112500" },
+      },
+    );
+    fireEvent.change(screen.getByLabelText("Data da conversão"), {
+      target: { value: "22/09/2026" },
+    });
+    submit();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock.mock.calls[0][1].method).toBe("PATCH");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+      id: row.id,
+      assetClass: "Renda fixa",
+      subClass: "ETF de renda fixa",
+      geography: "Global",
+      assetCode: "BOND",
+      institution: "Corretora fictícia",
+      quantity: 3,
+      currency: "USD",
+      valueBasis: "unit_price",
+      unitPrice: 75,
+      totalValue: null,
+      convertedValueBrl: 1125,
+      conversionDate: "2026-09-22",
+    });
   });
 
   it.each([
