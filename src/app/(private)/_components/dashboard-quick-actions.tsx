@@ -133,10 +133,6 @@ export function DashboardQuickActions({
                   </Button>
                 )}
               </div>
-              <p className="text-xs text-muted-foreground">
-                A conciliação com posições existentes aparece durante a revisão
-                da importação, quando houver correspondência.
-              </p>
             </CardContent>
           </Card>
         </section>
