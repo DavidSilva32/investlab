@@ -545,7 +545,15 @@ export function FinancialOverview() {
             Novo lançamento
           </Button>
           {canEdit && (
-            <>
+            <FinancialMonthlyUpdate
+              key={month + ":" + ownScope}
+              ownerScope={ownScope}
+              month={month}
+              onBankImport={() => {
+                setReviewImportMonth(month);
+                setStatementImportOpen(true);
+              }}
+            >
               <Dialog
                 open={statementReviewOpen}
                 onOpenChange={setStatementReviewOpen}
@@ -655,16 +663,7 @@ export function FinancialOverview() {
                     )}
                 </DialogContent>
               </Dialog>
-              <FinancialMonthlyUpdate
-                key={month + ":" + ownScope}
-                ownerScope={ownScope}
-                month={month}
-                onBankImport={() => {
-                  setReviewImportMonth(month);
-                  setStatementImportOpen(true);
-                }}
-              />
-            </>
+            </FinancialMonthlyUpdate>
           )}
         </div>
       </header>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PortfolioImport } from "@/components/portfolio-import";
 import { Button } from "@/components/ui/button";
@@ -28,10 +28,12 @@ const dateLabel = new Intl.DateTimeFormat("pt-BR", {
 });
 
 export function FinancialMonthlyUpdate({
+  children,
   month,
   onBankImport,
   ownerScope,
 }: {
+  children?: ReactNode;
   month: string;
   onBankImport: () => void;
   ownerScope?: string | null;
@@ -137,6 +139,7 @@ export function FinancialMonthlyUpdate({
             )}
           </details>
         )}
+        {children}
         <Sheet open={b3Open} onOpenChange={setB3Open}>
           <SheetContent className="flex max-h-dvh w-full flex-col sm:max-w-4xl">
             <SheetHeader className="shrink-0 pr-8">
