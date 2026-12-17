@@ -53,6 +53,7 @@ describe("DashboardQuickActions", () => {
     render(<Harness />);
 
     expect(screen.getByRole("region")).toBeTruthy();
+    expect(screen.queryByText(/quando houver correspondência/)).toBeNull();
     expect(screen.queryByRole("link", { name: /Adicionar posi/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Adicionar posi/ }));
     expect(dispatchSpy).toHaveBeenCalledWith(
@@ -72,7 +73,6 @@ describe("DashboardQuickActions", () => {
     expect(
       screen.getByRole("region", { name: "Objetivos e destinos da carteira" }),
     ).toBeTruthy();
-    expect(screen.queryByText(/quando houver/)).toBeTruthy();
   });
 
   it("uses the first-access actions to open the existing import and manual flows", async () => {

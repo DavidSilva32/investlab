@@ -165,7 +165,12 @@ const manualPositionTypes = [
     geography: "Exterior",
   },
   { id: "bdr", label: "BDR", assetClass: "Renda variável", subClass: "BDR" },
-  { id: "fii", label: "FII", assetClass: "Renda variável", subClass: "FII" },
+  {
+    id: "fii",
+    label: "Fundo imobiliário (FII)",
+    assetClass: "Renda variável",
+    subClass: "FII",
+  },
   {
     id: "br-etf",
     label: "ETF de ações no Brasil",

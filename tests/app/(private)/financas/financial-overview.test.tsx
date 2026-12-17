@@ -239,14 +239,9 @@ describe("FinancialOverview", () => {
         name: "Simular mudança no mês",
       }).disabled,
     ).toBe(true);
-    await userEvent.click(
-      screen.getByRole("button", { name: "Importações do mês" }),
-    );
     expect(
-      screen.getByRole<HTMLButtonElement>("button", {
-        name: "Conferir extratos",
-      }).disabled,
-    ).toBe(true);
+      screen.queryByRole("button", { name: "Conferir extratos" }),
+    ).toBeNull();
     const entries = screen.getByRole("heading", {
       name: "Lançamentos e vencimentos",
     });
@@ -449,8 +444,8 @@ describe("FinancialOverview", () => {
       screen.getByRole("button", { name: "Importar extrato" }),
     ).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "Importações do mês" }),
-    ).toBeTruthy();
+      screen.queryByRole("button", { name: "Importações do mês" }),
+    ).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Conferir extratos" }),
     ).toBeNull();
@@ -2181,14 +2176,11 @@ describe("FinancialOverview", () => {
     const user = userEvent.setup();
     state.searchParams = "mes=2026-11";
     renderFinance();
-    const update = await screen.findByRole("button", {
-      name: "Importações do mês",
-    });
-    await user.click(update);
+    expect(
+      screen.queryByRole("button", { name: "Importações do mês" }),
+    ).toBeNull();
     expect(screen.getByText("Resumo do mês")).toBeTruthy();
-    await user.click(
-      screen.getByRole("button", { name: "Importar extrato neste mês" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Importar extrato" }));
     const dialog = await screen.findByRole("dialog", {
       name: "Importar extrato",
     });
@@ -2199,7 +2191,6 @@ describe("FinancialOverview", () => {
     expect(
       screen.queryByRole("dialog", { name: "Importar extrato" }),
     ).toBeNull();
-    expect(update.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getAllByText(/novembro de 2026/).length).toBeGreaterThan(0);
     expect(
       api.request.mock.calls.filter(([, init]) => init?.method === "POST"),
@@ -2665,9 +2656,7 @@ describe("local paid essential expense review through Finanças", () => {
   it("classifies a net actual payment, never a budget or bill aggregate, and does not claim scope or write", async () => {
     scenario();
     const user = userEvent.setup();
-    await user.click(
-      screen.getByRole("button", { name: "Importações do mês" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Importar extrato" }));
     await user.click(
       await screen.findByRole("button", { name: "Conferir extratos" }),
     );
@@ -2704,9 +2693,7 @@ describe("local paid essential expense review through Finanças", () => {
   it("keeps all known sources and records the declaration only on explicit save", async () => {
     scenario();
     const user = userEvent.setup();
-    await user.click(
-      screen.getByRole("button", { name: "Importações do mês" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Importar extrato" }));
     await user.click(
       await screen.findByRole("button", { name: "Conferir extratos" }),
     );
@@ -2756,9 +2743,7 @@ describe("local paid essential expense review through Finanças", () => {
   it("withholds the subtotal while reconciliation is pending", async () => {
     scenario({ pending: true });
     const user = userEvent.setup();
-    await user.click(
-      screen.getByRole("button", { name: "Importações do mês" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Importar extrato" }));
     await user.click(
       await screen.findByRole("button", { name: "Conferir extratos" }),
     );
@@ -2781,9 +2766,7 @@ describe("local paid essential expense review through Finanças", () => {
   it("fails closed on duplicate expense observations", async () => {
     scenario({ duplicate: true });
     const user = userEvent.setup();
-    await user.click(
-      screen.getByRole("button", { name: "Importações do mês" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Importar extrato" }));
     await user.click(
       await screen.findByRole("button", { name: "Conferir extratos" }),
     );
@@ -2809,7 +2792,7 @@ describe("local paid essential expense review through Finanças", () => {
       ),
     );
     await userEvent.click(
-      screen.getByRole("button", { name: "Importações do mês" }),
+      screen.getByRole("button", { name: "Importar extrato" }),
     );
     await userEvent.click(
       await screen.findByRole("button", { name: "Conferir extratos" }),

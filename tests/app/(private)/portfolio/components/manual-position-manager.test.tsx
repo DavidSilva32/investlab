@@ -386,7 +386,7 @@ describe("ManualPositionManager", () => {
 
   it.each([
     ["Ação brasileira", "Ação", "Brasil"],
-    ["FII", "FII", null],
+    ["Fundo imobiliário (FII)", "FII", null],
   ])(
     "maps %s directly to the existing classification",
     async (label, subClass, geography) => {
@@ -402,11 +402,9 @@ describe("ManualPositionManager", () => {
       });
       await user.click(screen.getByLabelText("Tipo de investimento"));
       expect(
-        screen.queryByRole("option", { name: "Renda variável", exact: true }),
+        screen.queryByRole("option", { name: "Renda variável" }),
       ).toBeNull();
-      await user.click(
-        screen.getByRole("option", { name: label, exact: true }),
-      );
+      await user.click(screen.getByRole("option", { name: label }));
       fireEvent.change(screen.getByLabelText("Quanto vale no total?"), {
         target: { value: "10000" },
       });

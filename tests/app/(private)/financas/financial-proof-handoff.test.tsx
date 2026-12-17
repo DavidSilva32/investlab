@@ -48,7 +48,17 @@ vi.mock(
   () => ({
     FinancialStatementImportDialog: (props: ImportProps) => {
       scope.importer = props;
-      return null;
+      return props.open && props.onOpenReconciliation ? (
+        <button
+          type="button"
+          onClick={() => {
+            props.onOpenChange(false);
+            props.onOpenReconciliation?.();
+          }}
+        >
+          Conferir extratos
+        </button>
+      ) : null;
     },
   }),
 );
@@ -97,11 +107,11 @@ afterEach(() => {
 });
 
 async function openStatementReview() {
-  const imports = screen.getByRole("button", { name: "Importações do mês" });
-  if (imports.getAttribute("aria-expanded") === "false") {
-    fireEvent.click(imports);
+  const existing = screen.queryByRole("button", { name: "Conferir extratos" });
+  if (screen.queryByRole("dialog", { name: "Conferir extratos" })) return;
+  if (!existing) {
+    fireEvent.click(screen.getByRole("button", { name: "Importar extrato" }));
   }
-  expect(imports.getAttribute("aria-expanded")).toBe("true");
   const disclosure = await screen.findByRole<HTMLButtonElement>("button", {
     name: "Conferir extratos",
   });
