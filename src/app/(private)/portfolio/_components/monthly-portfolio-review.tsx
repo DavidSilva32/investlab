@@ -164,7 +164,7 @@ export function MonthlyPortfolioReview({
           </div>
         </div>
         {showSelectedSummary && review?.current && (
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 max-sm:order-last max-sm:basis-full">
             {!singleClose && periodSelector ? (
               periodSelector
             ) : (
@@ -172,7 +172,7 @@ export function MonthlyPortfolioReview({
                 {selectedYear ?? formatDate(review.current.referenceDate)}
               </span>
             )}
-            <span className="text-base font-semibold tabular-nums tracking-tight">
+            <span className="min-w-0 wrap-anywhere text-base font-semibold tabular-nums tracking-tight">
               {formatCurrencyCents(review.current.knownValueCents)}
             </span>
             {showPartialWarning && review && (
@@ -236,7 +236,7 @@ export function MonthlyPortfolioReview({
           </div>
         )}
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className="min-w-0 space-y-3">
         {loading && (
           <div
             role="status"

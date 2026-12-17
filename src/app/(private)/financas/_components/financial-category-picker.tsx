@@ -1,32 +1,11 @@
 "use client";
 
-import { Check, ChevronsUpDown } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import { cn } from "@/lib/utils";
-import { useState } from "react";
+  SearchablePicker,
+  normalizePickerSearch,
+} from "@/components/ui/searchable-picker";
 
 type Category = { id: string; name: string };
-
-function normalizeSearch(value: string) {
-  return value
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLocaleLowerCase("pt-BR")
-    .trim();
-}
 
 const everydayOrder = [
   "alimentacao",
@@ -57,7 +36,7 @@ function entryCategoryGroups(categories: Category[]) {
   const other: Category[] = [];
   const special: Category[] = [];
   for (const category of categories) {
-    const name = normalizeSearch(category.name);
+    const name = normalizePickerSearch(category.name);
     const rank = everydayOrder.indexOf(name);
     if (rank >= 0) common.push({ category, rank });
     else if (specialCategories.has(name)) special.push(category);
@@ -101,94 +80,28 @@ export function FinancialCategoryPicker({
   required?: boolean;
   groupForEntry?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
-  const selected = categories.find((category) => category.id === value);
-
-  const renderCategory = (category: Category) => (
-    <CommandItem
-      key={category.id}
-      value={category.name}
-      onSelect={() => {
-        onValueChange(category.id);
-        setOpen(false);
-      }}
-    >
-      <Check
-        aria-hidden="true"
-        className={cn(
-          "size-4",
-          value === category.id ? "opacity-100" : "opacity-0",
-        )}
-      />
-      {category.name}
-    </CommandItem>
-  );
-
+  const options = groupForEntry
+    ? entryCategoryGroups(categories).flatMap(({ heading, categories }) =>
+        categories.map(({ id, name }) => ({
+          value: id,
+          label: name,
+          group: heading,
+        })),
+      )
+    : categories.map(({ id, name }) => ({ value: id, label: name }));
   return (
-    <>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            id={id}
-            type="button"
-            aria-invalid={Boolean(errorMessage)}
-            aria-describedby={errorMessage ? `${id}-error` : undefined}
-            variant="outline"
-            role="combobox"
-            aria-label={label}
-            aria-expanded={open}
-            aria-required={required}
-            disabled={disabled}
-            className="w-full justify-between font-normal"
-          >
-            <span
-              className={cn("truncate", !selected && "text-muted-foreground")}
-            >
-              {selected?.name ?? placeholder}
-            </span>
-            <ChevronsUpDown
-              aria-hidden="true"
-              className="ml-2 size-4 shrink-0 opacity-50"
-            />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent
-          align="start"
-          className="w-[var(--radix-popover-trigger-width)] p-0"
-        >
-          <Command
-            filter={(value, search) =>
-              normalizeSearch(value).includes(normalizeSearch(search)) ? 1 : 0
-            }
-          >
-            <CommandInput
-              placeholder="Buscar categoria..."
-              aria-label="Buscar categoria"
-            />
-            <CommandList>
-              <CommandEmpty>Nenhuma categoria encontrada.</CommandEmpty>
-              {groupForEntry
-                ? entryCategoryGroups(categories).map(
-                    ({ heading, categories }) => (
-                      <CommandGroup key={heading} heading={heading}>
-                        {categories.map(renderCategory)}
-                      </CommandGroup>
-                    ),
-                  )
-                : categories.map(renderCategory)}
-            </CommandList>
-          </Command>
-        </PopoverContent>
-      </Popover>
-      {errorMessage && (
-        <p
-          id={`${id}-error`}
-          role="alert"
-          className="mt-1 text-xs text-destructive"
-        >
-          {errorMessage}
-        </p>
-      )}
-    </>
+    <SearchablePicker
+      id={id}
+      label={label}
+      options={options}
+      value={value}
+      onValueChange={onValueChange}
+      placeholder={placeholder}
+      searchLabel="Buscar categoria"
+      emptyMessage="Nenhuma categoria encontrada."
+      errorMessage={errorMessage}
+      disabled={disabled}
+      required={required}
+    />
   );
 }
