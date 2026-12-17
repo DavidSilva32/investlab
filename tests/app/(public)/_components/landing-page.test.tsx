@@ -39,14 +39,19 @@ describe("LandingPage", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: "Entenda para onde foi seu dinheiro e quanto sobrou no mês.",
+        name: "Veja o que mudou nas finanças. Combine o próximo passo.",
       }),
     ).toBeTruthy();
     expect(
       screen
-        .getAllByRole("link", { name: /Testar sem cadastro/ })
-        .some((link) => link.getAttribute("href") === "/demonstracao"),
-    ).toBe(true);
+        .getByRole("link", { name: "Ver demonstração" })
+        .getAttribute("href"),
+    ).toBe("/demonstracao#mesa-do-planejador");
+    expect(
+      screen
+        .getByRole("link", { name: "Organizar minhas finanças" })
+        .getAttribute("href"),
+    ).toBe("/demonstracao");
     expect(
       screen
         .getAllByRole("link")

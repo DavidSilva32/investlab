@@ -24,15 +24,54 @@ describe("LandingHeroSection", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: "Entenda para onde foi seu dinheiro e quanto sobrou no mês.",
+        name: "Veja o que mudou nas finanças. Combine o próximo passo.",
       }),
     ).toBeTruthy();
     expect(
       screen
-        .getByRole("link", { name: "Testar sem cadastro" })
+        .getByRole("link", { name: "Ver demonstração" })
+        .getAttribute("href"),
+    ).toBe("/demonstracao#mesa-do-planejador");
+    expect(
+      screen
+        .getByRole("link", { name: "Organizar minhas finanças" })
         .getAttribute("href"),
     ).toBe("/demonstracao");
-    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByText("Recebi um convite").closest("details")?.open).toBe(
+      false,
+    );
+  });
+
+  it("explains the existing sign-in and consent steps without exposing a code", () => {
+    render(<LandingHeroSection />);
+
+    const details = screen.getByText("Recebi um convite").closest("details");
+    expect(details).toBeTruthy();
+    details!.open = true;
+    expect(screen.getByText(/Entre com o e-mail do convite/)).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "Entrar na minha conta" })
+        .getAttribute("href"),
+    ).toBe("/entrar");
+    expect(
+      screen
+        .getByRole("link", { name: "Já entrei: abrir compartilhamento" })
+        .getAttribute("href"),
+    ).toBe("/privacidade-conta#compartilhamento-com-planejador");
+  });
+
+  it("shows a fictional monthly review with the contribution separate from the balance", () => {
+    render(<LandingHeroSection />);
+
+    expect(
+      screen.getByRole("region", { name: "Revisão de novembro" }),
+    ).toBeTruthy();
+    expect(screen.getByText("Revisão fictícia")).toBeTruthy();
+    expect(screen.getByText("R$ 42.000")).toBeTruthy();
+    expect(screen.getByText("R$ 44.550")).toBeTruthy();
+    expect(screen.getByText(/O aporte registrado foi de R\$ 800/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Próximo passo" })).toBeTruthy();
   });
 
   it("clearly marks the sample finances as fictional", () => {
