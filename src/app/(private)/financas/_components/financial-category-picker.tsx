@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import {
   Command,
   CommandEmpty,
+  CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
@@ -27,6 +28,56 @@ function normalizeSearch(value: string) {
     .trim();
 }
 
+const everydayOrder = [
+  "alimentacao",
+  "moradia",
+  "transporte",
+  "contas e servicos",
+  "saude",
+  "lazer",
+  "educacao",
+  "salario",
+  "trabalho autonomo",
+  "beneficios",
+  "renda de aluguel",
+];
+
+const specialCategories = new Set([
+  "transferencias enviadas",
+  "transferencias recebidas",
+  "investimentos",
+  "resgates de investimentos",
+  "proventos de investimentos",
+  "impostos e taxas",
+  "seguros",
+]);
+
+function entryCategoryGroups(categories: Category[]) {
+  const common: { category: Category; rank: number }[] = [];
+  const other: Category[] = [];
+  const special: Category[] = [];
+  for (const category of categories) {
+    const name = normalizeSearch(category.name);
+    const rank = everydayOrder.indexOf(name);
+    if (rank >= 0) common.push({ category, rank });
+    else if (specialCategories.has(name)) special.push(category);
+    else other.push(category);
+  }
+  return [
+    {
+      heading: "Categorias do dia a dia",
+      categories: common
+        .sort((a, b) => a.rank - b.rank)
+        .map(({ category }) => category),
+    },
+    { heading: "Outras categorias", categories: other },
+    {
+      heading: "Transferências, investimentos e casos especiais",
+      categories: special,
+    },
+  ].filter((item) => item.categories.length > 0);
+}
+
 export function FinancialCategoryPicker({
   categories,
   id,
@@ -37,6 +88,7 @@ export function FinancialCategoryPicker({
   placeholder = "Selecione uma categoria",
   disabled = false,
   required = false,
+  groupForEntry = false,
 }: {
   categories: Category[];
   id?: string;
@@ -47,9 +99,30 @@ export function FinancialCategoryPicker({
   placeholder?: string;
   disabled?: boolean;
   required?: boolean;
+  groupForEntry?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const selected = categories.find((category) => category.id === value);
+
+  const renderCategory = (category: Category) => (
+    <CommandItem
+      key={category.id}
+      value={category.name}
+      onSelect={() => {
+        onValueChange(category.id);
+        setOpen(false);
+      }}
+    >
+      <Check
+        aria-hidden="true"
+        className={cn(
+          "size-4",
+          value === category.id ? "opacity-100" : "opacity-0",
+        )}
+      />
+      {category.name}
+    </CommandItem>
+  );
 
   return (
     <>
@@ -94,25 +167,15 @@ export function FinancialCategoryPicker({
             />
             <CommandList>
               <CommandEmpty>Nenhuma categoria encontrada.</CommandEmpty>
-              {categories.map((category) => (
-                <CommandItem
-                  key={category.id}
-                  value={category.name}
-                  onSelect={() => {
-                    onValueChange(category.id);
-                    setOpen(false);
-                  }}
-                >
-                  <Check
-                    aria-hidden="true"
-                    className={cn(
-                      "size-4",
-                      value === category.id ? "opacity-100" : "opacity-0",
-                    )}
-                  />
-                  {category.name}
-                </CommandItem>
-              ))}
+              {groupForEntry
+                ? entryCategoryGroups(categories).map(
+                    ({ heading, categories }) => (
+                      <CommandGroup key={heading} heading={heading}>
+                        {categories.map(renderCategory)}
+                      </CommandGroup>
+                    ),
+                  )
+                : categories.map(renderCategory)}
             </CommandList>
           </Command>
         </PopoverContent>

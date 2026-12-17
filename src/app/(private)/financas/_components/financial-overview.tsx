@@ -1120,6 +1120,7 @@ export function FinancialOverview() {
               : { state: "loading" }
         }
         entry={editingEntry}
+        calendarMonth={monthParam || month !== monthNow() ? month : undefined}
         draft={entryDraft}
         recurrences={recurrences.data?.recurrences ?? []}
         recurrencesLoading={entryDialogOpen && recurrences.isPending}

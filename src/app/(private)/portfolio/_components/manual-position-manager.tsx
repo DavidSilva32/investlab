@@ -347,11 +347,13 @@ export function ManualPositionManager({
   entryOnly = false,
   showCreateButton = true,
   managementOnly = false,
+  onCloseAutoFocus,
 }: {
   positions: PortfolioPosition[];
   entryOnly?: boolean;
   showCreateButton?: boolean;
   managementOnly?: boolean;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const manualPositions = positions.filter(
     (position) => (position as ManualPosition).source === "MANUAL",
@@ -696,15 +698,16 @@ export function ManualPositionManager({
         </section>
       ) : null}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-0 sm:max-w-2xl">
+        <DialogContent
+          className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-0 sm:max-w-2xl"
+          onCloseAutoFocus={onCloseAutoFocus}
+        >
           <DialogHeader className="border-b px-6 pb-5 pt-6 sm:px-8">
             <DialogTitle>
               {editing ? "Editar posição" : "Adicionar posição manual"}
             </DialogTitle>
             <DialogDescription>
-              {editing
-                ? "Anote quanto seu investimento valia em uma data. Isso não registra uma compra."
-                : "Registre o saldo, não uma compra."}
+              Registre o saldo, não uma compra.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={submit} className="space-y-5">
