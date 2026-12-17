@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -736,7 +736,7 @@ function ClientPanel({
   );
 }
 
-function PlannerFollowUp({
+export function PlannerFollowUp({
   next,
   history,
   busy,
@@ -748,6 +748,7 @@ function PlannerFollowUp({
   onSave: (next: PlannerNextAction) => Promise<unknown>;
 }) {
   const [editing, setEditing] = useState(false);
+  const editRevision = useRef(0);
   const [text, setText] = useState("");
   const [dueDate, setDueDate] = useState("");
   return (
@@ -769,6 +770,7 @@ function PlannerFollowUp({
               type="button"
               variant="outline"
               onClick={() => {
+                editRevision.current++;
                 setText(next?.text ?? "");
                 setDueDate(next?.dueDate ?? "");
                 setEditing(true);
@@ -784,12 +786,15 @@ function PlannerFollowUp({
             onSubmit={(event) => {
               event.preventDefault();
               if (!text.trim()) return;
+              const submittedRevision = ++editRevision.current;
               void onSave({
                 text: text.trim(),
                 dueDate: dueDate || null,
                 completed: next?.completed ?? false,
               }).then((result) => {
-                if (result) setEditing(false);
+                if (result && editRevision.current === submittedRevision) {
+                  setEditing(false);
+                }
               });
             }}
           >
@@ -799,14 +804,20 @@ function PlannerFollowUp({
                 value={text}
                 required
                 maxLength={280}
-                onChange={(event) => setText(event.currentTarget.value)}
+                onChange={(event) => {
+                  editRevision.current++;
+                  setText(event.currentTarget.value);
+                }}
               />
             </Field>
             <DatePickerField
               id="next-action-due"
               label="Prazo (opcional)"
               value={dueDate}
-              onChange={setDueDate}
+              onChange={(value) => {
+                editRevision.current++;
+                setDueDate(value);
+              }}
             />
             <div className="flex flex-wrap gap-2">
               <Button size="sm" type="submit" disabled={busy || !text.trim()}>
@@ -816,7 +827,10 @@ function PlannerFollowUp({
                 size="sm"
                 type="button"
                 variant="ghost"
-                onClick={() => setEditing(false)}
+                onClick={() => {
+                  editRevision.current++;
+                  setEditing(false);
+                }}
               >
                 Cancelar edição
               </Button>

@@ -23,6 +23,7 @@ type Props = {
   confirmLabel: string;
   loading?: boolean;
   onConfirm: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 export function ConfirmActionDialog({
@@ -35,6 +36,7 @@ export function ConfirmActionDialog({
   confirmLabel,
   loading = false,
   onConfirm,
+  onCloseAutoFocus,
 }: Props) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -45,7 +47,7 @@ export function ConfirmActionDialog({
           </Button>
         </AlertDialogTrigger>
       )}
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>

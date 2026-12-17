@@ -96,6 +96,20 @@ afterEach(() => {
   window.history.replaceState(null, "", "/financas");
 });
 
+async function openStatementReview() {
+  const imports = screen.getByRole("button", { name: "Importações do mês" });
+  if (imports.getAttribute("aria-expanded") === "false") {
+    fireEvent.click(imports);
+  }
+  expect(imports.getAttribute("aria-expanded")).toBe("true");
+  const disclosure = await screen.findByRole<HTMLButtonElement>("button", {
+    name: "Conferir extratos",
+  });
+  await waitFor(() => expect(disclosure.disabled).toBe(false));
+  fireEvent.click(disclosure);
+  await waitFor(() => expect(scope.bank?.confirmation).toBeDefined());
+}
+
 async function page() {
   vi.setSystemTime(new Date("2026-12-06T19:00:00Z"));
   const client = new QueryClient({
@@ -106,13 +120,11 @@ async function page() {
       <FinancialOverview />
     </QueryClientProvider>,
   );
-  const disclosure = screen.getByRole<HTMLButtonElement>("button", {
-    name: "Conferir extratos",
-  });
-  await waitFor(() => expect(disclosure.disabled).toBe(false));
+  expect(
+    screen.queryByRole("button", { name: "Conferir extratos" }),
+  ).toBeNull();
   expect(scope.bank).toBeUndefined();
-  fireEvent.click(disclosure);
-  await waitFor(() => expect(scope.bank?.confirmation).toBeDefined());
+  await openStatementReview();
   return root;
 }
 const receipt = (month = "2026-10", account = "Conta fictícia") => ({
@@ -158,8 +170,7 @@ describe("same-session validated bank proof handoff", () => {
     const old = receipt("2026-09");
     act(() => scope.importer?.onReview(review, old));
     act(() => scope.importer?.onOpenChange(false));
-    fireEvent.click(screen.getByRole("button", { name: "Conferir extratos" }));
-    await waitFor(() => expect(scope.bank?.confirmation).toBeDefined());
+    await openStatementReview();
     expect(read()).toBeNull();
     act(() => scope.bank?.confirmation?.onFirstConfirmed?.(old.account));
     expect(read()).toBeNull();
