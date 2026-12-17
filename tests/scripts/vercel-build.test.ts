@@ -142,7 +142,7 @@ describe("Vercel production build migration step", () => {
     expect(result.output).not.toContain("postgres://");
   });
 
-  it("uses the guarded build and skips Git auto-deploy only for the release branch", () => {
+  it("uses the guarded build and automatically deploys only main", () => {
     const configuration = JSON.parse(
       readFileSync(path.resolve("vercel.json"), "utf8"),
     ) as {
@@ -151,11 +151,9 @@ describe("Vercel production build migration step", () => {
     };
 
     expect(configuration.buildCommand).toBe("node scripts/vercel-build.mjs");
-    expect(Object.entries(configuration.git?.deploymentEnabled ?? {})).toEqual([
-      [
-        expect.stringMatching(/^(?:fix|feat|chore)\/[a-z0-9]+(?:-[a-z0-9]+)*$/),
-        false,
-      ],
-    ]);
+    expect(configuration.git?.deploymentEnabled).toEqual({
+      "**": false,
+      main: true,
+    });
   });
 });
