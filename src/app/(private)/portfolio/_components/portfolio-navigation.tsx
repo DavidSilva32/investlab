@@ -1,18 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   ArrowLeftRight,
   ChartNoAxesCombined,
   CircleDollarSign,
+  Plus,
   Upload,
   WalletCards,
 } from "lucide-react";
 import { useAdminSupportView } from "@/components/app-shell";
 import { PortfolioImport } from "@/components/portfolio-import";
 import { Button } from "@/components/ui/button";
+import { ManualPositionManager } from "./manual-position-manager";
 import {
   Sheet,
   SheetContent,
@@ -33,11 +35,13 @@ export function PortfolioNavigation({
   const supportView = useAdminSupportView();
   const [importOpen, setImportOpen] = useState(false);
   const canImport = supportView === false;
+  const canAdd = canImport && activeView === "overview";
+  const addTrigger = useRef<HTMLButtonElement>(null);
 
   return (
-    <div className="mb-6 flex flex-col gap-2 border-b sm:flex-row sm:items-center sm:justify-between">
+    <div className="mb-4 flex min-w-0 flex-col gap-2 border-b pb-2 xl:flex-row xl:items-center xl:justify-between">
       <nav
-        className="flex min-w-0 gap-1 overflow-x-auto sm:flex-1"
+        className="flex min-w-0 gap-1 overflow-x-auto xl:flex-1 [&_svg]:hidden sm:[&_svg]:inline"
         aria-label="Visões da carteira"
       >
         <PortfolioLink href="/carteira" active={activeView === "overview"}>
@@ -73,16 +77,49 @@ export function PortfolioNavigation({
         }}
       >
         {canImport && (
-          <SheetTrigger asChild>
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-11 shrink-0 self-start sm:self-auto"
-            >
-              <Upload aria-hidden="true" className="size-4" />
-              Importar dados
-            </Button>
-          </SheetTrigger>
+          <div className="flex min-w-0 flex-wrap items-center gap-2 xl:shrink-0">
+            {canAdd && (
+              <>
+                <Button
+                  ref={addTrigger}
+                  type="button"
+                  className="min-h-11 gap-1.5 px-2.5 sm:px-3"
+                  onClick={() =>
+                    window.dispatchEvent(
+                      new Event("portfolio:manual-position:create"),
+                    )
+                  }
+                >
+                  <Plus
+                    aria-hidden="true"
+                    className="hidden min-[360px]:inline"
+                  />
+                  Adicionar posição
+                </Button>
+                <ManualPositionManager
+                  positions={[]}
+                  entryOnly
+                  onCloseAutoFocus={(event) => {
+                    event.preventDefault();
+                    addTrigger.current?.focus();
+                  }}
+                />
+              </>
+            )}
+            <SheetTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11 gap-1.5 px-2.5 sm:px-3"
+              >
+                <Upload
+                  aria-hidden="true"
+                  className="hidden size-4 min-[360px]:inline"
+                />
+                Importar dados
+              </Button>
+            </SheetTrigger>
+          </div>
         )}
         <SheetContent
           side="right"
@@ -121,7 +158,7 @@ function PortfolioLink({
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`inline-flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset ${active ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+      className={`inline-flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-1.5 py-2 text-[13px] font-medium transition-colors sm:px-3 sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset ${active ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
     >
       {children}
     </Link>

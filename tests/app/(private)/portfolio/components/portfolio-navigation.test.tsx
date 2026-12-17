@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
@@ -51,8 +58,31 @@ describe("PortfolioNavigation", () => {
     expect(html).toContain('aria-current="page"');
   });
 
+  it("groups one add action with import in the overview and restores focus after the real dialog", async () => {
+    const user = userEvent.setup();
+    render(<PortfolioNavigation activeView="overview" />);
+    const add = screen.getByRole("button", { name: "Adicionar posição" });
+    const importer = screen.getByRole("button", { name: "Importar dados" });
+    expect(
+      screen.getAllByRole("button", { name: "Adicionar posição" }),
+    ).toHaveLength(1);
+    expect(add.parentElement).toBe(importer.parentElement);
+    add.focus();
+    await user.keyboard("{Enter}");
+    expect(
+      await screen.findByRole("dialog", { name: "Adicionar posição manual" }),
+    ).toBeTruthy();
+    expect(screen.getByLabelText("Nome do investimento")).toBeTruthy();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(add));
+  });
+
   it("opens the existing import drawer without leaving the portfolio", async () => {
     render(<PortfolioNavigation activeView="positions" />);
+    expect(
+      screen.queryByRole("button", { name: "Adicionar posição" }),
+    ).toBeNull();
 
     const importButton = screen.getByRole("button", { name: "Importar dados" });
     expect(importButton.getAttribute("aria-haspopup")).toBe("dialog");
@@ -80,14 +110,35 @@ describe("PortfolioNavigation", () => {
     supportState.value = null;
     rerender(<PortfolioNavigation activeView="overview" />);
     expect(screen.queryByRole("button", { name: "Importar dados" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Adicionar posição" }),
+    ).toBeNull();
+    window.dispatchEvent(new Event("portfolio:manual-position:create"));
+    expect(
+      screen.queryByRole("dialog", { name: "Adicionar posição manual" }),
+    ).toBeNull();
 
     supportState.value = true;
     rerender(<PortfolioNavigation activeView="overview" />);
     expect(screen.queryByRole("button", { name: "Importar dados" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Adicionar posição" }),
+    ).toBeNull();
+    window.dispatchEvent(new Event("portfolio:manual-position:create"));
+    expect(
+      screen.queryByRole("dialog", { name: "Adicionar posição manual" }),
+    ).toBeNull();
 
     supportState.value = "error";
     rerender(<PortfolioNavigation activeView="overview" />);
     expect(screen.queryByRole("button", { name: "Importar dados" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Adicionar posição" }),
+    ).toBeNull();
+    window.dispatchEvent(new Event("portfolio:manual-position:create"));
+    expect(
+      screen.queryByRole("dialog", { name: "Adicionar posição manual" }),
+    ).toBeNull();
   });
 
   it("ignores a delayed open request while support view is read-only", () => {
