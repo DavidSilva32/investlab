@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const chat = vi.hoisted(() => ({ query: vi.fn() }));
 const read = vi.hoisted(() => ({
   getYield: vi.fn(),
+  getSummary: vi.fn(),
   getMyFinancialSummary: vi.fn(),
   simulateMonthlyCapacity: vi.fn(),
   getMyObjectives: vi.fn(),
@@ -14,6 +15,9 @@ vi.mock("@/backend/services/portfolio-chat-query.service", () => ({
   portfolioChatQueryService: chat,
 }));
 vi.mock("@/infrastructure/logging/logger", () => ({ logger }));
+vi.mock("@/backend/services/emergency-reserve.service", () => ({
+  emergencyReserveService: read,
+}));
 vi.mock("@/backend/services/emergency-reserve-yield.service", () => ({
   emergencyReserveYieldService: read,
 }));
@@ -32,7 +36,10 @@ vi.mock("@/backend/services/portfolio-chat-reconciliation.service", () => ({
 }));
 
 import { PortfolioChatQueryController } from "@/backend/controllers/portfolio-chat-query.controller";
-import { runWithDataOwner } from "@/infrastructure/auth/data-owner-context";
+import {
+  getDataOwnerId,
+  runWithDataOwner,
+} from "@/infrastructure/auth/data-owner-context";
 
 const makeRequest = (body: string) =>
   new Request("http://test/api/portfolio/chat/query", {
@@ -43,6 +50,112 @@ const makeRequest = (body: string) =>
 
 describe("PortfolioChatQueryController", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  describe("reserve and finance insights", () => {
+    const controller = new PortfolioChatQueryController();
+    const post = (body: object) =>
+      controller.post(makeRequest(JSON.stringify(body)), "req-insight");
+    const ask = (body: object, owner = "account-a") =>
+      runWithDataOwner(owner, async () => (await post(body)).json());
+
+    it.each(["reserve-status", "finance-summary"])(
+      "authenticates %s and rejects a caller-supplied account",
+      async (intent) => {
+        await expect(post({ intent })).rejects.toMatchObject({
+          statusCode: 401,
+        });
+        await expect(
+          ask({ intent, ownerId: "account-b" }),
+        ).rejects.toMatchObject({ statusCode: 400 });
+        expect(read.getSummary).not.toHaveBeenCalled();
+        expect(read.getMyFinancialSummary).not.toHaveBeenCalled();
+      },
+    );
+
+    const observed = {
+      hasObservedBalance: true,
+      balanceCents: "350000",
+      balanceDate: "2026-12-14",
+      coveredMonths: 3.5,
+      monthlyExpensesCents: "100000",
+      targetValueCents: "600000",
+      differenceCents: "250000",
+      progressPercentage: 58.333,
+    };
+
+    it("uses only the data owner in the request and shows the reserve date, denominator, progress and gap", async () => {
+      read.getSummary.mockImplementation(async () =>
+        getDataOwnerId() === "account-a"
+          ? observed
+          : { hasObservedBalance: false, balanceCents: null },
+      );
+      const a = await ask({ intent: "reserve-status" });
+      const b = await ask({ intent: "reserve-status" }, "account-b");
+      expect(a.message).toMatch(
+        /14\/12\/2026.*3,5 meses.*1.000,00.*58,3%.*2.500,00/,
+      );
+      expect(b.message).toContain("não há saldo");
+      expect(b.message).not.toContain("3.500");
+    });
+
+    it.each([
+      [{ hasObservedBalance: true, balanceCents: null }, "não há saldo"],
+      [{ balanceDate: null, coveredMonths: null }, "não há uma base mensal"],
+      [{ monthlyExpensesCents: null }, "não há uma base mensal"],
+      [{ targetValueCents: null }, "meta ainda não"],
+      [{ differenceCents: null }, "meta ainda não"],
+      [{ progressPercentage: null }, "meta ainda não"],
+      [{ differenceCents: "0", progressPercentage: 100 }, "atingiu a meta"],
+      [
+        { differenceCents: "-50000", progressPercentage: 108.3 },
+        "acima da meta",
+      ],
+      [
+        {
+          balanceCents: "0",
+          coveredMonths: 0,
+          differenceCents: "600000",
+          progressPercentage: 0,
+        },
+        "0 meses",
+      ],
+    ] as const)(
+      "reports the reserve case %j without imputing unknown values",
+      async (values, text) => {
+        read.getSummary.mockResolvedValue({ ...observed, ...values });
+        expect((await ask({ intent: "reserve-status" })).message).toContain(
+          text,
+        );
+      },
+    );
+
+    it("summarizes one month in the authenticated account and distinguishes missing from zero", async () => {
+      read.getMyFinancialSummary.mockImplementation(async (owner: string) => ({
+        summary:
+          owner === "account-a"
+            ? { income: "1200.00", expenses: "0.00", periodResult: "1200.00" }
+            : { income: null, expenses: null, periodResult: null },
+      }));
+      const a = await ask({ intent: "finance-summary", month: "2026-11" });
+      expect(a.message).toMatch(/novembro de 2026/);
+      expect(a.message).toMatch(/Saídas realizadas: R.\s*0,00/);
+      expect(a.message).toContain("não é saldo bancário");
+      expect(read.getMyFinancialSummary).toHaveBeenCalledWith(
+        "account-a",
+        "2026-11",
+      );
+      const b = await ask({ intent: "finance-summary" }, "account-b");
+      expect(b.message).toContain("Entradas realizadas: sem dados");
+      expect(b.message).not.toContain("1.200");
+      expect(read.getMyFinancialSummary).toHaveBeenLastCalledWith(
+        "account-b",
+        expect.stringMatching(/^20\d{2}-\d{2}$/),
+      );
+      await expect(
+        ask({ intent: "finance-summary", month: "2026-13" }),
+      ).rejects.toMatchObject({ statusCode: 400 });
+    });
+  });
 
   describe("finance-leftover", () => {
     const controller = new PortfolioChatQueryController();
