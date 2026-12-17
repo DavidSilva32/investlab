@@ -160,7 +160,7 @@ function AllocationPanel({
     .join(", ");
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[0.8fr_1.2fr]">
+    <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Composição conhecida</CardTitle>

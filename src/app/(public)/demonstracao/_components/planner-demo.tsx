@@ -28,18 +28,24 @@ const current = {
   complete: true,
   knownValueCents: "4455000",
 };
-const exampleSummary = plannerMeetingSummary({
-  name: "Marina Costa",
-  current,
-  previous,
-  sources: [
-    {
-      source: "Extrato fictício",
-      referenceDate: current.referenceDate,
-    },
-  ],
-  goals: [{ name: "Reserva de emergência" }],
-});
+const nextStep = {
+  complete: "Marina confere os aportes de novembro até 7/12.",
+  first: "Ana traz um extrato com data até a próxima reunião.",
+};
+
+const exampleSummary =
+  plannerMeetingSummary({
+    name: "Marina Costa",
+    current,
+    previous,
+    sources: [
+      {
+        source: "Extrato fictício",
+        referenceDate: current.referenceDate,
+      },
+    ],
+    goals: [{ name: "Reserva de emergência" }],
+  }) + `\n\nPróximo passo de exemplo: ${nextStep.complete}`;
 
 const scenarios = {
   complete: { name: "Marina Costa", label: "Revisão mensal" },
@@ -53,7 +59,7 @@ const firstReviewSummary = [
   "Aporte deste mês: não informado.",
   "Carteira: sem data de referência.",
   "Ainda não há revisão anterior para comparar.",
-  "Próximo passo: combinar quais informações serão trazidas para a próxima reunião.",
+  `Próximo passo de exemplo: ${nextStep.first}`,
 ].join("\n\n");
 
 export function PlannerDemo() {
@@ -102,8 +108,7 @@ export function PlannerDemo() {
           <h2 className="mt-2 text-2xl">Prepare uma reunião de exemplo</h2>
         </CardTitle>
         <p className="max-w-lg text-sm text-muted-foreground">
-          Escolha um cenário e prepare um resumo. Os dados são fictícios. Nada é
-          salvo ou enviado.
+          Dados fictícios. Nada é salvo ou enviado.
         </p>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -123,32 +128,53 @@ export function PlannerDemo() {
             ))}
           </div>
         </fieldset>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border bg-card p-4">
-            <p className="text-sm text-muted-foreground">Cliente fictícia</p>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <div>
+            <p className="text-xs text-muted-foreground">Cliente fictícia</p>
             <p className="font-semibold">{scenarios[scenario].name}</p>
           </div>
-          <div className="rounded-xl border bg-card p-4">
+          {!first && (
             <p className="text-sm text-muted-foreground">
-              {first ? "Carteira" : "Carteira em 30/11/2026"}
+              Carteira em 30/11/2026:{" "}
+              <span className="font-medium tabular-nums text-foreground">
+                {plannerCurrency(current.knownValueCents)}
+              </span>
             </p>
-            <p className="font-semibold tabular-nums">
-              {first
-                ? "Sem data de referência"
-                : plannerCurrency(current.knownValueCents)}
-            </p>
-          </div>
-          <div className="rounded-xl border bg-card p-4">
-            <p className="text-sm text-muted-foreground">
-              {first ? "Histórico" : "Desde a revisão de outubro"}
-            </p>
-            <p className="font-semibold tabular-nums">
+          )}
+        </div>
+        <dl className="grid gap-2 sm:grid-cols-3">
+          <div className="min-w-0 rounded-xl border bg-card p-3">
+            <dt className="text-xs font-medium text-muted-foreground">
+              O que mudou
+            </dt>
+            <dd className="mt-1 text-sm font-semibold tabular-nums">
               {first
                 ? "Sem revisão anterior"
                 : plannerCurrency(comparePlannerReview(current, previous))}
-            </p>
+            </dd>
+            {!first && (
+              <dd className="text-xs text-muted-foreground">
+                Variação do saldo desde outubro
+              </dd>
+            )}
           </div>
-        </div>
+          <div className="min-w-0 rounded-xl border bg-card p-3">
+            <dt className="text-xs font-medium text-muted-foreground">
+              O que falta
+            </dt>
+            <dd className="mt-1 text-sm font-semibold">
+              {first
+                ? "Sem data de referência"
+                : "Separar aportes de rendimento."}
+            </dd>
+          </div>
+          <div className="min-w-0 rounded-xl border border-primary/20 bg-primary/5 p-3">
+            <dt className="text-xs font-medium text-muted-foreground">
+              Próximo passo de exemplo
+            </dt>
+            <dd className="mt-1 text-sm font-semibold">{nextStep[scenario]}</dd>
+          </div>
+        </dl>
         <div className="flex flex-wrap items-baseline justify-between gap-x-5 gap-y-2 rounded-xl border bg-card px-4 py-3">
           <div>
             <p className="text-sm font-medium">

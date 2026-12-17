@@ -165,4 +165,30 @@ describe("planner demo draft", () => {
     );
     expect(partial.value).toContain("Primeira revisão de Ana Lima");
   });
+  it.each([
+    ["Revisão mensal", "Marina confere os aportes de novembro até 7/12."],
+    ["Primeira revisão", "Ana traz um extrato com data até a próxima reunião."],
+  ])("mostra o próximo passo antes de gerar %s", (scenario, action) => {
+    render(<PlannerDemo />);
+    fireEvent.click(screen.getByRole("button", { name: scenario }));
+    for (const label of [
+      "O que mudou",
+      "O que falta",
+      "Próximo passo de exemplo",
+    ]) {
+      expect(screen.getByText(label)).toBeTruthy();
+    }
+    expect(screen.getByText(action)).toBeTruthy();
+    expect(
+      screen.queryByRole("textbox", { name: "Resumo para revisar" }),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Gerar resumo de exemplo" }),
+    );
+    expect(
+      screen.getByRole<HTMLTextAreaElement>("textbox", {
+        name: "Resumo para revisar",
+      }).value,
+    ).toContain(action);
+  });
 });
