@@ -241,6 +241,17 @@ describe("FinancialEntriesTable", () => {
         onEdit={vi.fn()}
       />,
     );
+    expect(
+      screen.getByRole("cell", { name: "11/10/2026" }).className,
+    ).toContain("max-md:row-start-1");
+    expect(
+      screen.getByRole("cell", { name: entry.description }).className,
+    ).toContain("max-md:row-start-2");
+    const keyDetail = screen.getByText("Realizado", {
+      selector: ".mobile-key-detail",
+    });
+    expect(keyDetail.previousElementSibling?.textContent).toMatch(/560,00/);
+
     const button = screen.getByRole("button", {
       name: `Ver detalhes: ${entry.description}`,
     });

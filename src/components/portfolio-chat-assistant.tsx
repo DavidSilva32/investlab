@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { WhatsAppMark } from "@/components/whatsapp-mark";
+import { resolvePortfolioChatNavigation } from "@/lib/portfolio-chat-navigation";
 import { isPortfolioChatHelpIntent } from "@/lib/portfolio-chat-help-intent";
 import { usePortfolioObjectives } from "@/lib/queries/portfolio";
 import {
@@ -158,6 +159,7 @@ type ChatMessage = {
   portfolioTotal?: number;
   reserveYield?: ReserveYieldDisplay;
   helpLink?: true;
+  navigation?: NonNullable<ReturnType<typeof resolvePortfolioChatNavigation>>;
 };
 const emptyObjectives: ObjectiveSummary[] = [];
 
@@ -527,6 +529,7 @@ function AssistantConversation({
       portfolioTotal?: number,
       reserveYield?: ReserveYieldDisplay,
       helpLink?: true,
+      navigation?: ChatMessage["navigation"],
     ) => {
       if (role === "user") {
         setFailedRead(null);
@@ -546,6 +549,7 @@ function AssistantConversation({
           ...(portfolioTotal !== undefined ? { portfolioTotal } : {}),
           ...(reserveYield ? { reserveYield } : {}),
           ...(helpLink ? { helpLink } : {}),
+          ...(navigation ? { navigation } : {}),
         },
       ]);
       return id;
@@ -904,6 +908,28 @@ function AssistantConversation({
       return true;
     }
 
+    const navigation = resolvePortfolioChatNavigation(message);
+    if (navigation) {
+      addMessage("user", message);
+      setDraft("");
+      setIntent(null);
+      setPromptSuggestions([]);
+      setAssetChoices([]);
+      setAssetList([]);
+      setSelectedObjective(null);
+      setPlanningHref(null);
+      addMessage(
+        "assistant",
+        navigation.content,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        navigation,
+      );
+      return true;
+    }
+
     const clarified = resolvePortfolioChatSuggestionReply(
       message,
       promptSuggestions,
@@ -1238,6 +1264,25 @@ function AssistantConversation({
                             <ReserveYieldResult result={message.reserveYield} />
                           ) : (
                             message.content
+                          )}
+                          {message.navigation && (
+                            <div className="mt-2 flex flex-wrap gap-2">
+                              {message.navigation.links.map(
+                                ({ href, label }) => (
+                                  <Button
+                                    key={href}
+                                    asChild
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-auto min-h-11 max-w-full whitespace-normal"
+                                  >
+                                    <Link href={href} onNavigate={onClose}>
+                                      {label}
+                                    </Link>
+                                  </Button>
+                                ),
+                              )}
+                            </div>
                           )}
                           {message.helpLink && (
                             <Button
