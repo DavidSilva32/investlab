@@ -223,6 +223,7 @@ export function FinancialStatementImportDialog({
   categories,
   onImported,
   onReview,
+  onOpenReconciliation,
   renderMonthSummary,
   keepReviewMonth,
   retainReviewStatement = false,
@@ -235,6 +236,7 @@ export function FinancialStatementImportDialog({
     review: StatementImportReview,
     statement?: ImportedReviewStatement,
   ) => void;
+  onOpenReconciliation?: () => void;
   renderMonthSummary?: (month: string) => ReactNode;
   keepReviewMonth?: string | null;
   retainReviewStatement?: boolean;
@@ -774,6 +776,19 @@ export function FinancialStatementImportDialog({
               </p>
             )}
         </DialogHeader>
+        {onOpenReconciliation && !file && (
+          <Button
+            type="button"
+            variant="link"
+            className="min-h-11 justify-self-start px-0"
+            onClick={() => {
+              handleOpenChange(false);
+              onOpenReconciliation();
+            }}
+          >
+            Conferir extratos
+          </Button>
+        )}
         <fieldset disabled={confirming} className="min-w-0 space-y-3">
           <div
             className="flex flex-wrap gap-2"

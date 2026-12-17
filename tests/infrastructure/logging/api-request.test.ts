@@ -369,14 +369,14 @@ describe("withApiRequestLogging", () => {
     });
   });
 
-  it("authenticates monthly import evidence, scopes it to the signed-in owner, and blocks support mode", async () => {
-    const route = "/api/financial-statement-import/month-evidence";
+  it("authenticates statement import preview, scopes it to the signed-in owner, and blocks support mode", async () => {
+    const route = "/api/financial-statement-import/preview";
     const resolver = vi.fn(async (_request: Request) =>
       Response.json({ ownerId: getDataOwnerId() }),
     );
-    const handler = withApiRequestLogging("GET", route, resolver);
+    const handler = withApiRequestLogging("POST", route, resolver);
     const request = () =>
-      new Request("https://investlab.test" + route + "?month=2026-11");
+      new Request("https://investlab.test" + route, { method: "POST" });
     authorization.user = null;
     expect((await handler(request())).status).toBe(401);
     expect(resolver).not.toHaveBeenCalled();
