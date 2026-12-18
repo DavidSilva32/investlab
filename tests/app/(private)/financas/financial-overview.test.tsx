@@ -253,7 +253,7 @@ describe("FinancialOverview", () => {
     const reviewStatus = screen.getByRole("status", {
       name: "Carregando revisão mensal da carteira",
     });
-    const amountLabel = screen.getByText("Entradas realizadas");
+    expect(screen.getByText("Entradas realizadas")).toBeTruthy();
     expect(screen.getByText("Carregando os dados deste mês…")).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Saídas" })).toBeTruthy();
     expect(
@@ -282,7 +282,7 @@ describe("FinancialOverview", () => {
         name: "Carregando revisão mensal da carteira",
       }),
     ).toBe(reviewStatus);
-    expect(screen.getByText("Entradas realizadas")).toBe(amountLabel);
+    expect(screen.getByText("Ainda não há registros neste mês.")).toBeTruthy();
     expect(screen.queryByText("Carregando os dados deste mês…")).toBeNull();
   });
 
@@ -1687,10 +1687,24 @@ describe("FinancialOverview", () => {
     expect(screen.queryByText("detalhe interno")).toBeNull();
     expect(screen.getByRole("heading", { name: "Fluxo do mês" })).toBeTruthy();
     expect(screen.getByText("Lançamentos e vencimentos")).toBeTruthy();
-    expect(screen.getByText("Entradas realizadas")).toBeTruthy();
+    expect(screen.getByText("Ainda não há registros neste mês.")).toBeTruthy();
   });
 
   it("shows only realized totals and a category breakdown without card reconciliation", async () => {
+    api.request.mockImplementation((url: string) =>
+      url.startsWith("/api/finance-overview")
+        ? Promise.resolve({
+            ...overview,
+            summary: {
+              ...overview.summary,
+              completeness: "recorded_only",
+              realizedIncome: "0.00",
+              realizedExpenses: "0.00",
+              recordedBalance: "0.00",
+            },
+          })
+        : Promise.resolve({}),
+    );
     renderFinance();
 
     for (const label of [
@@ -1752,6 +1766,23 @@ describe("FinancialOverview", () => {
     ).toBeTruthy();
   });
 
+  it("opens the entry dialog from the empty month summary", async () => {
+    const user = userEvent.setup();
+    renderFinance();
+
+    const summary = await screen.findByRole("region", {
+      name: "Resumo do mês",
+    });
+    await user.click(
+      await within(summary).findByRole("button", {
+        name: "Registrar primeiro lançamento",
+      }),
+    );
+    expect(
+      await screen.findByRole("dialog", { name: "Novo lançamento" }),
+    ).toBeTruthy();
+  });
+
   it("shows missing recorded values as unavailable instead of zero", async () => {
     renderFinance();
 
@@ -1763,7 +1794,12 @@ describe("FinancialOverview", () => {
         name: "Distribuição pela estratégia",
       }),
     ).toBeNull();
-    expect(screen.getAllByText("Sem registro").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Entradas realizadas")).toBeNull();
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", {
+        name: "Registrar primeiro lançamento",
+      }).disabled,
+    ).toBe(false);
     expect(
       screen.getByText(
         "Ainda não há dados realizados para comparar no histórico.",
