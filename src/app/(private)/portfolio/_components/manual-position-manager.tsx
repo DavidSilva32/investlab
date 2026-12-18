@@ -18,6 +18,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { z } from "zod";
 import { getApiMessage } from "@/lib/api-message";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -89,22 +90,15 @@ type ManualPosition = PortfolioPosition & {
   };
 };
 
+const createdPositionResponse = z.object({
+  position: z.object({ id: z.uuid() }),
+});
+
 function createdPositionHref(response: unknown) {
-  if (!response || typeof response !== "object" || !("position" in response)) {
-    return null;
-  }
-  const position = response.position;
-  if (!position || typeof position !== "object" || !("id" in position)) {
-    return null;
-  }
-  const id = position.id;
-  if (
-    typeof id !== "string" ||
-    !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)
-  ) {
-    return null;
-  }
-  return `/carteira?view=positions&position=${id}`;
+  const parsed = createdPositionResponse.safeParse(response);
+  return parsed.success
+    ? `/carteira?view=positions&position=${parsed.data.position.id}`
+    : null;
 }
 
 type FormValues = {
@@ -513,6 +507,7 @@ export function ManualPositionManager({
           duration: 10000,
           action: (
             <Button asChild size="sm">
+              {/* Start with an empty client cache when opening the saved position. */}
               <a href={href}>Ver posição</a>
             </Button>
           ),
