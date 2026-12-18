@@ -165,6 +165,32 @@ describe("Área do Planejador", () => {
     ).toBe(false);
   });
 
+  it("marks a known partial balance and missing source separately", async () => {
+    mockApi(
+      { ...base, own: [one] },
+      {
+        ...record,
+        current: { ...record.current, complete: false },
+        sourceReferences: [],
+      },
+    );
+    renderDesk();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Abrir ficha" }),
+    );
+    const changes = await screen.findByRole("region", { name: "O que mudou" });
+    expect(within(changes).getByText("Saldo parcial")).toBeTruthy();
+    expect(within(changes).getByText(/44.550,00/)).toBeTruthy();
+    const checks = screen.getByRole("region", { name: "O que falta conferir" });
+    expect(
+      within(checks).getByText("A fonte da posição atual não foi informada."),
+    ).toBeTruthy();
+    expect(
+      within(checks).getByText(
+        "Não há dados comparáveis entre as duas revisões.",
+      ),
+    ).toBeTruthy();
+  });
   it("leads with an authorized client meeting and opens the right ficha", async () => {
     const formatDate = new Intl.DateTimeFormat("sv-SE", {
       timeZone: "America/Sao_Paulo",
