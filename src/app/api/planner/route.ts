@@ -15,6 +15,7 @@ import {
 } from "@/lib/monthly-contribution";
 import {
   compareContributionTarget,
+  plannerActionRoles,
   plannerReference,
 } from "@/lib/planner-phase-two";
 import { portfolioService } from "@/backend/services/portfolio.service";
@@ -33,6 +34,12 @@ import {
 export const runtime = "nodejs";
 const path = "/api/planner";
 const idSchema = z.uuid();
+const privateActionItem = z.strictObject({
+  text: z.string().trim().min(1).max(280),
+  dueDate: z.iso.date().nullable(),
+  completed: z.boolean(),
+  responsible: z.enum(plannerActionRoles).nullable(),
+});
 const inputSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("invite"),
@@ -46,6 +53,14 @@ const inputSchema = z.discriminatedUnion("action", [
       text: z.string().trim().min(1).max(280),
       dueDate: z.iso.date().nullable(),
       completed: z.boolean(),
+    }),
+  }),
+  z.strictObject({
+    action: z.literal("save-next-actions"),
+    id: idSchema,
+    expectedRevision: z.uuid().nullable(),
+    next: privateActionItem.extend({
+      additional: z.array(privateActionItem).max(2),
     }),
   }),
   z.strictObject({
@@ -255,25 +270,47 @@ export const POST = withApiRequestLogging(
           return record ? json(record) : notFound();
         }
         case "save-next-action":
+        case "save-next-actions":
         case "archive-meeting-summary": {
+          const revision =
+            data.action === "archive-meeting-summary" ? null : randomUUID();
           const updated = await plannerRepository.withAuthorizedClient(
             actor,
             data.id,
             async (client, tx) => {
+              const previous = client.privateNextAction;
+              if (
+                data.action === "save-next-actions" &&
+                (previous?.revision ?? null) !== data.expectedRevision
+              )
+                return "stale" as const;
               const values =
-                data.action === "save-next-action"
-                  ? { privateNextAction: data.next }
-                  : {
-                      privateMeetingHistory: [
-                        {
-                          id: randomUUID(),
-                          savedAt: new Date().toISOString(),
-                          summary: data.summary,
-                          nextAction: client.privateNextAction ?? null,
+                data.action === "save-next-actions"
+                  ? {
+                      privateNextAction: {
+                        ...data.next,
+                        revision: revision!,
+                      },
+                    }
+                  : data.action === "save-next-action"
+                    ? {
+                        privateNextAction: {
+                          ...previous,
+                          ...data.next,
+                          revision: revision!,
                         },
-                        ...(client.privateMeetingHistory ?? []),
-                      ].slice(0, 12),
-                    };
+                      }
+                    : {
+                        privateMeetingHistory: [
+                          {
+                            id: randomUUID(),
+                            savedAt: new Date().toISOString(),
+                            summary: data.summary,
+                            nextAction: client.privateNextAction ?? null,
+                          },
+                          ...(client.privateMeetingHistory ?? []),
+                        ].slice(0, 12),
+                      };
               await tx
                 .update(plannerClientLinks)
                 .set(values)
@@ -281,7 +318,20 @@ export const POST = withApiRequestLogging(
               return true;
             },
           );
-          return updated ? json({ ok: true }) : notFound();
+          if (updated === "stale")
+            return json(
+              {
+                message:
+                  "Os próximos passos mudaram. Reabra a ficha antes de salvar novamente.",
+              },
+              409,
+            );
+          return updated
+            ? json({
+                ok: true,
+                ...(data.action === "save-next-actions" ? { revision } : {}),
+              })
+            : notFound();
         }
         case "meeting": {
           const updated = await plannerRepository.withAuthorizedClient(
