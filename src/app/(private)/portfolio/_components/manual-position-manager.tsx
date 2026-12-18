@@ -18,6 +18,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { z } from "zod";
 import { getApiMessage } from "@/lib/api-message";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -88,6 +89,17 @@ type ManualPosition = PortfolioPosition & {
     geography: string | null;
   };
 };
+
+const createdPositionResponse = z.object({
+  position: z.object({ id: z.uuid() }),
+});
+
+function createdPositionHref(response: unknown) {
+  const parsed = createdPositionResponse.safeParse(response);
+  return parsed.success
+    ? `/carteira?view=positions&position=${parsed.data.position.id}`
+    : null;
+}
 
 type FormValues = {
   product: string;
@@ -485,12 +497,24 @@ export function ManualPositionManager({
         toast.error(getApiMessage(body, "Não foi possível salvar a posição."));
         return;
       }
-      toast.success(
-        getApiMessage(
-          body,
-          editing ? "Posição atualizada." : "Posição adicionada.",
-        ),
+      const message = getApiMessage(
+        body,
+        editing ? "Posição atualizada." : "Posição adicionada.",
       );
+      const href = editing ? null : createdPositionHref(body);
+      if (href) {
+        toast.success(message, {
+          duration: 10000,
+          action: (
+            <Button asChild size="sm">
+              {/* Start with an empty client cache when opening the saved position. */}
+              <a href={href}>Ver posição</a>
+            </Button>
+          ),
+        });
+      } else {
+        toast.success(message);
+      }
       setOpen(false);
       window.dispatchEvent(new Event("portfolio:updated"));
       notifyAchievementEvidenceUpdated();
