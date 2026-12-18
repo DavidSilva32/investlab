@@ -23,13 +23,13 @@ describe("public presentation route", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: "Veja o que mudou nas finanças. Combine o próximo passo.",
+        name: /Veja seu dinheiro.*Planeje o próximo passo/,
       }),
     ).toBeTruthy();
     expect(
       screen
-        .getAllByRole("link", { name: "Ver demonstração" })
+        .getAllByRole("link", { name: "Experimentar" })
         .map((link) => link.getAttribute("href")),
-    ).toEqual(["/demonstracao#mesa-do-planejador"]);
+    ).toEqual(["/demonstracao#visita-financeira"]);
   });
 });

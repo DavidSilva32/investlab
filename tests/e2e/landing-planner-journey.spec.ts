@@ -1,0 +1,87 @@
+import { expect, test } from "@playwright/test";
+for (const width of [390, 1440])
+  test(
+    "home and planner journey, " + width + "px",
+    async ({ page, baseURL }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.route("**/*", (r) =>
+        r
+          .request()
+          .url()
+          .startsWith(baseURL + "/")
+          ? r.continue()
+          : r.abort(),
+      );
+      await page.addInitScript(() =>
+        localStorage.setItem(
+          "investlab-cookie-consent",
+          JSON.stringify({
+            version: "rascunho-2026-10-19.1",
+            choice: "rejected",
+          }),
+        ),
+      );
+      const issues: string[] = [];
+      page.on("pageerror", (e) => issues.push(e.message));
+      await page.goto("/");
+      await page
+        .getByRole("link", { name: "Experimentar", exact: true })
+        .click();
+      await expect(page).toHaveURL(/\/demonstracao#visita-financeira$/);
+      await expect(page.locator("#visita-financeira")).toBeVisible();
+      await page.goBack();
+      await page
+        .getByRole("link", { name: "Sou planejador financeiro" })
+        .click();
+      await expect(page).toHaveURL(/\/demonstracao#mesa-do-planejador$/);
+      const planner = page.locator("#mesa-do-planejador");
+      await planner.getByRole("button", { name: "Gerar resumo" }).click();
+      const editor = planner.getByRole("textbox", {
+        name: "Resumo para revisar",
+      });
+      const original = await editor.inputValue();
+      await editor.fill("Nota sintética do teste integrado");
+      await planner.getByRole("button", { name: "Salvar resumo" }).click();
+      await expect(planner.getByRole("status")).toHaveText(
+        "Resumo salvo neste navegador",
+      );
+      await page.reload();
+      await expect(editor).toHaveValue("Nota sintética do teste integrado");
+      await planner.getByRole("button", { name: "Restaurar original" }).click();
+      await page
+        .getByRole("alertdialog")
+        .getByRole("button", { name: "Restaurar texto" })
+        .click();
+      await expect(editor).toHaveValue(original);
+      await expect(editor).toBeFocused();
+      await expect(planner.getByRole("status")).toHaveText(
+        "Alterações não salvas",
+      );
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+      expect(issues).toEqual([]);
+    },
+  );
+
+test("plays the real product clip only on request, muted, and can pause", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const video = page.locator("video");
+  expect(
+    await video.evaluate(
+      (el: HTMLVideoElement) => el.paused && el.muted && !el.controls,
+    ),
+  ).toBe(true);
+  await page.getByRole("button", { name: "Ver vídeo de 35 s" }).click();
+  await expect
+    .poll(() => video.evaluate((el: HTMLVideoElement) => el.currentTime))
+    .toBeGreaterThan(0);
+  expect(
+    await video.evaluate((el: HTMLVideoElement) => {
+      el.pause();
+      return el.muted && el.controls && el.paused;
+    }),
+  ).toBe(true);
+});
