@@ -89,6 +89,24 @@ type ManualPosition = PortfolioPosition & {
   };
 };
 
+function createdPositionHref(response: unknown) {
+  if (!response || typeof response !== "object" || !("position" in response)) {
+    return null;
+  }
+  const position = response.position;
+  if (!position || typeof position !== "object" || !("id" in position)) {
+    return null;
+  }
+  const id = position.id;
+  if (
+    typeof id !== "string" ||
+    !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)
+  ) {
+    return null;
+  }
+  return `/carteira?view=positions&position=${id}`;
+}
+
 type FormValues = {
   product: string;
   assetClass: string;
@@ -485,12 +503,23 @@ export function ManualPositionManager({
         toast.error(getApiMessage(body, "Não foi possível salvar a posição."));
         return;
       }
-      toast.success(
-        getApiMessage(
-          body,
-          editing ? "Posição atualizada." : "Posição adicionada.",
-        ),
+      const message = getApiMessage(
+        body,
+        editing ? "Posição atualizada." : "Posição adicionada.",
       );
+      const href = editing ? null : createdPositionHref(body);
+      if (href) {
+        toast.success(message, {
+          duration: 10000,
+          action: (
+            <Button asChild size="sm">
+              <a href={href}>Ver posição</a>
+            </Button>
+          ),
+        });
+      } else {
+        toast.success(message);
+      }
       setOpen(false);
       window.dispatchEvent(new Event("portfolio:updated"));
       notifyAchievementEvidenceUpdated();
