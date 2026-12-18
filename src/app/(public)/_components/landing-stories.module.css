@@ -3,7 +3,6 @@
   color: #eff6ff;
 }
 .storyIntro,
-.storyEnd,
 .frame {
   max-width: 82rem;
   margin-inline: auto;
@@ -215,6 +214,7 @@
   inset: 0;
 }
 .ring p {
+  text-align: center;
   position: absolute;
   inset: 0;
   display: grid;
@@ -237,14 +237,55 @@
   line-height: 1.05;
   white-space: nowrap;
 }
-.storyEnd {
-  padding-block: clamp(1.5rem, 5vw, 3.25rem);
+.cta {
+  background:
+    radial-gradient(ellipse at 68% 20%, #17435a, transparent 65%), #071529;
+  color: #eff6ff;
 }
-.storyEnd a {
-  color: #a4efda;
+.ctaFrame {
+  display: grid;
+  max-width: 82rem;
+  margin-inline: auto;
+  gap: clamp(1.2rem, 3vw, 2.5rem);
+  justify-items: center;
+  padding: clamp(2.75rem, 7vw, 6.5rem) clamp(1.1rem, 5vw, 4rem);
+  text-align: center;
 }
-.storyEnd details {
-  color: #c5d3e6;
+.ctaFrame h2 {
+  font-size: clamp(2rem, 4.8vw, 5rem);
+  font-weight: 740;
+  letter-spacing: -0.062em;
+  line-height: 1;
+  text-wrap: balance;
+}
+.ctaLink {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.75rem 1.1rem;
+  border-radius: 0.65rem;
+  background: #98f4dd;
+  color: #092c30;
+  font-size: 0.9rem;
+  font-weight: 750;
+}
+.ctaLink:hover {
+  background: #c0fbe9;
+}
+.ctaLink:focus-visible {
+  outline: 2px solid #d6ffef;
+  outline-offset: 4px;
+}
+.invite {
+  max-width: 82rem;
+  margin-inline: auto;
+  padding: 0.6rem clamp(1.1rem, 5vw, 4rem);
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+.invite details {
+  max-width: 32rem;
 }
 @media (min-width: 50rem) {
   .frame {

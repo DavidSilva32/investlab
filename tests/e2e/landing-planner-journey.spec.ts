@@ -170,3 +170,24 @@ test.describe("touch landing", () => {
     ).toHaveAttribute("href", "/entrar");
   });
 });
+
+test("serves both landing lessons, captions and covers to anonymous visitors", async ({
+  request,
+}) => {
+  for (const name of ["quanto-sobrou", "reserva-emergencia"]) {
+    const path = `/videos/${name}`;
+    const mp4 = await request.get(`${path}.mp4`, {
+      headers: { Range: "bytes=0-1023" },
+      maxRedirects: 0,
+    });
+    expect([200, 206]).toContain(mp4.status());
+    expect(mp4.headers()["content-type"]).toContain("video/mp4");
+    const vtt = await request.get(`${path}.pt-BR.vtt`, { maxRedirects: 0 });
+    expect(vtt.ok()).toBe(true);
+    expect(vtt.headers()["content-type"]).toContain("text/vtt");
+    expect(await vtt.text()).toMatch(/^WEBVTT/);
+    const poster = await request.get(`${path}.webp`, { maxRedirects: 0 });
+    expect(poster.ok()).toBe(true);
+    expect(poster.headers()["content-type"]).toContain("image/webp");
+  }
+});

@@ -147,19 +147,27 @@ describe("optimistic authentication proxy", () => {
   });
 });
 
-it("serves only the published demo media without making other videos public", () => {
+it("serves only the published landing media without making other videos public", () => {
   for (const file of [
     "visita-investlab.mp4",
     "visita-investlab.pt-BR.vtt",
     "visita-investlab.webp",
+    "quanto-sobrou.mp4",
+    "quanto-sobrou.pt-BR.vtt",
+    "quanto-sobrou.webp",
+    "reserva-emergencia.mp4",
+    "reserva-emergencia.pt-BR.vtt",
+    "reserva-emergencia.webp",
   ]) {
     expect(proxy(new NextRequest(`http://test/videos/${file}`)).status).toBe(
       200,
     );
   }
-  expect(
-    proxy(new NextRequest("http://test/videos/quanto-sobrou.mp4")).headers.get(
-      "location",
-    ),
-  ).toContain("/entrar");
+  for (const file of ["fixed_income.mp4", "quanto-sobrou-extra.mp4"]) {
+    expect(
+      proxy(new NextRequest(`http://test/videos/${file}`)).headers.get(
+        "location",
+      ),
+    ).toContain("/entrar");
+  }
 });

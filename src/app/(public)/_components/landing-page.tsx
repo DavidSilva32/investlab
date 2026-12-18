@@ -188,42 +188,44 @@ export function LandingPage() {
           <h2 id="investlab-story">Da sobra do mês ao próximo objetivo.</h2>
         </div>
         <ProductStory />
-        <div className={styles.storyEnd}>
-          <p className="mt-7">
-            <Link
-              href="/demonstracao#visita-financeira"
-              className="inline-flex min-h-11 items-center gap-2 rounded text-sm font-semibold text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4"
-            >
-              Explorar sem cadastro{" "}
-              <ArrowUpRight aria-hidden="true" className="size-4" />
-            </Link>
-          </p>
-          <details className="mt-4 max-w-lg text-sm text-muted-foreground">
-            <summary className="w-fit cursor-pointer rounded py-3 font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4">
-              Recebi um convite
-            </summary>
-            <p className="mt-1 leading-6">
-              Entre com o e-mail do convite. Depois, abra o link que o
-              planejador enviou para conferir o código.
-            </p>
-            <div className="flex flex-wrap gap-x-4">
-              <Link
-                href="/entrar"
-                className="inline-flex min-h-11 items-center rounded text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4"
-              >
-                Entrar na minha conta
-              </Link>
-              <Link
-                href="/privacidade-conta#compartilhamento-com-planejador"
-                className="inline-flex min-h-11 items-center rounded text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4"
-              >
-                Já entrei: abrir compartilhamento
-              </Link>
-            </div>
-          </details>
-        </div>
       </section>
       <LandingLearningSection />
+      <section className={styles.cta} aria-labelledby="investlab-final-cta">
+        <div className={styles.ctaFrame}>
+          <h2 id="investlab-final-cta">Veja com seus próprios olhos.</h2>
+          <Link
+            href="/demonstracao#visita-financeira"
+            className={styles.ctaLink}
+          >
+            Explorar sem cadastro <ArrowUpRight aria-hidden="true" size={18} />
+          </Link>
+        </div>
+      </section>
+      <div className={styles.invite}>
+        <details>
+          <summary className="w-fit cursor-pointer rounded py-3 font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4">
+            Recebi um convite
+          </summary>
+          <p className="mt-1 leading-6">
+            Entre com o e-mail do convite. Depois, abra o link que o planejador
+            enviou para conferir o código.
+          </p>
+          <div className="flex flex-wrap gap-x-4">
+            <Link
+              href="/entrar"
+              className="inline-flex min-h-11 items-center rounded text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4"
+            >
+              Entrar na minha conta
+            </Link>
+            <Link
+              href="/privacidade-conta#compartilhamento-com-planejador"
+              className="inline-flex min-h-11 items-center rounded text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4"
+            >
+              Já entrei: abrir compartilhamento
+            </Link>
+          </div>
+        </details>
+      </div>
     </main>
   );
 }
