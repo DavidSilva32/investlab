@@ -444,7 +444,9 @@ it("stores private follow-ups, archives an immutable copy, and rejects revoked a
     privateMeetingHistory: previous,
   });
   expect((await post(save)).status).toBe(200);
-  expect(update).toHaveBeenCalledWith({ privateNextAction: next });
+  expect(update).toHaveBeenCalledWith({
+    privateNextAction: { ...next, revision: expect.any(String) },
+  });
   expect((await post(archive)).status).toBe(200);
   expect(update).toHaveBeenLastCalledWith({
     privateMeetingHistory: [
@@ -463,4 +465,95 @@ it("stores private follow-ups, archives an immutable copy, and rejects revoked a
   });
   read(point);
   expect((await post(archive)).status).toBe(200);
+});
+
+it("validates three private actions, rejects stale or revoked writes, and preserves extras for old writers", async () => {
+  const secondary = {
+    text: "Separar extrato",
+    dueDate: "2026-12-19",
+    completed: false,
+    responsible: "client",
+  };
+  const next = {
+    text: "Revisar meta",
+    dueDate: null,
+    completed: false,
+    responsible: "planner",
+    additional: [secondary, { ...secondary, text: "Revisar orçamento" }],
+  };
+  const save = {
+    action: "save-next-actions",
+    id,
+    next,
+    expectedRevision: null,
+  };
+  const archive = {
+    action: "archive-meeting-summary",
+    id,
+    summary: "Revisão de dezembro",
+  };
+  const rev = "4da0f69d-c864-44ac-85d8-c2008de6af70";
+  m.withAuthorizedClient.mockResolvedValueOnce(null);
+  expect((await post(save)).status).toBe(404);
+  expect(
+    (
+      await post({
+        ...save,
+        next: { ...next, additional: [...next.additional, secondary] },
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    (await post({ ...save, next: { ...next, responsible: "nome real" } }))
+      .status,
+  ).toBe(400);
+
+  const noPrior = read(point);
+  expect((await post(save)).status).toBe(200);
+  expect(noPrior).toHaveBeenCalledWith({
+    privateNextAction: { ...next, revision: expect.any(String) },
+  });
+
+  const structured = { ...next, revision: rev };
+  const older = {
+    id: "old-meeting",
+    savedAt: "2026-11-01T00:00:00Z",
+    summary: "Revisão anterior",
+    nextAction: { text: "Ação antiga", completed: true, dueDate: null },
+  };
+  const update = read(point, true, null, {
+    privateNextAction: structured,
+    privateMeetingHistory: [older],
+  });
+  expect((await post(save)).status).toBe(409);
+  expect(update).not.toHaveBeenCalled();
+  const success = await post({ ...save, expectedRevision: rev });
+  expect(success.status).toBe(200);
+  expect((await success.json()).revision).toEqual(expect.any(String));
+  expect(update).toHaveBeenCalledWith({
+    privateNextAction: { ...next, revision: expect.any(String) },
+  });
+  const oldSave = { text: "Texto atualizado", dueDate: null, completed: true };
+  expect(
+    (await post({ action: "save-next-action", id, next: oldSave })).status,
+  ).toBe(200);
+  expect(update).toHaveBeenCalledWith({
+    privateNextAction: {
+      ...structured,
+      ...oldSave,
+      revision: expect.any(String),
+    },
+  });
+  expect((await post(archive)).status).toBe(200);
+  expect(update).toHaveBeenLastCalledWith({
+    privateMeetingHistory: [
+      {
+        id: expect.any(String),
+        savedAt: expect.any(String),
+        summary: archive.summary,
+        nextAction: structured,
+      },
+      older,
+    ],
+  });
 });

@@ -59,10 +59,17 @@ export function compareContributionTarget(
   };
 }
 
-export type PlannerNextAction = {
+export const plannerActionRoles = ["planner", "client", "both"] as const;
+export type PlannerActionRole = (typeof plannerActionRoles)[number];
+export type PlannerActionItem = {
   text: string;
   dueDate: string | null;
   completed: boolean;
+  responsible?: PlannerActionRole | null;
+};
+export type PlannerNextAction = PlannerActionItem & {
+  additional?: PlannerActionItem[];
+  revision?: string;
 };
 export type PlannerMeetingRecord = {
   id: string;
