@@ -1,118 +1,86 @@
 "use client";
 
+import Image from "next/image";
+import { Play } from "lucide-react";
 import { useRef, useState } from "react";
-import { ChevronDown, CirclePlay } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
 
 export function LandingDemoVideo() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [started, setStarted] = useState(false);
-  const [summary, setSummary] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
 
-  function showTextAlternative() {
-    setUnavailable(true);
-    setSummary(true);
-  }
-
   function play() {
-    // The Play button only exists beside the mounted video.
-    const video = videoRef.current!;
-    void video
-      .play()
-      .then(() => video.focus())
-      .catch(showTextAlternative);
+    const video = videoRef.current;
+    if (!video) return;
+    setStarted(true);
+    void video.play().catch(() => setUnavailable(true));
   }
 
   return (
-    <section
-      aria-labelledby="landing-demo-title"
-      className="min-w-0 overflow-hidden rounded-2xl border border-primary/15 bg-card shadow-xl shadow-primary/10"
-    >
-      <h2 id="landing-demo-title" className="sr-only">
-        Veja o InvestLab em funcionamento
-      </h2>
-      <div className="relative aspect-video bg-black">
-        <video
-          ref={videoRef}
-          tabIndex={started ? 0 : -1}
-          aria-label="Demonstração em vídeo do InvestLab"
-          className="block size-full"
-          controls={started}
-          playsInline
-          preload="none"
-          poster="/videos/visita-investlab.webp"
-          onPlay={() => setStarted(true)}
-          onError={showTextAlternative}
-        >
-          <source
-            src="/videos/visita-investlab.mp4"
-            type="video/mp4"
-            onError={showTextAlternative}
-          />
-          <track
-            kind="captions"
-            src="/videos/visita-investlab.pt-BR.vtt"
-            srcLang="pt-BR"
-            label="Português (Brasil)"
-          />
-        </video>
-        {!started && !unavailable ? (
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={play}
-            className="absolute inset-0 size-full flex-col justify-center gap-2 rounded-none bg-black/45 text-white hover:bg-black/55 hover:text-white focus-visible:ring-inset"
+    <figure className="min-w-0 overflow-hidden rounded-2xl border border-white/20 bg-[#0d2036] shadow-2xl">
+      <div className="relative aspect-video bg-[#0c1b2c]">
+        {!unavailable ? (
+          <video
+            ref={videoRef}
+            aria-label="Visita em vídeo pelo painel do InvestLab"
+            aria-hidden={!started}
+            tabIndex={started ? 0 : -1}
+            className={
+              started
+                ? "block size-full object-contain focus-visible:outline-white"
+                : "invisible block size-full"
+            }
+            controls={started}
+            muted
+            playsInline
+            preload="none"
+            poster="/videos/visita-investlab.webp"
+            onError={() => setUnavailable(true)}
+            onPlaying={() => videoRef.current?.focus()}
           >
-            <CirclePlay
-              aria-hidden="true"
-              className="size-14 drop-shadow sm:size-16"
+            <source
+              src="/videos/visita-investlab.mp4"
+              type="video/mp4"
+              onError={() => setUnavailable(true)}
             />
-            Ver o InvestLab em 1 minuto
-          </Button>
+            <track
+              kind="captions"
+              src="/videos/visita-investlab.pt-BR.vtt"
+              srcLang="pt-BR"
+              label="Português (Brasil)"
+              default
+            />
+          </video>
+        ) : null}
+        {!started || unavailable ? (
+          <Image
+            alt="Painel do InvestLab com entradas, saídas e resultado do mês"
+            className="object-contain"
+            fill
+            loading="eager"
+            fetchPriority="high"
+            unoptimized
+            sizes="(min-width: 992px) 52vw, 96vw"
+            src="/videos/visita-investlab.webp"
+          />
         ) : null}
       </div>
-      <div className="px-4 py-1 sm:px-5">
-        {unavailable ? (
-          <p role="status" className="pt-3 text-sm">
-            O vídeo não carregou. Você pode ler o resumo ou testar sem cadastro.
-          </p>
-        ) : null}
-        <Collapsible open={summary} onOpenChange={setSummary}>
-          <CollapsibleTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              className="group min-h-11 justify-start px-0"
-            >
-              Ler resumo do vídeo
-              <ChevronDown
-                aria-hidden="true"
-                className="size-4 transition group-data-[state=open]:rotate-180"
-              />
-            </Button>
-          </CollapsibleTrigger>
-          <CollapsibleContent className="space-y-2 pb-4 text-sm">
-            <p>
-              No <strong>Painel</strong>, veja quanto entrou, quanto saiu e
-              quanto sobrou nos seus registros.
-            </p>
-            <p>
-              Em <strong>Finanças</strong>, registre uma compra e confira o que
-              mudou no mês.
-            </p>
-            <p>
-              Na demonstração, você pode explorar sem criar conta ou conectar um
-              banco.
-            </p>
-          </CollapsibleContent>
-        </Collapsible>
-      </div>
-    </section>
+      <figcaption className="flex min-h-14 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 text-sm font-medium text-[#d6e6fc]">
+        <span>InvestLab por dentro</span>
+        {!started && !unavailable ? (
+          <button
+            type="button"
+            onClick={play}
+            className="inline-flex min-h-9 items-center gap-2 rounded-md px-2 font-semibold text-[#9af0d6] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            <Play aria-hidden="true" className="size-4" /> Ver vídeo de 35 s
+          </button>
+        ) : unavailable ? (
+          <span role="status">Vídeo indisponível. Veja o painel acima.</span>
+        ) : (
+          <span>35 s · com legendas</span>
+        )}
+      </figcaption>
+    </figure>
   );
 }

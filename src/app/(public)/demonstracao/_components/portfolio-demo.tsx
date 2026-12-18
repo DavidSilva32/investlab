@@ -28,29 +28,29 @@ const allocationOptions = [
   {
     id: "fixed_income",
     label: "Renda fixa",
-    positionName: "CDB de exemplo",
-    institution: "Banco Aurora",
+    positionName: "CDB",
+    institution: "Banco A",
     color: getStrategyAssetClassColor("fixed_income"),
   },
   {
     id: "international_etfs",
     label: "ETFs internacionais",
-    positionName: "ETF de exemplo",
-    institution: "Corretora Horizonte",
+    positionName: "ETF",
+    institution: "Corretora B",
     color: getStrategyAssetClassColor("international_etfs"),
   },
   {
     id: "fiis",
     label: "Fundos imobiliários (FIIs)",
-    positionName: "Fundo imobiliário de exemplo",
-    institution: "Corretora Horizonte",
+    positionName: "Fundo imobiliário",
+    institution: "Corretora B",
     color: getStrategyAssetClassColor("fiis"),
   },
   {
     id: "unassigned",
     label: "Sem destino",
-    positionName: "Saldo de exemplo",
-    institution: "Banco Aurora",
+    positionName: "Saldo em conta",
+    institution: "Banco A",
     color: "var(--destination-unassigned)",
   },
 ] as const;
@@ -67,13 +67,13 @@ const initialAllocationValues: AllocationValues = {
 
 const objectives = [
   {
-    name: "Reserva de exemplo",
+    name: "Reserva de emergência",
     current: "R$ 12.600,00",
     target: "R$ 18.000,00",
     progress: 70,
   },
   {
-    name: "Objetivo pessoal de exemplo",
+    name: "Objetivo pessoal",
     current: "R$ 7.500,00",
     target: "R$ 15.000,00",
     progress: 50,
@@ -165,7 +165,7 @@ function AllocationPanel({
         <CardHeader>
           <CardTitle className="text-base">Composição conhecida</CardTitle>
           <p className="text-sm text-muted-foreground">
-            Total do exemplo: {formatSampleCurrency(total)}
+            Total: {formatSampleCurrency(total)}
           </p>
         </CardHeader>
         <CardContent>
@@ -173,7 +173,7 @@ function AllocationPanel({
             config={allocationConfig}
             className="mx-auto h-52 max-w-64"
             role="img"
-            aria-label={`Composição fictícia da carteira: ${chartDescription}`}
+            aria-label={`Composição da carteira: ${chartDescription}`}
           >
             <PieChart>
               <ChartTooltip
@@ -197,7 +197,7 @@ function AllocationPanel({
               </Pie>
             </PieChart>
           </ChartContainer>
-          <ul className="mt-2 space-y-3" aria-label="Composição do exemplo">
+          <ul className="mt-2 space-y-3" aria-label="Classes da carteira">
             {allocation.map((item) => (
               <li key={item.id} className="flex items-center gap-3 text-sm">
                 <span
@@ -219,7 +219,7 @@ function AllocationPanel({
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Posições de exemplo</CardTitle>
+          <CardTitle className="text-base">Posições</CardTitle>
           <p className="text-sm text-muted-foreground">
             Veja como valores, classes e instituições aparecem juntos.
           </p>
@@ -246,7 +246,6 @@ function AllocationPanel({
                     </p>
                     <p className="mt-1 text-sm tabular-nums text-muted-foreground">
                       {formatSamplePercentage(position.percentage)} do total
-                      fictício
                     </p>
                   </div>
                 </li>
@@ -254,7 +253,7 @@ function AllocationPanel({
             </ul>
           ) : (
             <p className="rounded-xl border border-dashed border-border p-5 text-sm text-muted-foreground">
-              Ajuste um valor para explorar a composição do exemplo.
+              Ajuste um valor para explorar a composição.
             </p>
           )}
         </CardContent>
@@ -267,8 +266,7 @@ function AllocationPanel({
               Experimente a composição
             </CardTitle>
             <p className="mt-1 text-sm text-muted-foreground">
-              Arraste os controles. O cenário é fictício e não sugere uma
-              carteira.
+              Arraste os controles para mudar a distribuição.
             </p>
           </div>
           <Button
@@ -282,7 +280,7 @@ function AllocationPanel({
             className="min-h-10 shrink-0"
           >
             <RotateCcw aria-hidden="true" />
-            Restaurar exemplo
+            Restaurar valores iniciais
           </Button>
         </CardHeader>
         <CardContent className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
@@ -305,7 +303,7 @@ function AllocationPanel({
                 </span>
               </div>
               <Slider
-                aria-label={`${item.label} no cenário fictício`}
+                aria-label={`${item.label} na carteira`}
                 aria-valuetext={formatSampleCurrency(item.value)}
                 min={0}
                 max={50000}
@@ -344,10 +342,7 @@ function ObjectivesPanel() {
             Acompanhe o valor associado a cada objetivo e mantenha visível o que
             você está planejando.
           </p>
-          <p>
-            O progresso mostra apenas os valores deste exemplo. Não representa
-            prazo, rentabilidade ou sugestão de aporte.
-          </p>
+          <p>Os valores não indicam prazo, rendimento ou aporte recomendado.</p>
         </CardContent>
       </Card>
       <div className="space-y-4">
@@ -360,11 +355,11 @@ function ObjectivesPanel() {
                     {objective.name}
                   </h3>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Valor atual do exemplo
+                    Valor atual
                   </p>
                 </div>
                 <span className="rounded-full border border-border bg-muted px-3 py-1 text-sm font-medium text-foreground">
-                  {objective.progress}% do valor-alvo fictício
+                  {objective.progress}% do valor-alvo
                 </span>
               </div>
               <div className="mt-5 flex items-end justify-between gap-3 text-sm">
@@ -376,7 +371,7 @@ function ObjectivesPanel() {
                 </span>
               </div>
               <Progress
-                aria-label={"Progresso fictício de " + objective.name}
+                aria-label={"Progresso de " + objective.name}
                 value={objective.progress}
                 className="mt-3"
               />
@@ -407,13 +402,13 @@ function StrategyPanel() {
         <CardContent>
           <div className="rounded-xl border border-border bg-muted/40 p-4">
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Demonstração
+              Estratégia
             </p>
             <p className="mt-1 font-semibold text-foreground">
-              Percentuais fictícios escolhidos pela pessoa
+              Percentuais por classe
             </p>
             <p className="mt-1 text-xs leading-5 text-muted-foreground">
-              Este cenário não é uma sugestão nem um modelo de carteira.
+              Não é recomendação de investimento.
             </p>
           </div>
           <Button asChild variant="outline" className="mt-5 w-full">
@@ -426,10 +421,10 @@ function StrategyPanel() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">
-            Distribuição ilustrativa da estratégia
+            Distribuição da estratégia
           </CardTitle>
           <p className="text-sm text-muted-foreground">
-            Um exemplo de como percentuais por classe podem ser apresentados.
+            Compare o peso de cada classe na estratégia.
           </p>
         </CardHeader>
         <CardContent>
@@ -437,7 +432,7 @@ function StrategyPanel() {
             config={strategyConfig}
             className="mx-auto h-56 max-w-64"
             role="img"
-            aria-label="Estratégia fictícia definida pela pessoa: renda fixa 35%, ações e BDRs 25%, ETFs internacionais 25%, fundos imobiliários 15%"
+            aria-label="Distribuição da estratégia: renda fixa 35%, ações e BDRs 25%, ETFs internacionais 25%, fundos imobiliários 15%"
           >
             <PieChart>
               <ChartTooltip
@@ -510,9 +505,8 @@ export function PortfolioDemo() {
             className="mt-0.5 size-5 shrink-0 text-primary"
           />
           <span>
-            <strong>Explore com dados fictícios.</strong> Ajuste os valores para
-            ver as posições e a composição responderem. Nada aqui consulta ou
-            altera uma conta real; o exemplo não é recomendação nem projeção.
+            Ajuste os valores e veja a composição responder. Não é recomendação
+            de investimento.
           </span>
         </p>
       </div>

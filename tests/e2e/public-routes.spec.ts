@@ -51,39 +51,27 @@ for (const width of [320, 390, 768, 1440]) {
     await page.goto("/apresentacao");
 
     await expect(
-      page.getByRole("heading", {
-        name: "Veja o que mudou nas finanças. Combine o próximo passo.",
-      }),
-    ).toBeVisible();
-    const review = page.getByRole("region", { name: "Revisão de novembro" });
-    await expect(review.getByText("Revisão fictícia")).toBeVisible();
-    await expect(
-      review.getByRole("heading", { name: "Próximo passo" }),
+      page.getByRole("heading", { name: /Veja seu dinheiro/ }),
     ).toBeVisible();
     await expect(
-      page.getByRole("link", { name: "Organizar minhas finanças" }),
+      page.getByRole("link", { name: "Experimentar", exact: true }),
     ).toHaveAttribute("href", "/demonstracao#visita-financeira");
-    const preview = page.getByRole("region", {
-      name: "Prévia fictícia da vida financeira no InvestLab",
-    });
-    await expect(preview.getByText("Sobra registrada no mês")).toBeVisible();
-    await expect(preview.getByText("R$ 800")).toBeVisible();
     await expect(
-      preview.getByText("O que ainda falta pagar não entra nessa sobra."),
+      page.getByRole("button", { name: "Ver vídeo de 35 s" }),
     ).toBeVisible();
-    await expect(preview.getByText("75% da meta")).toBeVisible();
+    await expect(page.locator("main textarea")).toHaveCount(0);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);
 
     await page.getByRole("button", { name: "Rejeitar" }).click();
-    const demo = page.getByRole("link", { name: "Ver demonstração" });
+    const demo = page.getByRole("link", { name: "Sou planejador financeiro" });
     await demo.focus();
     await expect(demo).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/demonstracao#mesa-do-planejador$/);
     await expect(
-      page.getByRole("heading", { name: "Prepare uma reunião de exemplo" }),
+      page.getByRole("heading", { name: "Prepare uma reunião" }),
     ).toBeVisible();
   });
 }
@@ -93,7 +81,7 @@ test("the personal path opens the interactive example directly", async ({
 }) => {
   await page.goto("/apresentacao");
   await page.getByRole("button", { name: "Rejeitar", exact: true }).click();
-  await page.getByRole("link", { name: "Organizar minhas finanças" }).click();
+  await page.getByRole("link", { name: "Experimentar", exact: true }).click();
   await expect(page).toHaveURL(/\/demonstracao#visita-financeira$/);
   await expect(
     page.locator("#visita-financeira").getByRole("heading", {
@@ -106,16 +94,9 @@ test("the landing only advertises the available beta and links to its registrati
   page,
 }) => {
   await page.goto("/apresentacao");
-  const access = page.getByRole("region", {
-    name: "Comece pelo período beta.",
-  });
-  await expect(access.getByText("Beta gratuito")).toBeVisible();
-  await expect(
-    access.getByText("A assinatura paga ainda não está disponível."),
-  ).toBeVisible();
-  await expect(access.getByText("R$ 19,90")).toHaveCount(0);
+  await expect(page.getByText("R$ 19,90")).toHaveCount(0);
   await page.getByRole("button", { name: "Rejeitar" }).click();
-  await access.getByRole("link", { name: "Criar conta beta gratuita" }).click();
+  await page.getByRole("link", { name: "Criar conta", exact: true }).click();
   await expect(page).toHaveURL(/\/cadastro$/);
   await expect(page.getByText("Acesso beta gratuito")).toBeVisible();
 });
@@ -134,9 +115,7 @@ test("a mobile visitor can finish the fictional tour without signing in", async 
     .getByRole("button", { name: "Onde está a maior parte da minha carteira?" })
     .click();
   await expect(page.getByText(/40% dos R\$ 46\.000/)).toBeVisible();
-  await page
-    .getByRole("link", { name: "Explorar a carteira de exemplo" })
-    .click();
+  await page.getByRole("link", { name: "Explorar a carteira" }).click();
   await expect(page).toHaveURL(/\/demonstracao#explorar-demonstracao$/);
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
@@ -173,7 +152,7 @@ test.describe("mobile touch", () => {
       banner.getByRole("link", { name: "Leia a Política de Cookies" }),
     ).toBeVisible();
 
-    await page.getByRole("link", { name: "Ver demonstração" }).tap();
+    await page.getByRole("link", { name: "Sou planejador financeiro" }).tap();
     await expect(page).toHaveURL(/\/demonstracao#mesa-do-planejador$/);
     await expect(banner).toBeVisible();
     await reject.tap();

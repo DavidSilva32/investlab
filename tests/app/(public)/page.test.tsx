@@ -41,7 +41,7 @@ describe("public home route", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: "Veja o que mudou nas finanças. Combine o próximo passo.",
+        name: /Veja seu dinheiro.*Planeje o próximo passo/,
       }),
     ).toBeTruthy();
   });

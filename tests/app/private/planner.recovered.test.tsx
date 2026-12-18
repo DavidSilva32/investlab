@@ -552,17 +552,38 @@ describe("Área do Planejador", () => {
 });
 
 describe("fictitious public demo", () => {
+  afterEach(() => localStorage.removeItem("investlab:planner-demo:v1"));
+
   it("shows a comparable synthetic change and permits reviewing and editing", async () => {
     const user = userEvent.setup();
     render(<PlannerDemo />);
     expect(screen.getByText("R$ 2.550,00")).toBeTruthy();
-    await user.click(button("Gerar resumo de exemplo"));
-    const draft = screen.getByLabelText(
-      "Resumo para revisar",
-    ) as HTMLTextAreaElement;
-    expect(draft.value).toContain("Extrato fictício");
+    await user.click(button("Gerar resumo"));
+    const draft = screen.getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Resumo para revisar",
+    });
+    const original = draft.value;
+    expect(original).toContain("Fontes da posição atual: Extrato (30/11/2026)");
+    expect(original).toContain("Não separa aportes de rendimento.");
+
     await user.type(draft, " final");
-    expect(draft.value).toContain(" final");
+    expect(draft.value).toBe(original + " final");
+    await user.click(button("Salvar resumo"));
+    expect(screen.getByRole("status").textContent).toContain(
+      "Resumo salvo neste navegador",
+    );
+
+    await user.click(button("Restaurar original"));
+    const dialog = screen.getByRole("alertdialog", {
+      name: "Restaurar o resumo original?",
+    });
+    await user.click(
+      within(dialog).getByRole("button", { name: "Restaurar texto" }),
+    );
+    expect(draft.value).toBe(original);
+
+    await user.click(button("Voltar ao último salvo"));
+    expect(draft.value).toBe(original + " final");
   });
 });
 
