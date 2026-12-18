@@ -43,8 +43,8 @@ test("cookie preferences remain accessible after an accept or reject choice", as
   ).toBeHidden();
 });
 
-for (const width of [320, 390, 1440]) {
-  test(`visitors can read the financial landing and open the demo at ${width}px`, async ({
+for (const width of [320, 390, 768, 1440]) {
+  test(`visitors can read the landing and open the planner demo at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 850 });
@@ -52,9 +52,17 @@ for (const width of [320, 390, 1440]) {
 
     await expect(
       page.getByRole("heading", {
-        name: "Entenda para onde foi seu dinheiro e quanto sobrou no mês.",
+        name: "Veja o que mudou nas finanças. Combine o próximo passo.",
       }),
     ).toBeVisible();
+    const review = page.getByRole("region", { name: "Revisão de novembro" });
+    await expect(review.getByText("Revisão fictícia")).toBeVisible();
+    await expect(
+      review.getByRole("heading", { name: "Próximo passo" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Organizar minhas finanças" }),
+    ).toHaveAttribute("href", "/demonstracao#visita-financeira");
     const preview = page.getByRole("region", {
       name: "Prévia fictícia da vida financeira no InvestLab",
     });
@@ -69,14 +77,30 @@ for (const width of [320, 390, 1440]) {
     ).toBeLessThanOrEqual(width);
 
     await page.getByRole("button", { name: "Rejeitar" }).click();
-    const demo = page.getByRole("link", { name: "Testar sem cadastro" });
+    const demo = page.getByRole("link", { name: "Ver demonstração" });
     await demo.focus();
     await expect(demo).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/demonstracao$/);
-    await expect(page.getByRole("tab", { name: "Posições" })).toBeVisible();
+    await expect(page).toHaveURL(/\/demonstracao#mesa-do-planejador$/);
+    await expect(
+      page.getByRole("heading", { name: "Prepare uma reunião de exemplo" }),
+    ).toBeVisible();
   });
 }
+
+test("the personal path opens the interactive example directly", async ({
+  page,
+}) => {
+  await page.goto("/apresentacao");
+  await page.getByRole("button", { name: "Rejeitar", exact: true }).click();
+  await page.getByRole("link", { name: "Organizar minhas finanças" }).click();
+  await expect(page).toHaveURL(/\/demonstracao#visita-financeira$/);
+  await expect(
+    page.locator("#visita-financeira").getByRole("heading", {
+      name: "Do mês à carteira, em três passos",
+    }),
+  ).toBeInViewport();
+});
 
 test("the landing only advertises the available beta and links to its registration", async ({
   page,
@@ -149,10 +173,32 @@ test.describe("mobile touch", () => {
       banner.getByRole("link", { name: "Leia a Política de Cookies" }),
     ).toBeVisible();
 
-    await page.getByRole("link", { name: "Testar sem cadastro" }).tap();
-    await expect(page).toHaveURL(/\/demonstracao$/);
+    await page.getByRole("link", { name: "Ver demonstração" }).tap();
+    await expect(page).toHaveURL(/\/demonstracao#mesa-do-planejador$/);
     await expect(banner).toBeVisible();
     await reject.tap();
     await expect(banner).toBeHidden();
   });
+});
+
+test("the invitation path explains both steps without an invitation code in the URL", async ({
+  page,
+}) => {
+  await page.goto("/apresentacao");
+  const disclosure = page.getByText("Recebi um convite", { exact: true });
+  await expect(
+    page.getByRole("link", { name: "Entrar na minha conta" }),
+  ).toBeHidden();
+  await disclosure.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/Entre com o e-mail do convite/)).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Entrar na minha conta" }),
+  ).toHaveAttribute("href", "/entrar");
+  await expect(
+    page.getByRole("link", { name: "Já entrei: abrir compartilhamento" }),
+  ).toHaveAttribute(
+    "href",
+    "/privacidade-conta#compartilhamento-com-planejador",
+  );
 });
