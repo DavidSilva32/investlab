@@ -105,8 +105,11 @@ for (const width of [320, 1440]) {
       await expect(
         page.getByText("Veja como funciona · Valores ilustrativos"),
       ).toBeVisible();
-      await expect(page.getByText("70% da meta")).toBeVisible();
-      const bar = page.locator("#beneficios [style]").first();
+      await expect(page.getByText("70%", { exact: true })).toBeVisible();
+      const bar = page
+        .getByRole("article", { name: "Enxergue sua carteira" })
+        .locator("figure > div")
+        .first();
       await expect(bar).toHaveCSS("animation-name", "none");
       const lessons = page.locator("#aprender video");
       await expect(lessons).toHaveCount(2);
@@ -121,3 +124,49 @@ for (const width of [320, 1440]) {
     }
   });
 }
+
+test("explains the month by keyboard and animates the chart only during scrolling", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  const breakdown = page.getByText("Como chegamos a esse valor");
+  await breakdown.focus();
+  await expect(breakdown).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByText(/É o resultado dos registros do mês/),
+  ).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByText(/É o resultado dos registros do mês/),
+  ).toBeHidden();
+  const stack = page
+    .getByRole("article", { name: "Enxergue sua carteira" })
+    .locator("figure > div")
+    .first();
+  await stack.scrollIntoViewIfNeeded();
+  await expect(stack).toHaveCSS("animation-timeline", "view()");
+});
+
+test.describe("touch landing", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+
+  test("reveals the cash calculation and keeps the invitation instructions reachable", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByText("Como chegamos a esse valor").tap();
+    await expect(
+      page.getByText(/É o resultado dos registros do mês/),
+    ).toBeVisible();
+    await page.getByText("Recebi um convite").tap();
+    await expect(
+      page.getByRole("link", { name: "Entrar na minha conta" }),
+    ).toHaveAttribute("href", "/entrar");
+  });
+});

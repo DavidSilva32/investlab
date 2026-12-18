@@ -23,6 +23,8 @@ it("tells a single short product story using labeled example charts without pret
   expect(screen.queryByRole("tab")).toBeNull();
   expect(screen.getAllByText(/Valores ilustrativos/)).toHaveLength(1);
   expect(screen.getByText("R$ 800")).toBeTruthy();
+  expect(screen.getByText("Como chegamos a esse valor")).toBeTruthy();
+  expect(screen.getByText("Recebi um convite")).toBeTruthy();
   expect(screen.getByText("R$ 46.000")).toBeTruthy();
-  expect(screen.getByText("70% da meta")).toBeTruthy();
+  expect(screen.getByText("70%")).toBeTruthy();
 });

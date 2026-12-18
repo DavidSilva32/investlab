@@ -1,0 +1,294 @@
+.story {
+  background: #071529;
+  color: #eff6ff;
+}
+.storyIntro,
+.storyEnd,
+.frame {
+  max-width: 82rem;
+  margin-inline: auto;
+  padding-inline: clamp(1.1rem, 5vw, 4rem);
+}
+.storyIntro {
+  padding-block: clamp(2.75rem, 8vw, 7rem) clamp(2rem, 5vw, 4rem);
+}
+.storyIntro p {
+  margin-bottom: 0.8rem;
+  color: #91c7bd;
+  font-size: 0.77rem;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+}
+.storyIntro h2,
+.copy h3 {
+  font-size: clamp(2.35rem, 6.25vw, 6.5rem);
+  font-weight: 740;
+  letter-spacing: -0.067em;
+  line-height: 0.98;
+  text-wrap: balance;
+}
+.storyIntro h2 {
+  max-width: 15ch;
+}
+.scene {
+  isolation: isolate;
+}
+.month {
+  background:
+    radial-gradient(ellipse at 80% 35%, #d7fff3, transparent 55%), #b3f1de;
+  color: #093832;
+}
+.portfolio {
+  background:
+    radial-gradient(ellipse at 75% 20%, #254572, transparent 60%), #101d3b;
+  color: #f0f5ff;
+}
+.goal {
+  background:
+    radial-gradient(ellipse at 75% 50%, #fff0d4, transparent 55%), #f9cf92;
+  color: #492c21;
+}
+.frame {
+  display: grid;
+  align-items: center;
+  gap: clamp(1.5rem, 5vw, 5rem);
+  padding-block: clamp(3.5rem, 9vw, 8rem);
+}
+.copy {
+  min-width: 0;
+}
+.kicker {
+  margin-bottom: 1.1rem;
+  font-size: 0.75rem;
+  font-weight: 720;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+.copy > p:last-child {
+  margin-top: 1.15rem;
+  font-size: clamp(1rem, 1.8vw, 1.4rem);
+}
+.flow,
+.composition,
+.goalArt {
+  min-width: 0;
+}
+.flow {
+  padding: clamp(1rem, 3vw, 2.2rem);
+  border: 1px solid #4eac97;
+  border-radius: 1.6rem;
+  background: #eefff5;
+  box-shadow: 0 1.3rem 4rem #14584325;
+}
+.flow figcaption,
+.composition figcaption {
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+.flowBody {
+  display: grid;
+  min-height: 9rem;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: clamp(0.25rem, 1vw, 0.8rem);
+}
+.flowArt {
+  width: 100%;
+  height: 8rem;
+  overflow: visible;
+}
+.flowIn span,
+.flowOut span,
+.flowIn strong,
+.flowOut strong {
+  display: block;
+}
+.flowIn span,
+.flowOut span {
+  font-size: 0.75rem;
+}
+.flowIn strong,
+.flowOut strong {
+  font-size: clamp(0.875rem, 2.2vw, 1.65rem);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.flowOut {
+  display: grid;
+  min-height: 7.5rem;
+  align-content: space-between;
+  text-align: right;
+}
+.flowOut .leftover {
+  color: #06725c;
+}
+.explain {
+  border-top: 1px solid #add1c7;
+}
+.explain summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+.explain summary::-webkit-details-marker {
+  display: none;
+}
+.explain summary:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+.explain[open] summary svg {
+  transform: rotate(180deg);
+}
+.explain p {
+  font-size: 0.85rem;
+  line-height: 1.55;
+}
+.composition {
+  padding-block: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+.bigValue {
+  margin: 0.35rem 0 1.25rem;
+  font-size: clamp(2.75rem, 7.7vw, 7rem);
+  font-weight: 740;
+  letter-spacing: -0.075em;
+  line-height: 1;
+  white-space: nowrap;
+}
+.stack {
+  display: flex;
+  height: clamp(2.6rem, 7vw, 5.25rem);
+  gap: 0.28rem;
+  overflow: hidden;
+  border-radius: 0.9rem;
+}
+.assetList {
+  display: grid;
+  margin-top: 1.05rem;
+  gap: 0.55rem;
+}
+.assetList div,
+.assetList dt {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.assetList div {
+  justify-content: space-between;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid #ffffff30;
+}
+.assetList dt {
+  font-size: 0.86rem;
+}
+.assetList dt span {
+  width: 0.54rem;
+  height: 0.54rem;
+  flex: none;
+  border-radius: 50%;
+}
+.assetList dd {
+  font-weight: 700;
+}
+.goalArt {
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.ring {
+  position: relative;
+  width: min(100%, clamp(11rem, 23vw, 21rem));
+  aspect-ratio: 1;
+  color: #754427;
+}
+.ring svg {
+  position: absolute;
+  inset: 0;
+}
+.ring p {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  color: #492c21;
+  line-height: 1;
+}
+.ring p strong {
+  font-size: clamp(3rem, 7vw, 6rem);
+  letter-spacing: -0.07em;
+}
+.goalName {
+  margin-bottom: 0.4rem;
+  font-weight: 680;
+}
+.goalValue {
+  font-size: clamp(1.75rem, 4vw, 3.35rem);
+  font-weight: 740;
+  letter-spacing: -0.055em;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+.storyEnd {
+  padding-block: clamp(1.5rem, 5vw, 3.25rem);
+}
+.storyEnd a {
+  color: #a4efda;
+}
+.storyEnd details {
+  color: #c5d3e6;
+}
+@media (min-width: 50rem) {
+  .frame {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  }
+  .goalArt {
+    grid-template-columns: minmax(9rem, 1fr) auto;
+    align-items: center;
+    justify-items: start;
+    text-align: left;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .flowBand {
+      animation: reveal-flow linear both;
+      animation-timeline: view();
+      animation-range: entry 2% cover 38%;
+    }
+    .stack {
+      animation: reveal-flow linear both;
+      animation-timeline: view();
+      animation-range: entry 2% cover 40%;
+    }
+    .ringFill {
+      animation: complete-reserve linear both;
+      animation-timeline: view();
+      animation-range: entry 4% cover 44%;
+    }
+  }
+}
+@keyframes reveal-flow {
+  from {
+    clip-path: inset(0 94% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes complete-reserve {
+  from {
+    stroke-dasharray: 0 100;
+  }
+  to {
+    stroke-dasharray: 70 100;
+  }
+}
