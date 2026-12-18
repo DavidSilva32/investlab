@@ -1,3 +1,5 @@
+import Image from "next/image";
+import Link from "next/link";
 import {
   ChartNoAxesCombined,
   CircleHelp,
@@ -65,6 +67,63 @@ export function LandingPage() {
             </p>
           </div>
           <LandingProductPreview />
+          <section
+            aria-labelledby="landing-demo-captures-heading"
+            className="mx-auto mt-8 max-w-6xl"
+          >
+            <h3
+              id="landing-demo-captures-heading"
+              className="text-xl font-semibold text-foreground"
+            >
+              Duas cenas da demonstração
+            </h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Capturas do InvestLab com dados fictícios.
+            </p>
+            <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,0.38fr)_minmax(0,1fr)]">
+              <figure className="min-w-0 rounded-2xl border border-border bg-card p-3 sm:p-4">
+                <Image
+                  src="/images/demo/meu-mes.webp"
+                  alt="Visita guiada no celular: entram R$ 5.000, saem R$ 4.300 e sobram R$ 700 após uma compra de exemplo."
+                  width={716}
+                  height={1232}
+                  className="mx-auto h-auto w-full max-w-sm rounded-xl border border-border"
+                  unoptimized
+                />
+                <figcaption className="mt-3">
+                  <Link
+                    href="/demonstracao#visita-financeira"
+                    className="inline-flex min-h-11 items-center rounded-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    Testar a visão do mês
+                  </Link>
+                </figcaption>
+              </figure>
+
+              <figure className="min-w-0 rounded-2xl border border-border bg-card p-3 sm:p-4">
+                <Image
+                  src="/images/demo/revisao-planejador.webp"
+                  alt="Revisão fictícia no desktop: saldo variou R$ 2.550, a meta é a reserva de emergência e o próximo passo é conferir os aportes."
+                  width={1216}
+                  height={717}
+                  className="hidden h-auto w-full rounded-xl border border-border md:block"
+                  unoptimized
+                />
+                <figcaption className="md:mt-3">
+                  <p className="text-sm text-muted-foreground">
+                    Veja o que mudou na carteira, a meta da cliente e o
+                    combinado para a próxima reunião.
+                  </p>
+                  <Link
+                    href="/demonstracao#mesa-do-planejador"
+                    className="inline-flex min-h-11 items-center rounded-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    Testar a revisão do planejador
+                  </Link>
+                </figcaption>
+              </figure>
+            </div>
+          </section>
         </div>
       </section>
 
