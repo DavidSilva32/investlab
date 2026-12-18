@@ -418,6 +418,41 @@ describe("ManualPositionManager", () => {
     ).toBe(`/carteira?view=positions&position=${id}`);
   });
 
+  it.each([
+    ["nulo", null],
+    ["texto", "posição salva"],
+    ["sem objeto da posição", { id: "00000000-0000-4000-8000-000000000735" }],
+    ["posição nula", { position: null }],
+    ["sem identificador", { position: { product: "CDB" } }],
+    ["identificador numérico", { position: { id: 123 } }],
+    ["identificador inválido", { position: { id: "não é uuid" } }],
+  ])(
+    "preserves save confirmation without a position link when the response is %s",
+    async (_case, response) => {
+      const user = userEvent.setup();
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValue(Response.json(response, { status: 201 }));
+      vi.stubGlobal("fetch", fetchMock);
+      render(<ManualPositionManager positions={[]} />);
+      await user.click(
+        screen.getByRole("button", { name: /adicionar posição/i }),
+      );
+      await user.type(
+        screen.getByLabelText("Nome do investimento"),
+        "CDB fictício",
+      );
+      await choose(user, "Tipo de investimento", /^CDB$/);
+      await user.type(screen.getByLabelText("Quanto vale no total?"), "12000");
+
+      submit();
+      await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+      expect(toast.success.mock.calls[0]).toEqual(["Posição adicionada."]);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(toast.error).not.toHaveBeenCalled();
+    },
+  );
+
   it("creates a foreign balance with an explicit currency and no guessed conversion", async () => {
     const user = userEvent.setup();
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse());
@@ -500,8 +535,10 @@ describe("ManualPositionManager", () => {
     },
   );
 
-  it("prepopulates and updates an existing manual position", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse());
+  it("prepopulates and updates an existing manual position without a creation link", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(Response.json({ position: { id: row.id } }));
     vi.stubGlobal("fetch", fetchMock);
     render(<ManualPositionManager positions={[row]} />);
     expandManualPositions();
@@ -536,7 +573,7 @@ describe("ManualPositionManager", () => {
       convertedValueBrl: 120,
       conversionDate: row.conversionDate,
     });
-    expect(toast.success).toHaveBeenCalledWith("Posição atualizada.");
+    expect(toast.success.mock.calls.at(-1)).toEqual(["Posição atualizada."]);
   });
 
   it("updates classification and valuation details on an existing foreign position", async () => {
