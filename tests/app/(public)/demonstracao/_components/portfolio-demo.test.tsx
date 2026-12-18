@@ -49,11 +49,11 @@ describe("PortfolioDemo", () => {
         .getAttribute("aria-selected"),
     ).toBe("true");
     expect(screen.getByText("Composição conhecida")).toBeTruthy();
-    expect(screen.getByText("CDB de exemplo")).toBeTruthy();
-    expect(screen.getByText("ETF de exemplo")).toBeTruthy();
+    expect(screen.getByText("CDB")).toBeTruthy();
+    expect(screen.getByText("ETF")).toBeTruthy();
     expect(
       screen.getByRole("img", {
-        name: /Composição fictícia da carteira/,
+        name: /Composição da carteira/,
       }),
     ).toBeTruthy();
   });
@@ -69,11 +69,9 @@ describe("PortfolioDemo", () => {
         .getByRole("tab", { name: "Objetivos" })
         .getAttribute("aria-selected"),
     ).toBe("true");
-    expect(screen.getByText("Reserva de exemplo")).toBeTruthy();
-    expect(screen.getByText("70% do valor-alvo fictício")).toBeTruthy();
-    expect(
-      screen.getByText(/Não representa prazo, rentabilidade/),
-    ).toBeTruthy();
+    expect(screen.getByText("Reserva de emergência")).toBeTruthy();
+    expect(screen.getByText("70% do valor-alvo")).toBeTruthy();
+    expect(screen.getByText(/não indicam prazo, rendimento/)).toBeTruthy();
   });
 
   it("switches to the strategy view and labels sample percentages as user-defined", async () => {
@@ -87,12 +85,10 @@ describe("PortfolioDemo", () => {
         .getByRole("tab", { name: "Estratégia" })
         .getAttribute("aria-selected"),
     ).toBe("true");
-    expect(
-      screen.getByText("Percentuais fictícios escolhidos pela pessoa"),
-    ).toBeTruthy();
+    expect(screen.getByText("Percentuais por classe")).toBeTruthy();
     expect(
       screen.getByRole("img", {
-        name: /Estratégia fictícia definida pela pessoa/,
+        name: /Distribuição da estratégia/,
       }),
     ).toBeTruthy();
     expect(screen.getByText("Ações e BDRs")).toBeTruthy();
@@ -103,16 +99,14 @@ describe("PortfolioDemo", () => {
     render(<PortfolioDemo />);
 
     const fixedIncomeSlider = screen.getByRole("slider", {
-      name: "Renda fixa no cenário fictício",
+      name: "Renda fixa na carteira",
     });
     fixedIncomeSlider.focus();
     await user.keyboard("{ArrowRight}");
 
     expect(screen.getAllByText("R$ 18.500").length).toBeGreaterThan(0);
-    expect(screen.getByText(/Total do exemplo:/).textContent).toContain(
-      "R$ 46.100",
-    );
-    expect(screen.getByText("40,1% do total fictício")).toBeTruthy();
+    expect(screen.getByText(/Total:/).textContent).toContain("R$ 46.100");
+    expect(screen.getAllByText("40,1% do total").length).toBeGreaterThan(0);
     expect(fixedIncomeSlider.getAttribute("aria-valuenow")).toBe("18500");
     expect(fixedIncomeSlider.getAttribute("aria-valuetext")).toBe("R$ 18.500");
   });
@@ -126,17 +120,17 @@ describe("PortfolioDemo", () => {
       await user.keyboard("{Home}");
     }
 
-    expect(screen.getByText("Total do exemplo: R$ 0")).toBeTruthy();
+    expect(screen.getByText("Total: R$ 0")).toBeTruthy();
     expect(
-      screen.getByText(
-        "Ajuste um valor para explorar a composição do exemplo.",
-      ),
+      screen.getByText("Ajuste um valor para explorar a composição."),
     ).toBeTruthy();
-    expect(screen.queryByText("CDB de exemplo")).toBeNull();
+    expect(screen.queryByText("CDB")).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "Restaurar exemplo" }));
+    await user.click(
+      screen.getByRole("button", { name: "Restaurar valores iniciais" }),
+    );
 
-    expect(screen.getByText("Total do exemplo: R$ 46.000")).toBeTruthy();
-    expect(screen.getByText("CDB de exemplo")).toBeTruthy();
+    expect(screen.getByText("Total: R$ 46.000")).toBeTruthy();
+    expect(screen.getByText("CDB")).toBeTruthy();
   });
 });

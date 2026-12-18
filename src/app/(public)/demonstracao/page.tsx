@@ -23,14 +23,14 @@ export default function DemoPage() {
         <div>
           <p className="inline-flex items-center gap-2 text-sm font-medium text-primary">
             <ChartNoAxesCombined aria-hidden="true" className="size-4" />
-            Explore o InvestLab
+            Prévia interativa · não usa seus dados
           </p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
             Experimente organizar seu mês.
           </h1>
           <p className="mt-3 max-w-3xl text-base leading-7 text-muted-foreground">
-            Lance uma compra de exemplo e veja quanto sobra. Não precisa criar
-            conta.
+            Lance uma compra, explore a carteira ou prepare uma reunião sem
+            criar conta.
           </p>
         </div>
         <div className="flex shrink-0 flex-col gap-2 sm:items-end">
@@ -49,7 +49,7 @@ export default function DemoPage() {
       <PlannerDemo />
       <section
         id="explorar-demonstracao"
-        aria-label="Explore os dados de exemplo"
+        aria-label="Explore a carteira"
         className="scroll-mt-4"
       >
         <PortfolioDemo />

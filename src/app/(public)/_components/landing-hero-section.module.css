@@ -1,0 +1,138 @@
+.hero {
+  background: #071529;
+  color: #f2f7ff;
+  isolation: isolate;
+  overflow: hidden;
+  position: relative;
+}
+.layout {
+  position: relative;
+  display: grid;
+  gap: clamp(1.75rem, 4vw, 3.5rem);
+  align-items: center;
+  max-width: 86rem;
+  margin-inline: auto;
+  padding: clamp(3rem, 7vw, 7rem) clamp(1rem, 4vw, 3.5rem);
+}
+@media (min-width: 62rem) {
+  .layout {
+    grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr);
+  }
+}
+.copy {
+  min-width: 0;
+}
+.eyebrow {
+  color: #98f4dd;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+.copy h1 {
+  margin-block-start: 0.85rem;
+  font-size: clamp(2.3rem, 5.2vw, 5rem);
+  font-weight: 730;
+  letter-spacing: -0.064em;
+  line-height: 0.99;
+  text-wrap: balance;
+}
+.copy h1 span {
+  color: #83eccc;
+}
+.intro {
+  color: #c4d4eb;
+  font-size: clamp(1rem, 1.55vw, 1.2rem);
+  line-height: 1.65;
+  margin-block-start: 1.2rem;
+  max-width: 32rem;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem 1rem;
+  margin-block-start: 1.65rem;
+}
+.primary,
+.secondary {
+  display: inline-flex;
+  min-height: 3rem;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  border-radius: 0.65rem;
+}
+.primary {
+  padding: 0.625rem 1.05rem;
+  background: #9af0d6;
+  color: #071d26;
+}
+.primary:hover {
+  background: #c2fae9;
+}
+.secondary {
+  padding: 0.625rem 0.35rem;
+  color: #e5effd;
+  text-decoration: underline;
+  text-underline-offset: 0.24em;
+}
+.primary:focus-visible,
+.secondary:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+}
+.light,
+.chart {
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+}
+.light {
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 75% 32%, #164c78 0%, transparent 55%),
+    radial-gradient(ellipse at 92% 90%, #1b6559 0%, transparent 50%);
+}
+.chart {
+  width: min(85rem, 114%);
+  height: auto;
+  right: -12%;
+  bottom: -15%;
+  opacity: 0.32;
+}
+.chart path {
+  stroke: #72f0ce;
+  stroke-width: 1.25px;
+  stroke-dasharray: 5 7;
+  vector-effect: non-scaling-stroke;
+}
+.chart path + path {
+  stroke: #a8aaff;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .light {
+    animation: reveal 1.5s ease-out both;
+  }
+  .chart {
+    animation: reveal-chart 1.5s ease-out both;
+  }
+}
+@keyframes reveal {
+  from {
+    opacity: 0.68;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes reveal-chart {
+  from {
+    opacity: 0.05;
+    transform: translateY(0.7rem);
+  }
+  to {
+    opacity: 0.32;
+    transform: none;
+  }
+}

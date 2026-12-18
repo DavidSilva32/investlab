@@ -8,16 +8,21 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderToString } from "react-dom/server";
 import userEvent from "@testing-library/user-event";
 import { PlannerDemo } from "@/app/(public)/demonstracao/_components/planner-demo";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
 
 describe("planner demo draft", () => {
   it.each([
-    ["Revisão mensal", "Revisão de Marina Costa"],
-    ["Primeira revisão", "Primeira revisão de Ana Lima"],
+    ["Revisão mensal", "Revisão de Cliente A"],
+    ["Primeira revisão", "Primeira revisão de Cliente B"],
   ])("preserves keyboard focus through %s", async (label, expected) => {
     const user = userEvent.setup();
     render(<PlannerDemo />);
@@ -26,7 +31,7 @@ describe("planner demo draft", () => {
         name: "Resumo para revisar",
       });
     const restore = () =>
-      screen.getByRole("button", { name: "Restaurar resumo de exemplo" });
+      screen.getByRole("button", { name: "Restaurar original" });
 
     await user.tab();
     if (label === "Primeira revisão") await user.tab();
@@ -37,7 +42,7 @@ describe("planner demo draft", () => {
     await user.tab();
     if (label === "Revisão mensal") await user.tab();
     expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Gerar resumo de exemplo" }),
+      screen.getByRole("button", { name: "Gerar resumo" }),
     );
     await user.keyboard("{Enter}");
     expect(document.activeElement).toBe(editor());
@@ -54,10 +59,10 @@ describe("planner demo draft", () => {
 
     await user.keyboard("{Enter}");
     const dialog = screen.getByRole("alertdialog", {
-      name: "Descartar suas alterações?",
+      name: "Restaurar o resumo original?",
     });
     const confirm = within(dialog).getByRole("button", {
-      name: "Restaurar exemplo",
+      name: "Restaurar texto",
     });
     expect(document.activeElement).toBe(
       within(dialog).getByRole("button", { name: "Cancelar" }),
@@ -75,44 +80,38 @@ describe("planner demo draft", () => {
     expect(
       screen.queryByRole("textbox", { name: "Resumo para revisar" }),
     ).toBeNull();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Gerar resumo de exemplo" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Gerar resumo" }));
 
     const draft = screen.getByRole<HTMLTextAreaElement>("textbox", {
       name: "Resumo para revisar",
     });
     const example = draft.value;
-    expect(example).toContain("Revisão de Marina Costa");
+    expect(example).toContain("Revisão de Cliente A");
     expect(
       screen.getByRole<HTMLButtonElement>("button", {
-        name: "Restaurar resumo de exemplo",
+        name: "Restaurar original",
       }).disabled,
     ).toBe(true);
 
     fireEvent.change(draft, {
       target: { value: "Nota fictícia para a próxima reunião." },
     });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Restaurar resumo de exemplo" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Restaurar original" }));
 
     let dialog = screen.getByRole("alertdialog", {
-      name: "Descartar suas alterações?",
+      name: "Restaurar o resumo original?",
     });
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
     expect(draft.value).toBe("Nota fictícia para a próxima reunião.");
     expect(screen.queryByRole("alertdialog")).toBeNull();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Restaurar resumo de exemplo" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Restaurar original" }));
     dialog = screen.getByRole("alertdialog", {
-      name: "Descartar suas alterações?",
+      name: "Restaurar o resumo original?",
     });
     fireEvent.click(
       within(dialog).getByRole("button", {
-        name: "Restaurar exemplo",
+        name: "Restaurar texto",
       }),
     );
     expect(draft.value).toBe(example);
@@ -123,7 +122,7 @@ describe("planner demo draft", () => {
     const pick = (name: string) =>
       fireEvent.click(screen.getByRole("button", { name }));
     const generate = () => {
-      pick("Gerar resumo de exemplo");
+      pick("Gerar resumo");
       return screen.getByRole<HTMLTextAreaElement>("textbox", {
         name: "Resumo para revisar",
       });
@@ -156,39 +155,124 @@ describe("planner demo draft", () => {
     pick("Primeira revisão");
     expect(partial.value).toBe("Meu primeiro resumo.");
 
-    pick("Restaurar resumo de exemplo");
+    pick("Restaurar original");
     const dialog = screen.getByRole("alertdialog", {
-      name: "Descartar suas alterações?",
+      name: "Restaurar o resumo original?",
     });
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Restaurar exemplo" }),
+      within(dialog).getByRole("button", { name: "Restaurar texto" }),
     );
-    expect(partial.value).toContain("Primeira revisão de Ana Lima");
+    expect(partial.value).toContain("Primeira revisão de Cliente B");
   });
   it.each([
-    ["Revisão mensal", "Marina confere os aportes de novembro até 7/12."],
-    ["Primeira revisão", "Ana traz um extrato com data até a próxima reunião."],
+    ["Revisão mensal", "Cliente confere os aportes de novembro até 7/12."],
+    [
+      "Primeira revisão",
+      "Cliente traz um extrato com data até a próxima reunião.",
+    ],
   ])("mostra o próximo passo antes de gerar %s", (scenario, action) => {
     render(<PlannerDemo />);
     fireEvent.click(screen.getByRole("button", { name: scenario }));
-    for (const label of [
-      "O que mudou",
-      "O que falta",
-      "Próximo passo de exemplo",
-    ]) {
+    for (const label of ["O que mudou", "O que falta", "Próximo passo"]) {
       expect(screen.getByText(label)).toBeTruthy();
     }
     expect(screen.getByText(action)).toBeTruthy();
     expect(
       screen.queryByRole("textbox", { name: "Resumo para revisar" }),
     ).toBeNull();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Gerar resumo de exemplo" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Gerar resumo" }));
     expect(
       screen.getByRole<HTMLTextAreaElement>("textbox", {
         name: "Resumo para revisar",
       }).value,
     ).toContain(action);
+  });
+});
+
+describe("salvamento do resumo", () => {
+  it("não expõe rascunhos locais durante a renderização no servidor", () => {
+    localStorage.setItem(
+      "investlab:planner-demo:v1",
+      JSON.stringify({
+        selected: "first",
+        drafts: { first: "Nota que não vai para o servidor" },
+      }),
+    );
+    const read = vi.spyOn(Storage.prototype, "getItem");
+    const html = renderToString(<PlannerDemo />);
+    expect(html).toContain("Gerar resumo");
+    expect(html).not.toContain("Nota que não vai para o servidor");
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  function edit() {
+    const editor = screen.getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Resumo para revisar",
+    });
+    return editor;
+  }
+
+  it("retém o resumo salvo por cenário após remontagem e não salva rascunho por acidente", () => {
+    const view = render(<PlannerDemo />);
+    const click = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    click("Gerar resumo");
+    fireEvent.change(edit(), { target: { value: "Arquivo A" } });
+    expect(screen.getByRole("status").textContent).toContain(
+      "Alterações não salvas",
+    );
+    click("Salvar resumo");
+    expect(screen.getByRole("status").textContent).toContain(
+      "Resumo salvo neste navegador",
+    );
+    fireEvent.change(edit(), { target: { value: "Não salvar A" } });
+    click("Voltar ao último salvo");
+    expect(edit().value).toBe("Arquivo A");
+    fireEvent.change(edit(), { target: { value: "Rascunho não salvo" } });
+
+    click("Primeira revisão");
+    click("Gerar resumo");
+    fireEvent.change(edit(), { target: { value: "Arquivo B" } });
+    click("Salvar resumo");
+    view.unmount();
+    render(<PlannerDemo />);
+    expect(edit().value).toBe("Arquivo B");
+    click("Revisão mensal");
+    expect(edit().value).toBe("Arquivo A");
+  });
+
+  it("preserva o editor quando o navegador não aceita a gravação", () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("storage blocked", "QuotaExceededError");
+    });
+    render(<PlannerDemo />);
+    fireEvent.click(screen.getByRole("button", { name: "Gerar resumo" }));
+    fireEvent.change(edit(), { target: { value: "Manter editável" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar resumo" }));
+    expect(screen.getByRole("status").textContent).toContain(
+      "Não foi possível salvar",
+    );
+    expect(edit().value).toBe("Manter editável");
+  });
+
+  it("mantém a criação disponível quando a leitura está bloqueada ou corrompida", () => {
+    const read = vi
+      .spyOn(Storage.prototype, "getItem")
+      .mockImplementation(() => {
+        throw new DOMException("storage blocked", "SecurityError");
+      });
+    const blocked = render(<PlannerDemo />);
+    fireEvent.click(screen.getByRole("button", { name: "Gerar resumo" }));
+    expect(screen.getByRole("status").textContent).toContain(
+      "Não foi possível salvar",
+    );
+    blocked.unmount();
+    read.mockRestore();
+
+    localStorage.setItem("investlab:planner-demo:v1", "[invalid-json");
+    render(<PlannerDemo />);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Gerar resumo" }));
+    expect(edit().value).toContain("Cliente A");
   });
 });

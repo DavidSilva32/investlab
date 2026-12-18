@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { CalendarDays } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,46 +29,103 @@ const current = {
   knownValueCents: "4455000",
 };
 const nextStep = {
-  complete: "Marina confere os aportes de novembro até 7/12.",
-  first: "Ana traz um extrato com data até a próxima reunião.",
+  complete: "Cliente confere os aportes de novembro até 7/12.",
+  first: "Cliente traz um extrato com data até a próxima reunião.",
 };
 
 const exampleSummary =
   plannerMeetingSummary({
-    name: "Marina Costa",
+    name: "Cliente A",
     current,
     previous,
     sources: [
       {
-        source: "Extrato fictício",
+        source: "Extrato",
         referenceDate: current.referenceDate,
       },
     ],
     goals: [{ name: "Reserva de emergência" }],
-  }) + `\n\nPróximo passo de exemplo: ${nextStep.complete}`;
+  }) + `\n\nPróximo passo: ${nextStep.complete}`;
 
 const scenarios = {
-  complete: { name: "Marina Costa", label: "Revisão mensal" },
-  first: { name: "Ana Lima", label: "Primeira revisão" },
+  complete: { name: "Cliente A", label: "Revisão mensal" },
+  first: { name: "Cliente B", label: "Primeira revisão" },
 } as const;
 
 type Scenario = keyof typeof scenarios;
 
+const storageKey = "investlab:planner-demo:v1";
+const storageChange = "investlab:planner-demo:saved";
+const maxDraftLength = 12_000;
+
+type SavedDrafts = {
+  selected: Scenario;
+  drafts: Partial<Record<Scenario, string>>;
+};
+
+function readSnapshot(): string | null | false {
+  try {
+    return window.localStorage.getItem(storageKey);
+  } catch {
+    return false;
+  }
+}
+
+function subscribeToDrafts(notify: () => void) {
+  window.addEventListener("storage", notify);
+  window.addEventListener(storageChange, notify);
+  return () => {
+    window.removeEventListener("storage", notify);
+    window.removeEventListener(storageChange, notify);
+  };
+}
+
+function readDrafts(snapshot: ReturnType<typeof readSnapshot>): SavedDrafts {
+  const empty: SavedDrafts = { selected: "complete", drafts: {} };
+  if (!snapshot) return empty;
+  try {
+    const stored = JSON.parse(snapshot) as Partial<SavedDrafts> | null;
+    const drafts: SavedDrafts["drafts"] = {};
+    for (const scenario of ["complete", "first"] as const) {
+      const text = stored?.drafts?.[scenario];
+      if (typeof text === "string" && text.length <= maxDraftLength) {
+        drafts[scenario] = text;
+      }
+    }
+    return {
+      selected: stored?.selected === "first" ? "first" : "complete",
+      drafts,
+    };
+  } catch {
+    return empty;
+  }
+}
+
 const firstReviewSummary = [
-  "Primeira revisão de Ana Lima",
+  "Primeira revisão de Cliente B",
   "Aporte deste mês: não informado.",
   "Carteira: sem data de referência.",
   "Ainda não há revisão anterior para comparar.",
-  `Próximo passo de exemplo: ${nextStep.first}`,
+  `Próximo passo: ${nextStep.first}`,
 ].join("\n\n");
 
 export function PlannerDemo() {
-  const [scenario, setScenario] = useState<Scenario>("complete");
+  const snapshot = useSyncExternalStore(
+    subscribeToDrafts,
+    readSnapshot,
+    () => null,
+  );
+  const saved = readDrafts(snapshot);
+  const [selected, setSelected] = useState<Scenario | null>(null);
+  const scenario = selected ?? saved.selected;
+  const savedDraft = saved.drafts[scenario] ?? null;
+  const [saveError, setSaveError] = useState(false);
   const [drafts, setDrafts] = useState<Record<Scenario, string | null>>({
     complete: null,
     first: null,
   });
-  const draft = drafts[scenario];
+  const draft = drafts[scenario] ?? savedDraft;
+  const dirty = draft !== null && draft !== savedDraft;
   const [restoreOpen, setRestoreOpen] = useState(false);
   const editorRef = useRef<HTMLTextAreaElement | null>(null);
   const focusAfterGenerate = useRef(false);
@@ -86,7 +143,26 @@ export function PlannerDemo() {
   const original = first ? firstReviewSummary : exampleSummary;
 
   function setDraft(value: string) {
+    setSaveError(false);
     setDrafts((previous) => ({ ...previous, [scenario]: value }));
+  }
+
+  function saveDraft(value: string) {
+    try {
+      // Re-read to avoid replacing another scenario saved by a different tab.
+      const latest = readDrafts(readSnapshot());
+      window.localStorage.setItem(
+        storageKey,
+        JSON.stringify({
+          selected: scenario,
+          drafts: { ...latest.drafts, [scenario]: value },
+        }),
+      );
+      window.dispatchEvent(new Event(storageChange));
+      setSaveError(false);
+    } catch {
+      setSaveError(true);
+    }
   }
 
   function restoreDraft() {
@@ -105,15 +181,12 @@ export function PlannerDemo() {
           planejadores financeiros
         </Badge>
         <CardTitle>
-          <h2 className="mt-2 text-2xl">Prepare uma reunião de exemplo</h2>
+          <h2 className="mt-2 text-2xl">Prepare uma reunião</h2>
         </CardTitle>
-        <p className="max-w-lg text-sm text-muted-foreground">
-          Dados fictícios. Nada é salvo ou enviado.
-        </p>
       </CardHeader>
       <CardContent className="space-y-4">
         <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">Cenário fictício</legend>
+          <legend className="text-sm font-medium">Cenário</legend>
           <div className="flex flex-wrap gap-2">
             {(["complete", "first"] as const).map((choice) => (
               <Button
@@ -121,7 +194,10 @@ export function PlannerDemo() {
                 type="button"
                 variant={scenario === choice ? "default" : "outline"}
                 aria-pressed={scenario === choice}
-                onClick={() => setScenario(choice)}
+                onClick={() => {
+                  setSelected(choice);
+                  setSaveError(false);
+                }}
               >
                 {scenarios[choice].label}
               </Button>
@@ -130,7 +206,7 @@ export function PlannerDemo() {
         </fieldset>
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <div>
-            <p className="text-xs text-muted-foreground">Cliente fictícia</p>
+            <p className="text-xs text-muted-foreground">Cliente</p>
             <p className="font-semibold">{scenarios[scenario].name}</p>
           </div>
           {!first && (
@@ -170,7 +246,7 @@ export function PlannerDemo() {
           </div>
           <div className="min-w-0 rounded-xl border border-primary/20 bg-primary/5 p-3">
             <dt className="text-xs font-medium text-muted-foreground">
-              Próximo passo de exemplo
+              Próximo passo
             </dt>
             <dd className="mt-1 text-sm font-semibold">{nextStep[scenario]}</dd>
           </div>
@@ -212,20 +288,20 @@ export function PlannerDemo() {
               setDraft(original);
             }}
           >
-            Gerar resumo de exemplo
+            Gerar resumo
           </Button>
         ) : draft === original ? (
           <Button variant="outline" disabled>
-            Restaurar resumo de exemplo
+            Restaurar original
           </Button>
         ) : (
           <ConfirmActionDialog
             open={restoreOpen}
             onOpenChange={setRestoreOpen}
-            triggerLabel="Restaurar resumo de exemplo"
-            title="Descartar suas alterações?"
-            description="Isso substitui o texto editado pelo resumo de exemplo."
-            confirmLabel="Restaurar exemplo"
+            triggerLabel="Restaurar original"
+            title="Restaurar o resumo original?"
+            description="O texto da tela volta ao original. A versão salva só muda quando você salvar de novo."
+            confirmLabel="Restaurar texto"
             onConfirm={restoreDraft}
             onCloseAutoFocus={(event) => {
               if (!focusAfterRestore.current) return;
@@ -240,11 +316,45 @@ export function PlannerDemo() {
             <Label htmlFor="demo-draft">Resumo para revisar</Label>
             <Textarea
               id="demo-draft"
+              aria-describedby="demo-draft-status"
+              maxLength={maxDraftLength}
               ref={attachEditor}
               rows={7}
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
             />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                onClick={() => saveDraft(draft)}
+                disabled={!dirty}
+              >
+                Salvar resumo
+              </Button>
+              {savedDraft !== null && dirty && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setDraft(savedDraft);
+                    editorRef.current?.focus();
+                  }}
+                >
+                  Voltar ao último salvo
+                </Button>
+              )}
+              <p
+                id="demo-draft-status"
+                role="status"
+                className="min-w-0 text-sm text-muted-foreground"
+              >
+                {saveError || snapshot === false
+                  ? "Não foi possível salvar neste navegador. Você pode copiar o texto antes de sair."
+                  : dirty
+                    ? "Alterações não salvas"
+                    : "Resumo salvo neste navegador"}
+              </p>
+            </div>
           </div>
         )}
       </CardContent>
