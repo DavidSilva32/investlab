@@ -5,7 +5,7 @@ import { LandingPage } from "@/app/(public)/_components/landing-page";
 
 afterEach(cleanup);
 
-it("tells a single short product story without fake interactive controls or repeated sample disclaimers", () => {
+it("tells a single short product story using labeled example charts without pretending to be the interactive demo", () => {
   render(<LandingPage />);
   for (const name of [
     "Entenda seu mês",
@@ -21,5 +21,8 @@ it("tells a single short product story without fake interactive controls or repe
   ).toBe("/demonstracao#visita-financeira");
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.queryByRole("tab")).toBeNull();
-  expect(screen.queryByText(/dados fictícios|simulação/i)).toBeNull();
+  expect(screen.getAllByText(/Valores ilustrativos/)).toHaveLength(1);
+  expect(screen.getByText("R$ 800")).toBeTruthy();
+  expect(screen.getByText("R$ 46.000")).toBeTruthy();
+  expect(screen.getByText("70% da meta")).toBeTruthy();
 });
