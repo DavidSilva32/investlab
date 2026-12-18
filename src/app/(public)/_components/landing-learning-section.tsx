@@ -1,80 +1,50 @@
-import Image from "next/image";
-import { ShieldCheck } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
-
-const learningTopics = [
+const lessons = [
+  { title: "Quanto sobrou no mês?", file: "quanto-sobrou" },
   {
-    name: "Renda fixa",
-    image: "/images/asset-classes/fixed-income-office.webp",
-  },
-  {
-    name: "Ações e BDRs",
-    image: "/images/asset-classes/brazilian-equities.webp",
-  },
-  {
-    name: "ETFs internacionais",
-    image: "/images/asset-classes/international-etfs.webp",
-  },
-  {
-    name: "Fundos imobiliários (FIIs)",
-    image: "/images/asset-classes/fiis.webp",
+    title: "Como funciona a reserva de emergência?",
+    file: "reserva-emergencia",
   },
 ];
 
 export function LandingLearningSection() {
   return (
     <section
-      id="aprender"
       aria-labelledby="landing-learning-heading"
-      className="scroll-mt-20 bg-slate-950 py-16 text-white sm:py-20"
+      id="aprender"
+      className="scroll-mt-20 border-y border-slate-200 bg-slate-50"
     >
-      <div className="mx-auto grid w-full max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-[0.85fr_1.15fr] lg:gap-14 lg:px-8">
-        <div>
-          <p className="text-sm font-semibold uppercase tracking-[0.14em] text-sidebar-brand">
-            Também para quem está começando
-          </p>
-          <h2
-            id="landing-learning-heading"
-            className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl"
-          >
-            Você não precisa virar especialista para dar o primeiro passo.
-          </h2>
-          <p className="mt-4 leading-7 text-slate-300">
-            Organize o que já tem e conheça diferentes classes de investimento
-            no seu ritmo. Há vídeos dentro da plataforma para apoiar seu
-            aprendizado.
-          </p>
-          <p className="mt-4 flex items-center gap-2 text-sm text-slate-300">
-            <ShieldCheck
-              aria-hidden="true"
-              className="size-4 text-sidebar-brand"
-            />
-            Crie uma conta beta para explorar a plataforma por 30 dias.
-          </p>
-        </div>
-        <div className="grid grid-cols-2 gap-3 sm:gap-4">
-          {learningTopics.map(({ name, image }) => (
-            <Card
-              key={name}
-              className="group relative min-h-32 overflow-hidden border-white/20 bg-slate-900 sm:min-h-40"
+      <div className="mx-auto max-w-6xl px-5 py-14 text-slate-950 sm:px-8 sm:py-18">
+        <p className="text-sm font-semibold text-teal-800">Aprenda em vídeo</p>
+        <h2
+          id="landing-learning-heading"
+          className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl"
+        >
+          Comece pelo que importa no dia a dia.
+        </h2>
+        <div className="mt-7 grid gap-5 sm:grid-cols-2">
+          {lessons.map(({ title, file }) => (
+            <article
+              key={file}
+              className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
             >
-              <Image
-                src={image}
-                alt=""
-                fill
-                sizes="(max-width: 640px) 45vw, 25vw"
-                className="object-cover opacity-55 transition duration-500 group-hover:scale-105 group-hover:opacity-70"
-              />
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/20 to-transparent"
-              />
-              <CardContent className="absolute inset-x-0 bottom-0 p-3 sm:p-4">
-                <h3 className="text-sm font-semibold text-white sm:text-base">
-                  {name}
-                </h3>
-              </CardContent>
-            </Card>
+              <video
+                aria-label={title}
+                className="block aspect-video w-full bg-[#0c1b2c]"
+                controls
+                playsInline
+                preload="none"
+                poster={`/videos/${file}.webp`}
+              >
+                <source src={`/videos/${file}.mp4`} type="video/mp4" />
+                <track
+                  kind="captions"
+                  src={`/videos/${file}.pt-BR.vtt`}
+                  srcLang="pt-BR"
+                  label="Português (Brasil)"
+                />
+              </video>
+              <h3 className="p-4 text-base font-semibold">{title}</h3>
+            </article>
           ))}
         </div>
       </div>

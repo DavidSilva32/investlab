@@ -68,7 +68,7 @@ test("plays the real product clip only on request, muted, and can pause", async 
   page,
 }) => {
   await page.goto("/");
-  const video = page.locator("video");
+  const video = page.getByLabel("Visita em vídeo pelo painel do InvestLab");
   expect(
     await video.evaluate(
       (el: HTMLVideoElement) => el.paused && el.muted && !el.controls,
@@ -85,3 +85,39 @@ test("plays the real product clip only on request, muted, and can pause", async 
     }),
   ).toBe(true);
 });
+
+for (const width of [320, 1440]) {
+  test(`public landing examples and lessons at ${width}px`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width, height: 900 });
+
+    for (const route of ["/", "/apresentacao"]) {
+      await page.goto(route);
+      await expect(page.getByRole("banner")).toHaveCSS(
+        "background-image",
+        /linear-gradient/,
+      );
+      await expect(
+        page.getByRole("link", { name: "Entrar", exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByText("Veja como funciona · Valores ilustrativos"),
+      ).toBeVisible();
+      await expect(page.getByText("70% da meta")).toBeVisible();
+      const bar = page.locator("#beneficios [style]").first();
+      await expect(bar).toHaveCSS("animation-name", "none");
+      const lessons = page.locator("#aprender video");
+      await expect(lessons).toHaveCount(2);
+      expect(
+        await lessons.evaluateAll((elements) =>
+          elements.every((element) => (element as HTMLVideoElement).paused),
+        ),
+      ).toBe(true);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+    }
+  });
+}
