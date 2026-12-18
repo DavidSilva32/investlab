@@ -24,6 +24,7 @@ import {
   type plannerReference,
   type compareContributionTarget,
   type PlannerMeetingRecord,
+  type PlannerActionItem,
   type PlannerNextAction,
 } from "@/lib/planner-phase-two";
 import { MeetingDraft } from "./meeting-draft";
@@ -526,6 +527,24 @@ function ClientPanel({
 }) {
   const [meetingDate, setMeetingDate] = useState(row.meetingDate ?? "");
   const change = comparePlannerReview(row.current, row.previous);
+  const reviewChecks = [
+    !row.current
+      ? "Posição ainda não disponível."
+      : !row.current.complete || row.current.knownValueCents === null
+        ? "A posição atual não tem um saldo completo."
+        : null,
+    !row.previous
+      ? "Sem uma revisão anterior para comparar."
+      : change === null
+        ? "Não há dados comparáveis entre as duas revisões."
+        : null,
+    row.current && row.sourceReferences.length === 0
+      ? "A fonte da posição atual não foi informada."
+      : null,
+    row.contributionMonth && !row.contribution
+      ? "O aporte do mês ainda não foi informado."
+      : null,
+  ].filter((check): check is string => check !== null);
   const observed = row.current?.allocation ?? [];
   const previous = row.previous?.allocation ?? [];
   const allocationLabels = [
@@ -563,47 +582,67 @@ function ClientPanel({
       </CardHeader>
       <CardContent className="space-y-5">
         <PlannerAgenda hasContributionMonth={Boolean(row.contributionMonth)} />
-        <div
-          id="planner-agenda-review"
-          role="group"
-          aria-labelledby="planner-agenda-review-label"
-          tabIndex={-1}
-          className="grid min-w-0 scroll-mt-24 gap-3 sm:grid-cols-2"
-        >
-          <div className="min-w-0 rounded-xl border bg-muted/35 p-4">
-            <p className="text-sm text-muted-foreground">
-              {row.current
-                ? row.current.complete
-                  ? "Saldo observado"
-                  : "Saldo parcial"
-                : "Saldo"}
-            </p>
-            <p className="break-words text-xl font-semibold tabular-nums">
-              {plannerCurrency(row.current?.knownValueCents ?? null)}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {row.current
-                ? dateLabel(row.current.referenceDate)
-                : "Sem posição cadastrada"}
-            </p>
+        <section aria-labelledby="planner-review-heading" className="space-y-3">
+          <h3 id="planner-review-heading" className="font-semibold">
+            O que mudou
+          </h3>
+          <div
+            id="planner-agenda-review"
+            role="group"
+            aria-labelledby="planner-agenda-review-label"
+            tabIndex={-1}
+            className="grid min-w-0 scroll-mt-24 gap-3 sm:grid-cols-2"
+          >
+            <div className="min-w-0 rounded-xl border bg-muted/35 p-4">
+              <p className="text-sm text-muted-foreground">
+                {row.current
+                  ? row.current.complete
+                    ? "Saldo observado"
+                    : "Saldo parcial"
+                  : "Saldo"}
+              </p>
+              <p className="break-words text-xl font-semibold tabular-nums">
+                {plannerCurrency(row.current?.knownValueCents ?? null)}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {row.current
+                  ? dateLabel(row.current.referenceDate)
+                  : "Sem posição cadastrada"}
+              </p>
+            </div>
+            <div className="min-w-0 rounded-xl border p-4">
+              <p
+                id="planner-agenda-review-label"
+                className="text-sm text-muted-foreground"
+              >
+                Desde a última revisão
+              </p>
+              <p className="break-words text-xl font-semibold tabular-nums">
+                {plannerCurrency(change)}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {row.previous
+                  ? "Base: " + dateLabel(row.previous.referenceDate)
+                  : "Sem revisão anterior"}
+              </p>
+            </div>
           </div>
-          <div className="min-w-0 rounded-xl border p-4">
-            <p
-              id="planner-agenda-review-label"
-              className="text-sm text-muted-foreground"
-            >
-              Desde a última revisão
-            </p>
-            <p className="break-words text-xl font-semibold tabular-nums">
-              {plannerCurrency(change)}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {row.previous
-                ? "Base: " + dateLabel(row.previous.referenceDate)
-                : "Sem revisão anterior"}
-            </p>
-          </div>
-        </div>
+        </section>
+        {reviewChecks.length > 0 && (
+          <section
+            aria-labelledby="planner-review-checks"
+            className="min-w-0 space-y-2 rounded-xl border bg-muted/30 p-4"
+          >
+            <h3 id="planner-review-checks" className="font-semibold">
+              O que falta conferir
+            </h3>
+            <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+              {reviewChecks.map((check) => (
+                <li key={check}>{check}</li>
+              ))}
+            </ul>
+          </section>
+        )}
         <PlannerIndicators
           reference={row.reference}
           monthlyTarget={row.monthlyTarget}
@@ -784,15 +823,70 @@ function ClientPanel({
           next={row.nextAction ?? null}
           history={row.meetingHistory ?? []}
           busy={busy}
-          onSave={(next) =>
+          onSave={({ revision, additional, responsible, ...primary }) =>
             act(
-              { action: "save-next-action", id, next },
-              "Próximo passo salvo.",
+              {
+                action: "save-next-actions",
+                id,
+                expectedRevision: revision ?? null,
+                next: {
+                  ...primary,
+                  responsible: responsible ?? null,
+                  additional: (additional ?? []).map((item) => ({
+                    ...item,
+                    responsible: item.responsible ?? null,
+                  })),
+                },
+              },
+              "Próximos passos salvos.",
             )
           }
         />
       </CardContent>
     </Card>
+  );
+}
+
+const roleLabels = {
+  planner: "Planejador",
+  client: "Cliente",
+  both: "Ambos",
+} as const;
+
+function ActionResponsible({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: PlannerActionItem["responsible"];
+  onChange: (value: PlannerActionItem["responsible"]) => void;
+}) {
+  return (
+    <label className="grid min-w-0 gap-1 text-sm font-medium">
+      {label}
+      <select
+        className="min-h-11 min-w-0 rounded-md border bg-background px-3"
+        value={value ?? ""}
+        onChange={(event) => {
+          const selected = event.currentTarget.value;
+          if (
+            selected === "planner" ||
+            selected === "client" ||
+            selected === "both"
+          )
+            onChange(selected);
+          else onChange(null);
+        }}
+      >
+        <option value="">Não definido</option>
+        {Object.entries(roleLabels).map(([key, label]) => (
+          <option key={key} value={key}>
+            {label}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -809,8 +903,26 @@ export function PlannerFollowUp({
 }) {
   const [editing, setEditing] = useState(false);
   const editRevision = useRef(0);
+  const editSession = useRef(0);
   const [text, setText] = useState("");
   const [dueDate, setDueDate] = useState("");
+  const [responsible, setResponsible] =
+    useState<PlannerActionItem["responsible"]>();
+  const [additional, setAdditional] = useState<PlannerActionItem[]>([]);
+  const [baseRevision, setBaseRevision] = useState<string>();
+  const actionsComplete =
+    text.trim() && additional.every((item) => item.text.trim());
+  const updateAdditional = (
+    index: number,
+    change: Partial<PlannerActionItem>,
+  ) => {
+    editRevision.current++;
+    setAdditional((actions) =>
+      actions.map((item, position) =>
+        position === index ? { ...item, ...change } : item,
+      ),
+    );
+  };
   return (
     <section
       id="planner-agenda-follow-up"
@@ -831,8 +943,12 @@ export function PlannerFollowUp({
               variant="outline"
               onClick={() => {
                 editRevision.current++;
+                editSession.current++;
                 setText(next?.text ?? "");
                 setDueDate(next?.dueDate ?? "");
+                setResponsible(next?.responsible);
+                setAdditional(next?.additional ?? []);
+                setBaseRevision(next?.revision);
                 setEditing(true);
               }}
             >
@@ -845,15 +961,32 @@ export function PlannerFollowUp({
             className="space-y-2"
             onSubmit={(event) => {
               event.preventDefault();
-              if (!text.trim()) return;
+              if (!actionsComplete) return;
               const submittedRevision = ++editRevision.current;
+              const submittedSession = editSession.current;
               void onSave({
                 text: text.trim(),
                 dueDate: dueDate || null,
                 completed: next?.completed ?? false,
+                ...(responsible !== undefined ? { responsible } : {}),
+                ...(additional.length || next?.additional?.length
+                  ? {
+                      additional: additional
+                        .filter((item) => item.text.trim())
+                        .map((item) => ({ ...item, text: item.text.trim() })),
+                    }
+                  : {}),
+                ...(baseRevision ? { revision: baseRevision } : {}),
               }).then((result) => {
-                if (result && editRevision.current === submittedRevision) {
+                if (!result || editSession.current !== submittedSession) return;
+                if (editRevision.current === submittedRevision) {
                   setEditing(false);
+                } else if (
+                  typeof result === "object" &&
+                  "revision" in result &&
+                  typeof result.revision === "string"
+                ) {
+                  setBaseRevision(result.revision);
                 }
               });
             }}
@@ -879,9 +1012,93 @@ export function PlannerFollowUp({
                 setDueDate(value);
               }}
             />
+            <ActionResponsible
+              label="Responsável (opcional)"
+              value={responsible}
+              onChange={(value) => {
+                editRevision.current++;
+                setResponsible(value);
+              }}
+            />
+            {additional.map((item, index) => (
+              <fieldset
+                className="min-w-0 space-y-2 rounded-xl border p-3"
+                key={index}
+              >
+                <legend className="px-1 text-sm font-semibold">
+                  Ação {index + 2}
+                </legend>
+                <Field
+                  name={`next-action-${index + 2}`}
+                  label={`Ação combinada ${index + 2}`}
+                >
+                  <Input
+                    id={`next-action-${index + 2}`}
+                    value={item.text}
+                    maxLength={280}
+                    required
+                    onChange={(event) =>
+                      updateAdditional(index, {
+                        text: event.currentTarget.value,
+                      })
+                    }
+                  />
+                </Field>
+                <DatePickerField
+                  id={`next-action-due-${index + 2}`}
+                  label={`Prazo da ação ${index + 2} (opcional)`}
+                  value={item.dueDate ?? ""}
+                  onChange={(value) =>
+                    updateAdditional(index, { dueDate: value || null })
+                  }
+                />
+                <ActionResponsible
+                  label={`Responsável pela ação ${index + 2} (opcional)`}
+                  value={item.responsible}
+                  onChange={(value) =>
+                    updateAdditional(index, { responsible: value })
+                  }
+                />
+                <Button
+                  variant="ghost"
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    editRevision.current++;
+                    setAdditional((actions) =>
+                      actions.filter((_, position) => position !== index),
+                    );
+                  }}
+                >
+                  Remover ação {index + 2}
+                </Button>
+              </fieldset>
+            ))}
+            {additional.length < 2 && (
+              <Button
+                variant="outline"
+                type="button"
+                size="sm"
+                onClick={() => {
+                  editRevision.current++;
+                  setAdditional((actions) => [
+                    ...actions,
+                    { text: "", dueDate: null, completed: false },
+                  ]);
+                }}
+              >
+                Adicionar outra ação
+              </Button>
+            )}
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" type="submit" disabled={busy || !text.trim()}>
-                Salvar próximo passo
+              <Button
+                size="sm"
+                type="submit"
+                disabled={busy || !actionsComplete}
+              >
+                {additional.length
+                  ? "Salvar próximos passos"
+                  : "Salvar próximo passo"}
               </Button>
               <Button
                 size="sm"
@@ -889,6 +1106,7 @@ export function PlannerFollowUp({
                 variant="ghost"
                 onClick={() => {
                   editRevision.current++;
+                  editSession.current++;
                   setEditing(false);
                 }}
               >
@@ -903,6 +1121,11 @@ export function PlannerFollowUp({
               <Badge variant="secondary">
                 {next.completed ? "Concluído" : "Pendente"}
               </Badge>
+              {next.responsible && (
+                <span className="text-xs text-muted-foreground">
+                  Responsável: {roleLabels[next.responsible]}
+                </span>
+              )}
               {next.dueDate && (
                 <span className="text-xs text-muted-foreground">
                   Prazo: {dateLabel(next.dueDate)}
@@ -920,6 +1143,44 @@ export function PlannerFollowUp({
                 {next.completed ? "Reabrir ação" : "Concluir ação"}
               </Button>
             </div>
+            {next.additional?.map((item, index) => (
+              <div key={index} className="space-y-2 rounded-lg border p-3">
+                <p className="break-words text-sm">{item.text}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="secondary">
+                    {item.completed ? "Concluída" : "Pendente"}
+                  </Badge>
+                  {item.responsible && (
+                    <span className="text-xs">
+                      Responsável: {roleLabels[item.responsible]}
+                    </span>
+                  )}
+                  {item.dueDate && (
+                    <span className="text-xs">
+                      Prazo: {dateLabel(item.dueDate)}
+                    </span>
+                  )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() =>
+                      void onSave({
+                        ...next,
+                        additional: next.additional?.map((value, position) =>
+                          position === index
+                            ? { ...value, completed: !value.completed }
+                            : value,
+                        ),
+                      })
+                    }
+                  >
+                    {item.completed ? "Reabrir" : "Concluir"} ação {index + 2}
+                  </Button>
+                </div>
+              </div>
+            ))}
             <CopyNextAction
               key={JSON.stringify([next.text, next.dueDate])}
               text={next.text}
@@ -934,6 +1195,9 @@ export function PlannerFollowUp({
       </section>
       <section aria-label="Histórico de reuniões" className="space-y-2">
         <h3 className="font-semibold">Histórico de reuniões</h3>
+        <p className="text-sm text-muted-foreground">
+          Os resumos guardados ficam nesta ficha, só para o planejador.
+        </p>
         {history.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             Nenhum resumo guardado.
@@ -959,8 +1223,24 @@ export function PlannerFollowUp({
                     ? " · Prazo: " + dateLabel(record.nextAction.dueDate)
                     : ""}{" "}
                   · {record.nextAction.completed ? "Concluído" : "Pendente"}
+                  {record.nextAction.responsible &&
+                    " · Responsável: " +
+                      roleLabels[record.nextAction.responsible]}
                 </p>
               )}
+              {record.nextAction?.additional?.map((item, index) => (
+                <p
+                  className="mt-2 break-words text-sm text-muted-foreground"
+                  key={index}
+                >
+                  Ação {index + 2}: {item.text}
+                  {item.dueDate && " · Prazo: " + dateLabel(item.dueDate)}
+                  {item.responsible &&
+                    " · Responsável: " + roleLabels[item.responsible]}
+                  {" · "}
+                  {item.completed ? "Concluída" : "Pendente"}
+                </p>
+              ))}
             </details>
           ))
         )}

@@ -425,6 +425,13 @@ export function FinancialOverview() {
   const data =
     overview.isError && !showingStaleOverview ? undefined : overview.data;
   const monthLoading = overview.isPending;
+  const emptyMonth =
+    overview.isSuccess &&
+    !overview.isPlaceholderData &&
+    data?.summary.completeness === "no_data" &&
+    data.summary.realizedIncome === null &&
+    data.summary.realizedExpenses === null &&
+    data.summary.recordedBalance === null;
   const allEntries = data?.entries ?? [];
   const categoryRows = categoryFocus
     ? (data?.categoryContributions?.[categoryFocus.kind].filter(
@@ -474,6 +481,12 @@ export function FinancialOverview() {
     setSavedLocation({ id: saved.id, month: savedMonth });
     return true;
   }
+
+  const openNewEntry = () => {
+    setEditingEntry(null);
+    setEntryDraft(undefined);
+    setEntryOpen(true);
+  };
 
   return (
     <div className="space-y-6">
@@ -529,15 +542,7 @@ export function FinancialOverview() {
             <CalendarClock className="mr-2 size-4" />
             Recorrências
           </Button>
-          <Button
-            variant="outline"
-            disabled={!canEdit}
-            onClick={() => {
-              setEditingEntry(null);
-              setEntryDraft(undefined);
-              setEntryOpen(true);
-            }}
-          >
+          <Button variant="outline" disabled={!canEdit} onClick={openNewEntry}>
             <Plus className="mr-2 size-4" />
             Novo lançamento
           </Button>
@@ -718,64 +723,80 @@ export function FinancialOverview() {
             <p className="text-xs text-muted-foreground">
               Lançamentos registrados, não saldo bancário.
             </p>
-            <div
-              className="divide-y overflow-hidden rounded-xl border bg-card sm:grid sm:grid-cols-3 sm:divide-x sm:divide-y-0"
-              aria-busy={monthLoading}
-            >
-              {[
-                {
-                  label: "Entradas realizadas",
-                  value: data?.summary.realizedIncome,
-                  tone: "text-status-success",
-                },
-                {
-                  label: "Saídas realizadas",
-                  value: data?.summary.realizedExpenses,
-                  tone: "text-status-danger",
-                },
-                {
-                  label: "Resultado registrado",
-                  value: data?.summary.recordedBalance,
-                  tone:
-                    Number(data?.summary.recordedBalance) < 0
-                      ? "text-status-danger"
-                      : "text-foreground",
-                },
-              ].map(({ label, value, tone }) => (
-                <div
-                  key={label}
-                  className={`min-w-0 ${value == null ? "text-muted-foreground" : tone}`}
-                >
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-4 py-3 sm:block sm:p-4">
-                    <p className="text-sm opacity-85">{label}</p>
-                    <div className="text-lg font-semibold tabular-nums sm:mt-2 sm:text-2xl">
-                      {monthLoading ? (
-                        <div
-                          aria-hidden="true"
-                          className="relative w-24 max-w-full"
-                        >
-                          <span className="invisible">—</span>
-                          <Skeleton className="absolute inset-x-0 top-1/2 h-4 -translate-y-1/2" />
-                        </div>
-                      ) : (
-                        money(value ?? null)
-                      )}
+            {emptyMonth ? (
+              <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed bg-muted/25 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm text-muted-foreground">
+                  <span className="block font-medium text-foreground">
+                    Ainda não há registros neste mês.
+                  </span>
+                  {canEdit && (
+                    <span>
+                      Adicione um gasto ou uma receita para ver o resultado.
+                    </span>
+                  )}
+                </p>
+                {canEdit && (
+                  <Button
+                    className="min-h-11 w-full sm:w-auto"
+                    onClick={openNewEntry}
+                  >
+                    <Plus aria-hidden="true" className="size-4" />
+                    Registrar primeiro lançamento
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <div
+                className="divide-y overflow-hidden rounded-xl border bg-card sm:grid sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+                aria-busy={monthLoading}
+              >
+                {[
+                  {
+                    label: "Entradas realizadas",
+                    value: data?.summary.realizedIncome,
+                    tone: "text-status-success",
+                  },
+                  {
+                    label: "Saídas realizadas",
+                    value: data?.summary.realizedExpenses,
+                    tone: "text-status-danger",
+                  },
+                  {
+                    label: "Resultado registrado",
+                    value: data?.summary.recordedBalance,
+                    tone:
+                      Number(data?.summary.recordedBalance) < 0
+                        ? "text-status-danger"
+                        : "text-foreground",
+                  },
+                ].map(({ label, value, tone }) => (
+                  <div
+                    key={label}
+                    className={`min-w-0 ${value == null ? "text-muted-foreground" : tone}`}
+                  >
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-4 py-3 sm:block sm:p-4">
+                      <p className="text-sm opacity-85">{label}</p>
+                      <div className="text-lg font-semibold tabular-nums sm:mt-2 sm:text-2xl">
+                        {monthLoading ? (
+                          <div
+                            aria-hidden="true"
+                            className="relative w-24 max-w-full"
+                          >
+                            <span className="invisible">—</span>
+                            <Skeleton className="absolute inset-x-0 top-1/2 h-4 -translate-y-1/2" />
+                          </div>
+                        ) : (
+                          money(value ?? null)
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </section>
           {canEdit && month === monthNow() && (data || ownScope) && (
             <DashboardBillsCard />
-          )}
-          {data?.summary.completeness === "no_data" && (
-            <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
-              Ainda não há registros neste mês.
-              {canEdit
-                ? " Use Novo lançamento ou Importar extrato para começar."
-                : null}
-            </p>
           )}
           <Card>
             <CardHeader className="pb-3">

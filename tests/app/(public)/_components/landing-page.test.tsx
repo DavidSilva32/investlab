@@ -19,10 +19,12 @@ vi.mock("next/image", () => ({
     alt,
     fill: _fill,
     priority: _priority,
+    unoptimized: _unoptimized,
     ...props
   }: React.ImgHTMLAttributes<HTMLImageElement> & {
     fill?: boolean;
     priority?: boolean;
+    unoptimized?: boolean;
   }) => (
     // eslint-disable-next-line @next/next/no-img-element
     <img alt={alt} {...props} />
@@ -39,19 +41,24 @@ describe("LandingPage", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: "Entenda para onde foi seu dinheiro e quanto sobrou no mês.",
+        name: "Veja o que mudou nas finanças. Combine o próximo passo.",
       }),
     ).toBeTruthy();
     expect(
       screen
-        .getAllByRole("link", { name: /Testar sem cadastro/ })
-        .some((link) => link.getAttribute("href") === "/demonstracao"),
-    ).toBe(true);
+        .getByRole("link", { name: "Ver demonstração" })
+        .getAttribute("href"),
+    ).toBe("/demonstracao#mesa-do-planejador");
+    expect(
+      screen
+        .getByRole("link", { name: "Organizar minhas finanças" })
+        .getAttribute("href"),
+    ).toBe("/demonstracao#visita-financeira");
     expect(
       screen
         .getAllByRole("link")
         .filter((link) => link.getAttribute("href") === "/demonstracao"),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
     expect(
       screen
         .getByRole("link", { name: "Criar conta beta gratuita" })
@@ -75,6 +82,27 @@ describe("LandingPage", () => {
     expect(
       screen.getByText("A assinatura paga ainda não está disponível."),
     ).toBeTruthy();
+  });
+
+  it("keeps the two authentic captures linked to their live public examples", () => {
+    render(<LandingPage />);
+
+    expect(
+      screen.getByRole("img", { name: /sobram R\$ 700 após uma compra/ }),
+    ).toHaveProperty("width", 716);
+    expect(
+      screen.getByRole("img", { name: /meta é a reserva de emergência/ }),
+    ).toHaveProperty("width", 1216);
+    expect(
+      screen
+        .getByRole("link", { name: "Testar a visão do mês" })
+        .getAttribute("href"),
+    ).toBe("/demonstracao#visita-financeira");
+    expect(
+      screen
+        .getByRole("link", { name: "Testar a revisão do planejador" })
+        .getAttribute("href"),
+    ).toBe("/demonstracao#mesa-do-planejador");
   });
 
   it("presents the approved content areas and educational topics", () => {

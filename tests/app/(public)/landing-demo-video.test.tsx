@@ -16,8 +16,8 @@ afterEach(cleanup);
 
 it("keeps the direct test action as a regular link outside the optional video", () => {
   render(<LandingHeroSection />);
-  const direct = screen.getByRole("link", { name: "Testar sem cadastro" });
-  expect(direct.getAttribute("href")).toBe("/demonstracao");
+  const direct = screen.getByRole("link", { name: "Ver demonstração" });
+  expect(direct.getAttribute("href")).toBe("/demonstracao#mesa-do-planejador");
   expect(
     screen.getByRole("button", { name: "Ver o InvestLab em 1 minuto" }),
   ).toBeTruthy();

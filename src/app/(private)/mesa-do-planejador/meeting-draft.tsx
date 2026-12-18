@@ -36,7 +36,8 @@ export function MeetingDraft({
         <div className="space-y-2 rounded-xl border bg-muted/30 p-3">
           <Label htmlFor={id}>Resumo para revisar</Label>
           <p id={id + "-hint"} className="text-sm text-muted-foreground">
-            Edite à vontade. Nada é enviado automaticamente.
+            Edite antes de copiar. Guardar no histórico mantém o resumo privado
+            e não envia nada ao cliente.
           </p>
           <Textarea
             id={id}

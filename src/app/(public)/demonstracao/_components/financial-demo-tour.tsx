@@ -43,7 +43,11 @@ export function FinancialDemoTour() {
   const leftover = demoIncome - expenses;
 
   return (
-    <section aria-labelledby="financial-tour-title" className="mt-7">
+    <section
+      id="visita-financeira"
+      aria-labelledby="financial-tour-title"
+      className="mt-7 scroll-mt-4"
+    >
       <Card className="rounded-2xl border-primary/15 bg-card shadow-md shadow-primary/5">
         <CardContent className="p-4 sm:p-6">
           <div className="mb-5">

@@ -133,6 +133,64 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe("Área do Planejador", () => {
+  it("starts the authorized review with changes and concrete things to check", async () => {
+    mockApi(
+      { ...base, own: [one] },
+      {
+        ...record,
+        current: null,
+        previous: null,
+        contributionMonth: "2026-11",
+      },
+    );
+    renderDesk();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Abrir ficha" }),
+    );
+    const changes = await screen.findByRole("region", { name: "O que mudou" });
+    expect(within(changes).getAllByText("Indisponível")).toHaveLength(2);
+    const checks = screen.getByRole("region", { name: "O que falta conferir" });
+    expect(
+      within(checks)
+        .getAllByRole("listitem")
+        .map(({ textContent }) => textContent),
+    ).toEqual([
+      "Posição ainda não disponível.",
+      "Sem uma revisão anterior para comparar.",
+      "O aporte do mês ainda não foi informado.",
+    ]);
+    expect(within(changes).queryByText(/R[$] 0,00/)).toBeNull();
+    expect(
+      fetcher.mock.calls.some(([, options]) => options?.method === "POST"),
+    ).toBe(false);
+  });
+
+  it("marks a known partial balance and missing source separately", async () => {
+    mockApi(
+      { ...base, own: [one] },
+      {
+        ...record,
+        current: { ...record.current, complete: false },
+        sourceReferences: [],
+      },
+    );
+    renderDesk();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Abrir ficha" }),
+    );
+    const changes = await screen.findByRole("region", { name: "O que mudou" });
+    expect(within(changes).getByText("Saldo parcial")).toBeTruthy();
+    expect(within(changes).getByText(/44.550,00/)).toBeTruthy();
+    const checks = screen.getByRole("region", { name: "O que falta conferir" });
+    expect(
+      within(checks).getByText("A fonte da posição atual não foi informada."),
+    ).toBeTruthy();
+    expect(
+      within(checks).getByText(
+        "Não há dados comparáveis entre as duas revisões.",
+      ),
+    ).toBeTruthy();
+  });
   it("leads with an authorized client meeting and opens the right ficha", async () => {
     const formatDate = new Intl.DateTimeFormat("sv-SE", {
       timeZone: "America/Sao_Paulo",
@@ -599,7 +657,7 @@ it("edits and completes the private next step and explicitly saves a draft to hi
   fetcher.mockImplementation(async (path, options) => {
     if (options?.method === "POST") {
       const data = JSON.parse(options.body);
-      if (data.action === "save-next-action") detail.nextAction = data.next;
+      if (data.action === "save-next-actions") detail.nextAction = data.next;
       return json({ ok: true });
     }
     return json(
@@ -612,8 +670,28 @@ it("edits and completes the private next step and explicitly saves a draft to hi
     await screen.findByRole("button", { name: "Registrar próximo passo" }),
   );
   await user.type(screen.getByLabelText("Ação combinada"), next.text);
-  await user.click(button("Salvar próximo passo"));
-  await screen.findByText("Pendente");
+  await user.click(button("Adicionar outra ação"));
+  await user.type(screen.getByLabelText("Ação combinada 2"), "Rever extrato");
+  await user.click(button("Adicionar outra ação"));
+  await user.type(screen.getByLabelText("Ação combinada 3"), "Checar aporte");
+  await user.selectOptions(
+    screen.getByLabelText("Responsável pela ação 3 (opcional)"),
+    "planner",
+  );
+  await user.click(button("Salvar próximos passos"));
+  await screen.findByText("Rever extrato");
+  expect(
+    fetcher.mock.calls.some(([, options]) => {
+      if (!options?.body) return false;
+      const saved = JSON.parse(options.body);
+      return (
+        saved.action === "save-next-actions" &&
+        saved.next.additional[0].responsible === null &&
+        saved.next.additional[1].responsible === "planner"
+      );
+    }),
+  ).toBe(true);
+  expect(screen.getAllByText("Pendente")).toHaveLength(3);
   expect(screen.queryByText(/^Prazo:/)).toBeNull();
   await user.click(button("Concluir ação"));
   await screen.findByRole("button", { name: "Reabrir ação" });
