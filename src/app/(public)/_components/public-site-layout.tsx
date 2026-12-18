@@ -19,12 +19,12 @@ export function PublicSiteLayout({
   authenticated?: boolean;
 }) {
   return (
-    <div className="flex min-h-screen flex-col bg-background">
-      <header className="border-b border-border bg-card/70">
+    <div className="group/public flex min-h-screen flex-col bg-background">
+      <header className="border-b border-border bg-card/70 group-has-[#investlab-hero]/public:border-[#29425b] group-has-[#investlab-hero]/public:bg-[linear-gradient(105deg,#071529,#0c2941_75%,#123c46)]">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
           <Link
             href="/"
-            className="text-lg font-semibold tracking-tight text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="text-lg font-semibold tracking-tight text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-has-[#investlab-hero]/public:text-[#f2f7ff] group-has-[#investlab-hero]/public:focus-visible:ring-[#83eccc]"
           >
             InvestLab
           </Link>
@@ -33,14 +33,14 @@ export function PublicSiteLayout({
               {!authenticated && (
                 <Link
                   href="/cadastro"
-                  className="font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-has-[#investlab-hero]/public:text-[#b4f5e2] group-has-[#investlab-hero]/public:focus-visible:ring-[#83eccc]"
                 >
                   Criar conta
                 </Link>
               )}
               <Link
                 href={authenticated ? "/dashboard" : "/entrar"}
-                className="font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-has-[#investlab-hero]/public:text-[#b4f5e2] group-has-[#investlab-hero]/public:focus-visible:ring-[#83eccc]"
               >
                 {authenticated ? "Voltar ao painel" : "Entrar"}
               </Link>

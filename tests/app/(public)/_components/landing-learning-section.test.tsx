@@ -1,47 +1,31 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-vi.mock("next/image", () => ({
-  default: ({
-    alt,
-    fill: _fill,
-    ...props
-  }: React.ImgHTMLAttributes<HTMLImageElement> & { fill?: boolean }) => (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img alt={alt} {...props} />
-  ),
-}));
-
+import { afterEach, expect, it } from "vitest";
 import { LandingLearningSection } from "@/app/(public)/_components/landing-learning-section";
 
 afterEach(cleanup);
 
-describe("LandingLearningSection", () => {
-  it("presents only the available class videos and beta signup access", () => {
+it.each([
+  ["Quanto sobrou no mês?", "quanto-sobrou"],
+  ["Como funciona a reserva de emergência?", "reserva-emergencia"],
+])(
+  "offers %s with native controls and Portuguese captions, only on request",
+  (title, file) => {
     render(<LandingLearningSection />);
+    const player = screen.getByLabelText<HTMLVideoElement>(title);
 
+    expect(screen.getByRole("heading", { name: title })).toBeTruthy();
+    expect(player.controls).toBe(true);
+    expect(player.autoplay).toBe(false);
+    expect(player.preload).toBe("none");
+    expect(player.getAttribute("poster")).toBe(`/videos/${file}.webp`);
+    expect(player.querySelector("source")?.getAttribute("src")).toBe(
+      `/videos/${file}.mp4`,
+    );
     expect(
-      screen.getByRole("heading", {
-        name: "Você não precisa virar especialista para dar o primeiro passo.",
-      }),
-    ).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Renda fixa" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Ações e BDRs" })).toBeTruthy();
-    expect(
-      screen.getByRole("heading", { name: "ETFs internacionais" }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("heading", { name: "Fundos imobiliários (FIIs)" }),
-    ).toBeTruthy();
-    expect(
-      screen.getByText(
-        "Crie uma conta beta para explorar a plataforma por 30 dias.",
-      ),
-    ).toBeTruthy();
-    expect(
-      screen.getByText("Também para quem está começando").className,
-    ).toContain("text-sidebar-brand");
-    expect(screen.queryByText(/questionário|aulas estruturadas/i)).toBeNull();
-  });
-});
+      player
+        .querySelector("track[kind=captions][srclang=pt-BR]")
+        ?.getAttribute("src"),
+    ).toBe(`/videos/${file}.pt-BR.vtt`);
+  },
+);
