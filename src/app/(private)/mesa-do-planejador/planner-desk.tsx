@@ -526,6 +526,24 @@ function ClientPanel({
 }) {
   const [meetingDate, setMeetingDate] = useState(row.meetingDate ?? "");
   const change = comparePlannerReview(row.current, row.previous);
+  const reviewChecks = [
+    !row.current
+      ? "Posição ainda não disponível."
+      : !row.current.complete || row.current.knownValueCents === null
+        ? "A posição atual não tem um saldo completo."
+        : null,
+    !row.previous
+      ? "Sem uma revisão anterior para comparar."
+      : change === null
+        ? "Não há dados comparáveis entre as duas revisões."
+        : null,
+    row.current && row.sourceReferences.length === 0
+      ? "A fonte da posição atual não foi informada."
+      : null,
+    row.contributionMonth && !row.contribution
+      ? "O aporte do mês ainda não foi informado."
+      : null,
+  ].filter((check): check is string => check !== null);
   const observed = row.current?.allocation ?? [];
   const previous = row.previous?.allocation ?? [];
   const allocationLabels = [
@@ -563,47 +581,67 @@ function ClientPanel({
       </CardHeader>
       <CardContent className="space-y-5">
         <PlannerAgenda hasContributionMonth={Boolean(row.contributionMonth)} />
-        <div
-          id="planner-agenda-review"
-          role="group"
-          aria-labelledby="planner-agenda-review-label"
-          tabIndex={-1}
-          className="grid min-w-0 scroll-mt-24 gap-3 sm:grid-cols-2"
-        >
-          <div className="min-w-0 rounded-xl border bg-muted/35 p-4">
-            <p className="text-sm text-muted-foreground">
-              {row.current
-                ? row.current.complete
-                  ? "Saldo observado"
-                  : "Saldo parcial"
-                : "Saldo"}
-            </p>
-            <p className="break-words text-xl font-semibold tabular-nums">
-              {plannerCurrency(row.current?.knownValueCents ?? null)}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {row.current
-                ? dateLabel(row.current.referenceDate)
-                : "Sem posição cadastrada"}
-            </p>
+        <section aria-labelledby="planner-review-heading" className="space-y-3">
+          <h3 id="planner-review-heading" className="font-semibold">
+            O que mudou
+          </h3>
+          <div
+            id="planner-agenda-review"
+            role="group"
+            aria-labelledby="planner-agenda-review-label"
+            tabIndex={-1}
+            className="grid min-w-0 scroll-mt-24 gap-3 sm:grid-cols-2"
+          >
+            <div className="min-w-0 rounded-xl border bg-muted/35 p-4">
+              <p className="text-sm text-muted-foreground">
+                {row.current
+                  ? row.current.complete
+                    ? "Saldo observado"
+                    : "Saldo parcial"
+                  : "Saldo"}
+              </p>
+              <p className="break-words text-xl font-semibold tabular-nums">
+                {plannerCurrency(row.current?.knownValueCents ?? null)}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {row.current
+                  ? dateLabel(row.current.referenceDate)
+                  : "Sem posição cadastrada"}
+              </p>
+            </div>
+            <div className="min-w-0 rounded-xl border p-4">
+              <p
+                id="planner-agenda-review-label"
+                className="text-sm text-muted-foreground"
+              >
+                Desde a última revisão
+              </p>
+              <p className="break-words text-xl font-semibold tabular-nums">
+                {plannerCurrency(change)}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {row.previous
+                  ? "Base: " + dateLabel(row.previous.referenceDate)
+                  : "Sem revisão anterior"}
+              </p>
+            </div>
           </div>
-          <div className="min-w-0 rounded-xl border p-4">
-            <p
-              id="planner-agenda-review-label"
-              className="text-sm text-muted-foreground"
-            >
-              Desde a última revisão
-            </p>
-            <p className="break-words text-xl font-semibold tabular-nums">
-              {plannerCurrency(change)}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {row.previous
-                ? "Base: " + dateLabel(row.previous.referenceDate)
-                : "Sem revisão anterior"}
-            </p>
-          </div>
-        </div>
+        </section>
+        {reviewChecks.length > 0 && (
+          <section
+            aria-labelledby="planner-review-checks"
+            className="min-w-0 space-y-2 rounded-xl border bg-muted/30 p-4"
+          >
+            <h3 id="planner-review-checks" className="font-semibold">
+              O que falta conferir
+            </h3>
+            <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+              {reviewChecks.map((check) => (
+                <li key={check}>{check}</li>
+              ))}
+            </ul>
+          </section>
+        )}
         <PlannerIndicators
           reference={row.reference}
           monthlyTarget={row.monthlyTarget}
@@ -934,6 +972,9 @@ export function PlannerFollowUp({
       </section>
       <section aria-label="Histórico de reuniões" className="space-y-2">
         <h3 className="font-semibold">Histórico de reuniões</h3>
+        <p className="text-sm text-muted-foreground">
+          Os resumos guardados ficam nesta ficha, só para o planejador.
+        </p>
         {history.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             Nenhum resumo guardado.
