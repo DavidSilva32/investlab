@@ -52,7 +52,7 @@ export function FinancialDemoTour() {
         <CardContent className="p-4 sm:p-6">
           <div className="mb-5">
             <p className="text-xs font-semibold tracking-wide text-primary uppercase">
-              Visita guiada · exemplo fictício
+              Visita guiada
             </p>
             <h2
               id="financial-tour-title"
@@ -61,8 +61,7 @@ export function FinancialDemoTour() {
               Do mês à carteira, em três passos
             </h2>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              Lance um gasto de exemplo, acompanhe uma meta e experimente uma
-              pergunta. Seus dados não são usados.
+              Lance um gasto, acompanhe uma meta e experimente uma pergunta.
             </p>
           </div>
           <Tabs value={step} onValueChange={setStep}>
@@ -117,7 +116,7 @@ export function FinancialDemoTour() {
                 >
                   <ShoppingBasket aria-hidden="true" />
                   {purchaseAdded
-                    ? "Desfazer compra de exemplo"
+                    ? "Desfazer compra"
                     : "Adicionar compra de mercado (R$ 100)"}
                 </Button>
                 <Button
@@ -130,7 +129,7 @@ export function FinancialDemoTour() {
                 </Button>
               </div>
               <p className="sr-only" role="status">
-                Sobra no mês de exemplo: {money(leftover)}.
+                Sobra no mês: {money(leftover)}.
               </p>
             </TabsContent>
             <TabsContent value="reserve" className="mt-4">
@@ -139,11 +138,11 @@ export function FinancialDemoTour() {
                   Reserva de emergência
                 </p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  R$ 7.500 de R$ 10.000 no exemplo
+                  R$ 7.500 de R$ 10.000
                 </p>
                 <Progress
                   value={75}
-                  aria-label="Progresso da reserva fictícia"
+                  aria-label="Progresso da reserva"
                   className="mt-3"
                 />
                 <p className="mt-2 text-sm font-medium text-primary">
@@ -162,7 +161,7 @@ export function FinancialDemoTour() {
             </TabsContent>
             <TabsContent value="assistant" className="mt-4">
               <p className="text-sm text-muted-foreground">
-                Escolha a pergunta para ver uma resposta de exemplo.
+                Escolha a pergunta para ver a resposta.
               </p>
               <Button
                 type="button"
@@ -181,13 +180,12 @@ export function FinancialDemoTour() {
                 {showAnswer && (
                   <div className="mt-3 rounded-xl border border-primary/15 bg-primary/5 p-4">
                     <p className="text-sm leading-6 text-foreground">
-                      Na carteira fictícia inicial, a maior parte está em
-                      <strong> renda fixa: 40% dos R$ 46.000</strong>. Esse
-                      percentual descreve o exemplo, não indica onde investir.
+                      Na carteira inicial, a maior parte está em
+                      <strong> renda fixa: 40% dos R$ 46.000</strong>.
                     </p>
                     <Button asChild variant="link" className="mt-2 px-0">
                       <a href="#explorar-demonstracao">
-                        Explorar a carteira de exemplo
+                        Explorar a carteira
                         <ArrowDown aria-hidden="true" />
                       </a>
                     </Button>

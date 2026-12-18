@@ -34,7 +34,5 @@ it("takes focus to the next action with keyboard or touch and keeps initial stat
   const reserveTab = screen.getByRole("tab", { name: /Reserva/ });
   expect(document.activeElement).toBe(reserveTab);
   await user.keyboard("{ArrowLeft}");
-  expect(
-    screen.getByRole("button", { name: /Desfazer compra de exemplo/ }),
-  ).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Desfazer compra/ })).toBeTruthy();
 });

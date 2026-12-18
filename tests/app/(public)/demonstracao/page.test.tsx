@@ -64,7 +64,7 @@ describe("fictional portfolio demonstration page", () => {
     expect(screen.getByText(/40% dos R\$ 46\.000/)).toBeTruthy();
     expect(
       screen
-        .getByRole("link", { name: "Explorar a carteira de exemplo" })
+        .getByRole("link", { name: "Explorar a carteira" })
         .getAttribute("href"),
     ).toBe("#explorar-demonstracao");
     expect(fetch).not.toHaveBeenCalled();
@@ -91,9 +91,7 @@ describe("fictional portfolio demonstration page", () => {
     await user.click(screen.getByRole("button", { name: "Ver a reserva" }));
     await user.click(screen.getByRole("tab", { name: "1. Meu mês" }));
     expect(screen.getByText("R$ 700")).toBeTruthy();
-    await user.click(
-      screen.getByRole("button", { name: "Desfazer compra de exemplo" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Desfazer compra" }));
     expect(screen.getByText("R$ 4.200")).toBeTruthy();
     expect(screen.getByText("R$ 800")).toBeTruthy();
     expect(fetch).not.toHaveBeenCalled();
@@ -112,11 +110,9 @@ describe("fictional portfolio demonstration page", () => {
     expect(screen.getByRole("tab", { name: /Posições/ })).toBeTruthy();
     expect(screen.getByRole("tab", { name: /Objetivos/ })).toBeTruthy();
     expect(screen.getByRole("tab", { name: /Estratégia/ })).toBeTruthy();
-    expect(screen.getByText(/Explore com dados fictícios/)).toBeTruthy();
     expect(
-      screen.getByText(/Nada aqui consulta ou altera uma conta real/),
+      screen.getByText(/Prévia interativa · não usa seus dados/),
     ).toBeTruthy();
-    expect(screen.getByText(/não é recomendação nem projeção/)).toBeTruthy();
     expect(fetch).not.toHaveBeenCalled();
     const signup = screen.getByRole("link", {
       name: "Criar conta beta gratuita",
