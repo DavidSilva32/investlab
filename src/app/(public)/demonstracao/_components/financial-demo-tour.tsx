@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { type FormEvent, useCallback, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowRight,
@@ -9,23 +9,59 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const demoIncome = 5_000;
-const demoExpenses = 4_200;
 const demoPurchase = 100;
+const spendingCategories = [
+  { name: "Moradia", amount: 1_800, bar: "bg-primary" },
+  { name: "Alimentação", amount: 1_250, bar: "bg-emerald-600" },
+  { name: "Transporte", amount: 650, bar: "bg-sky-600" },
+  { name: "Outros", amount: 500, bar: "bg-violet-600" },
+] as const;
+const demoExpenses = spendingCategories.reduce(
+  (sum, item) => sum + item.amount,
+  0,
+);
+type ExpenseCategory = (typeof spendingCategories)[number]["name"];
+type DemoExpense = { name: string; cents: number; category: ExpenseCategory };
+
+function parseDemoAmount(value: string): number | null {
+  const normalized = value.trim().replace(",", ".");
+  if (!/^\d{1,6}(\.\d{1,2})?$/.test(normalized)) return null;
+  const cents = Math.round(Number(normalized) * 100);
+  return cents > 0 ? cents : null;
+}
 const currency = new Intl.NumberFormat("pt-BR", {
   style: "currency",
   currency: "BRL",
   maximumFractionDigits: 0,
 });
 const money = (value: number) => currency.format(value).replace("\u00a0", " ");
+const preciseCurrency = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+const formatMoney = (value: number) =>
+  Number.isInteger(value)
+    ? money(value)
+    : preciseCurrency.format(value).replace("\u00a0", " ");
 
 export function FinancialDemoTour() {
   const [step, setStep] = useState("month");
   const [showAnswer, setShowAnswer] = useState(false);
   const [purchaseAdded, setPurchaseAdded] = useState(false);
+  const [customExpense, setCustomExpense] = useState<DemoExpense | null>(null);
+  const [expenseName, setExpenseName] = useState("");
+  const [expenseValue, setExpenseValue] = useState("");
+  const [expenseCategory, setExpenseCategory] =
+    useState<ExpenseCategory>("Alimentação");
+  const [expenseError, setExpenseError] = useState<string | null>(null);
   const advanceFocus = useRef<"reserve" | "assistant" | null>(null);
   const focusNextAction = useCallback((node: HTMLButtonElement | null) => {
     if (node && node.dataset.demoStep === advanceFocus.current) {
@@ -39,8 +75,32 @@ export function FinancialDemoTour() {
     setStep(next);
   }
 
-  const expenses = demoExpenses + (purchaseAdded ? demoPurchase : 0);
-  const leftover = demoIncome - expenses;
+  function saveExpense(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = expenseName.trim();
+    const cents = parseDemoAmount(expenseValue);
+    if (!name || cents === null) {
+      setExpenseError("Informe um nome e um valor maior que zero, como 74,90.");
+      return;
+    }
+    setCustomExpense({ name, cents, category: expenseCategory });
+    setExpenseError(null);
+  }
+
+  function removeExpense() {
+    setCustomExpense(null);
+    setExpenseName("");
+    setExpenseValue("");
+    setExpenseCategory("Alimentação");
+    setExpenseError(null);
+  }
+
+  const expensesInCents =
+    demoExpenses * 100 +
+    (purchaseAdded ? demoPurchase * 100 : 0) +
+    (customExpense?.cents ?? 0);
+  const expenses = expensesInCents / 100;
+  const leftover = (demoIncome * 100 - expensesInCents) / 100;
 
   return (
     <section
@@ -91,7 +151,7 @@ export function FinancialDemoTour() {
                   <div>
                     <dt className="text-sm text-muted-foreground">Saídas</dt>
                     <dd className="mt-1 font-semibold tabular-nums">
-                      {money(expenses)}
+                      {formatMoney(expenses)}
                     </dd>
                   </div>
                   <div className="col-span-2 sm:col-span-1">
@@ -99,18 +159,148 @@ export function FinancialDemoTour() {
                       Resultado do mês
                     </dt>
                     <dd className="mt-1 font-semibold text-primary tabular-nums">
-                      {money(leftover)}
+                      {formatMoney(leftover)}
                     </dd>
                   </div>
                 </dl>
                 <p className="mt-3 text-sm text-muted-foreground">
-                  Esse resultado é a diferença entre as entradas e as saídas
-                  registradas, não o saldo do banco.
+                  Entradas menos saídas registradas. Não é saldo bancário.
                 </p>
+              </div>
+              <div className="mt-4 grid gap-4 lg:grid-cols-2">
+                <form
+                  aria-labelledby="demo-expense-title"
+                  className="min-w-0 space-y-3 rounded-xl border border-border bg-card p-4"
+                  onSubmit={saveExpense}
+                  noValidate
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-1">
+                    <h3 id="demo-expense-title" className="font-semibold">
+                      Seu gasto na demonstração
+                    </h3>
+                    <p className="text-xs text-muted-foreground">
+                      Nada é salvo
+                    </p>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="demo-expense-name">Nome do gasto</Label>
+                    <Input
+                      id="demo-expense-name"
+                      className="min-h-11"
+                      autoComplete="off"
+                      maxLength={56}
+                      placeholder="Ex.: Farmácia"
+                      required
+                      value={expenseName}
+                      onChange={(event) => setExpenseName(event.target.value)}
+                    />
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-[1fr_1.25fr]">
+                    <div className="min-w-0 space-y-1.5">
+                      <Label htmlFor="demo-expense-value">Valor (R$)</Label>
+                      <Input
+                        id="demo-expense-value"
+                        className="min-h-11"
+                        autoComplete="off"
+                        inputMode="decimal"
+                        maxLength={9}
+                        placeholder="Ex.: 74,90"
+                        required
+                        value={expenseValue}
+                        onChange={(event) =>
+                          setExpenseValue(event.target.value)
+                        }
+                      />
+                    </div>
+                    <div className="min-w-0 space-y-1.5">
+                      <Label htmlFor="demo-expense-category">Categoria</Label>
+                      <select
+                        id="demo-expense-category"
+                        className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                        value={expenseCategory}
+                        onChange={(event) =>
+                          setExpenseCategory(
+                            event.target.value as ExpenseCategory,
+                          )
+                        }
+                      >
+                        {spendingCategories.map(({ name }) => (
+                          <option key={name}>{name}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  {expenseError && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {expenseError}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="submit" className="min-h-11">
+                      {customExpense ? "Atualizar gasto" : "Adicionar gasto"}
+                    </Button>
+                    {customExpense && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="min-h-11"
+                        onClick={removeExpense}
+                      >
+                        Remover gasto
+                      </Button>
+                    )}
+                  </div>
+                </form>
+                <div className="min-w-0 rounded-xl border border-border bg-card p-4">
+                  <h3 className="font-semibold">Para onde foi o dinheiro?</h3>
+                  <ul
+                    aria-label="Gastos por categoria"
+                    className="mt-4 space-y-3"
+                  >
+                    {spendingCategories.map(({ name, amount, bar }) => {
+                      const total =
+                        amount +
+                        (name === "Alimentação" && purchaseAdded
+                          ? demoPurchase
+                          : 0) +
+                        (name === customExpense?.category
+                          ? customExpense.cents / 100
+                          : 0);
+
+                      return (
+                        <li key={name}>
+                          <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5 text-sm">
+                            <span>{name}</span>
+                            <span className="font-medium tabular-nums">
+                              {formatMoney(total)}
+                            </span>
+                          </div>
+                          <div
+                            aria-hidden="true"
+                            className="mt-1.5 h-2 rounded-full bg-muted"
+                          >
+                            <div
+                              className={`h-full rounded-full ${bar} motion-safe:transition-[width] motion-safe:duration-300`}
+                              style={{ width: `${(total / expenses) * 100}%` }}
+                            />
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {customExpense && (
+                    <p className="mt-4 break-words rounded-md border border-primary/15 bg-primary/5 p-2.5 text-sm">
+                      <strong>{customExpense.name}</strong> ·{" "}
+                      {customExpense.category} ·{" "}
+                      {formatMoney(customExpense.cents / 100)}
+                    </p>
+                  )}
+                </div>
               </div>
               <div className="mt-4 flex flex-wrap gap-2">
                 <Button
                   type="button"
+                  variant="outline"
                   className="h-auto min-h-11 max-w-full text-left whitespace-normal"
                   onClick={() => setPurchaseAdded((added) => !added)}
                 >
@@ -129,7 +319,7 @@ export function FinancialDemoTour() {
                 </Button>
               </div>
               <p className="sr-only" role="status">
-                Sobra no mês: {money(leftover)}.
+                Sobra no mês: {formatMoney(leftover)}.
               </p>
             </TabsContent>
             <TabsContent value="reserve" className="mt-4">
