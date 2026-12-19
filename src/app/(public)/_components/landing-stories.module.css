@@ -216,7 +216,7 @@
   text-wrap: balance;
 }
 .analysisWindow {
-  overflow: hidden;
+  overflow: clip;
   border: 1px solid #9cbbc950;
   border-radius: clamp(1rem, 2vw, 2rem);
   background:
