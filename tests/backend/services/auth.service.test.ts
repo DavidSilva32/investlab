@@ -754,6 +754,22 @@ describe("AuthService", () => {
     });
   });
 
+  it("rejects a stale beta extension after the deadline was removed", async () => {
+    mocks.repository.updateManagedUser.mockResolvedValue({
+      kind: "no-beta-deadline",
+    });
+    await expect(
+      authService.updateManagedUser({
+        id: "u1",
+        actorId: "admin-1",
+        betaExpiresAt: new Date(Date.now() + 60_000),
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      message: "Esta conta já está sem prazo.",
+    });
+  });
+
   it("rejects an invitation acceptance for a different terms version", async () => {
     await expect(
       authService.activateInvitation(

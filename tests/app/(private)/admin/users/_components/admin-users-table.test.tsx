@@ -801,6 +801,39 @@ describe("AdminUsersTable", () => {
     });
   });
 
+  it("keeps the confirmation open if removing the deadline fails", async () => {
+    const user = userEvent.setup();
+    let finish!: (value: boolean) => void;
+    const onUpdate = vi.fn(
+      () =>
+        new Promise<boolean>((r) => {
+          finish = r;
+        }),
+    );
+    render(
+      <AdminUsersTable
+        users={[users[0]]}
+        invitations={[]}
+        onUpdate={onUpdate}
+        onDelete={vi.fn()}
+      />,
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Ações para ana@example.com" }),
+    );
+    await user.click(screen.getByRole("menuitem", { name: "Remover prazo" }));
+    const confirm = screen.getByRole("button", { name: "Remover prazo" });
+    await user.click(confirm);
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    finish(false);
+    await waitFor(() =>
+      expect((confirm as HTMLButtonElement).disabled).toBe(false),
+    );
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+  });
+
   it("shows read-only beta state when access has expired", () => {
     render(
       <AdminUsersTable

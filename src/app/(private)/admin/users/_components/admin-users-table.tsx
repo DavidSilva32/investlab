@@ -155,7 +155,6 @@ export function AdminUsersTable({
     null,
   );
   const [savingExpiry, setSavingExpiry] = useState(false);
-  const expiryInFlight = useRef(false);
   type RoleChange = { user: ManagedUser; role: ManagedUser["role"] };
   const [roleChange, setRoleChange] = useState<RoleChange | null>(null);
   const roleChoice = useRef<RoleChange | null>(null);
@@ -313,6 +312,7 @@ export function AdminUsersTable({
         if (row.isPendingInvite) return null;
         const user = row.sourceUser;
         const isActive = user.accountStatus !== "DISABLED";
+        const betaExpiresAt = user.betaExpiresAt;
         return (
           <div className="flex justify-end">
             <DropdownMenu>
@@ -356,14 +356,13 @@ export function AdminUsersTable({
                   )}
                   {isActive ? "Desativar conta" : "Ativar conta"}
                 </DropdownMenuItem>
-                {canExtendBetaAccess(user) && user.betaExpiresAt && (
+                {canExtendBetaAccess(user) && betaExpiresAt && (
                   <>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
                       onSelect={() => {
-                        if (!user.betaExpiresAt) return;
                         const existingExpiry = new Date(
-                          user.betaExpiresAt,
+                          betaExpiresAt,
                         ).getTime();
                         const newExpiry = new Date(
                           Math.max(Date.now(), existingExpiry) +
@@ -582,7 +581,7 @@ export function AdminUsersTable({
         <ConfirmActionDialog
           open
           onOpenChange={(open) => {
-            if (!open && !expiryInFlight.current) setRemovingExpiry(null);
+            if (!open && !savingExpiry) setRemovingExpiry(null);
           }}
           hideTrigger
           title="Remover prazo de acesso?"
@@ -590,15 +589,12 @@ export function AdminUsersTable({
           confirmLabel="Remover prazo"
           loading={savingExpiry}
           onConfirm={() => {
-            if (expiryInFlight.current) return;
-            expiryInFlight.current = true;
             setSavingExpiry(true);
             void onUpdate(removingExpiry.id, { betaExpiresAt: null })
               .then((updated) => {
                 if (updated) setRemovingExpiry(null);
               })
               .finally(() => {
-                expiryInFlight.current = false;
                 setSavingExpiry(false);
               });
           }}
