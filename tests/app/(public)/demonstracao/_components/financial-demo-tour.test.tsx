@@ -36,3 +36,37 @@ it("takes focus to the next action with keyboard or touch and keeps initial stat
   await user.keyboard("{ArrowLeft}");
   expect(screen.getByRole("button", { name: /Desfazer compra/ })).toBeTruthy();
 });
+
+it("shows the impact of a custom expense and can recategorize or remove it", async () => {
+  render(<FinancialDemoTour />);
+  const user = userEvent.setup();
+  const name = screen.getByLabelText("Nome do gasto");
+  const value = screen.getByLabelText("Valor (R$)");
+  await user.click(screen.getByRole("button", { name: "Adicionar gasto" }));
+  expect(screen.getByRole("alert").textContent).toContain("Informe um nome");
+
+  await user.type(name, "Farmácia");
+  await user.type(value, "0");
+  await user.click(screen.getByRole("button", { name: "Adicionar gasto" }));
+  expect(screen.getByRole("alert").textContent).toContain("maior que zero");
+
+  await user.clear(value);
+  await user.type(value, "74,90");
+  await user.click(screen.getByRole("button", { name: "Adicionar gasto" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByText("Farmácia")).toBeTruthy();
+  expect(screen.getByText("R$ 1.324,90")).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toContain("R$ 725,10");
+
+  await user.selectOptions(screen.getByLabelText("Categoria"), "Transporte");
+  await user.clear(value);
+  await user.type(value, "250.25");
+  await user.click(screen.getByRole("button", { name: "Atualizar gasto" }));
+  expect(screen.getByText("R$ 900,25")).toBeTruthy();
+  expect(screen.getByText("R$ 1.250")).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toContain("R$ 549,75");
+
+  await user.click(screen.getByRole("button", { name: "Remover gasto" }));
+  expect(screen.queryByText("Farmácia")).toBeNull();
+  expect(screen.getByRole("status").textContent).toContain("R$ 800");
+});
