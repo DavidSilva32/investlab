@@ -11,25 +11,30 @@ export function LandingLearningSection() {
     <section
       aria-labelledby="landing-learning-heading"
       id="aprender"
-      className="scroll-mt-20 border-y border-slate-200 bg-slate-50"
+      className="scroll-mt-20 border-y border-white/10 bg-[#08192a] text-slate-50"
     >
-      <div className="mx-auto max-w-6xl px-5 py-14 text-slate-950 sm:px-8 sm:py-18">
-        <p className="text-sm font-semibold text-teal-800">Aprenda em vídeo</p>
+      <div className="mx-auto max-w-[82rem] px-5 py-14 sm:px-8 sm:py-20 lg:px-14">
+        <p className="text-sm font-semibold text-emerald-200">
+          Aprenda em vídeo
+        </p>
         <h2
           id="landing-learning-heading"
-          className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl"
+          className="mt-2 max-w-3xl text-balance text-3xl font-semibold tracking-tight sm:text-5xl"
         >
-          Comece pelo que importa no dia a dia.
+          Comece com uma aula rápida.
         </h2>
         <div className="mt-7 grid gap-5 sm:grid-cols-2">
           {lessons.map(({ title, file }) => (
             <article
               key={file}
-              className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+              className="min-w-0 rounded-2xl border border-white/15 bg-[#10283a] p-3 shadow-lg shadow-black/15 sm:p-5"
             >
+              <h3 className="px-1 pt-1 pb-3 text-base font-semibold sm:text-xl">
+                {title}
+              </h3>
               <video
                 aria-label={title}
-                className="block aspect-video w-full bg-[#0c1b2c]"
+                className="block aspect-video w-full rounded-xl bg-[#0c1b2c] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-200"
                 controls
                 playsInline
                 preload="none"
@@ -43,7 +48,6 @@ export function LandingLearningSection() {
                   label="Português (Brasil)"
                 />
               </video>
-              <h3 className="p-4 text-base font-semibold">{title}</h3>
             </article>
           ))}
         </div>

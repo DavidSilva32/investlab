@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { LandingHeroSection } from "./landing-hero-section";
 import { LandingLearningSection } from "./landing-learning-section";
+import { LandingChartMotion } from "./landing-chart-motion";
 import styles from "./landing-stories.module.css";
 
 const monthlyHistory = [
@@ -18,12 +19,13 @@ const reais = new Intl.NumberFormat("pt-BR", {
 const annualFundamentals = [
   { label: "Receita", values: [92, 110, 120] },
   { label: "Lucro líquido", values: [12, 15, 18] },
+  { label: "Patrimônio líquido", values: [46, 54, 64] },
 ];
 const annualLabels = ["2023", "2024", "2025"];
 
 function ProductStory() {
   return (
-    <div id="beneficios">
+    <LandingChartMotion>
       <article
         className={`${styles.scene} ${styles.month}`}
         aria-labelledby="scene-month"
@@ -51,8 +53,14 @@ function ProductStory() {
               {monthlyHistory.map(({ label, income, expenses }) => (
                 <li key={label}>
                   <div className={styles.pair} aria-hidden="true">
-                    <span style={{ height: `${income / 55}%` }} />
-                    <span style={{ height: `${expenses / 55}%` }} />
+                    <span
+                      data-landing-motion="bar"
+                      style={{ height: `${income / 55}%` }}
+                    />
+                    <span
+                      data-landing-motion="bar"
+                      style={{ height: `${expenses / 55}%` }}
+                    />
                   </div>
                   <p>{label}</p>
                   <span className="sr-only">
@@ -120,7 +128,11 @@ function ProductStory() {
                   strokeOpacity="0.22"
                   d="M0 18H480 M0 71H480 M0 124H480"
                 />
-                <g className={styles.priceStroke} data-chart-reveal>
+                <g
+                  className={styles.priceStroke}
+                  data-chart-reveal
+                  data-landing-motion="curve"
+                >
                   <path
                     fill="url(#public-portfolio-area)"
                     d="M0 67 C34 67 62 34 96 34 S158 60 192 60 S254 37 288 37 S350 59 384 59 S446 43 480 43 V124H0Z"
@@ -147,6 +159,12 @@ function ProductStory() {
               <div>
                 <p>Reserva de emergência</p>
                 <strong>R$ 12.600</strong> de R$ 18.000
+                <Link
+                  href="/demonstracao#visita-financeira"
+                  className={styles.reserveLink}
+                >
+                  Testar mês e reserva
+                </Link>
               </div>
               <div>
                 <p>70% da meta</p>
@@ -163,100 +181,171 @@ function ProductStory() {
         className={`${styles.scene} ${styles.company}`}
         aria-labelledby="scene-company"
       >
-        <div className={styles.frame}>
-          <div className={styles.copy}>
-            <p className={styles.kicker}>03 / Análise de empresas</p>
-            <h3 id="scene-company">Antes do preço, entenda a empresa.</h3>
-            <p>Consulte cotações e fundamentos no InvestLab.</p>
-          </div>
-          <figure className={styles.chartPanel}>
-            <figcaption>Fundamentos anuais</figcaption>
-            <p className={styles.instrument}>Empresa de exemplo</p>
-            <div className={styles.fundamentals}>
-              {annualFundamentals.map(({ label, values }) => {
-                const maxValue = Math.max(...values);
-                return (
-                  <section
-                    key={label}
-                    aria-label={label}
-                    className={styles.metric}
-                  >
-                    <h4>{label}</h4>
-                    <p>R$ {values[2]} mi em 2025</p>
-                    <ul
-                      aria-label={`${label} por ano`}
-                      className={styles.metricBars}
-                    >
-                      {values.map((value, index) => (
-                        <li key={annualLabels[index]}>
-                          <div
-                            aria-hidden="true"
-                            style={{ height: `${(value / maxValue) * 84}%` }}
-                          />
-                          <span>{annualLabels[index]}</span>
-                          <span className="sr-only">: R$ {value} milhões</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                );
-              })}
-            </div>
-            <p className={styles.secondaryChart}>
-              Histórico de preço de fechamento
-            </p>
-            <div className={styles.pricePlot}>
-              <span aria-hidden="true">R$ 32</span>
-              <span aria-hidden="true">R$ 28</span>
-              <span aria-hidden="true">R$ 24</span>
-              <svg
-                className={styles.priceArt}
-                viewBox="0 0 480 144"
-                preserveAspectRatio="none"
-                role="img"
-                aria-label="Linha ilustrativa de fechamentos entre janeiro e junho, em escala de 24 a 32 reais"
+        <div className={styles.companyFrame}>
+          <p className={styles.kicker}>03 / Análise de empresas</p>
+          <h3 id="scene-company">Olhe além da cotação.</h3>
+          <div className={styles.analysisWindow}>
+            <header className={styles.analysisHeader}>
+              <div>
+                <p>Análise individual</p>
+                <h4>Empresa de exemplo</h4>
+              </div>
+              <span>Prévia</span>
+            </header>
+            <div className={styles.analysisGrid}>
+              <section
+                aria-labelledby="fundamentals-heading"
+                className={styles.analysisFundamentals}
               >
-                <defs>
-                  <linearGradient
-                    id="public-close-area"
-                    x1="0"
-                    x2="0"
-                    y1="0"
-                    y2="1"
+                <h5 id="fundamentals-heading">Fundamentos anuais</h5>
+                <div className={styles.fundamentals}>
+                  {annualFundamentals.map(({ label, values }) => {
+                    const maxValue = Math.max(...values);
+                    return (
+                      <section
+                        key={label}
+                        aria-label={label}
+                        className={styles.metric}
+                      >
+                        <h6>{label}</h6>
+                        <p>R$ {values[2]} mi em 2025</p>
+                        <ul
+                          aria-label={`${label} por ano`}
+                          className={styles.metricBars}
+                        >
+                          {values.map((value, index) => (
+                            <li key={annualLabels[index]}>
+                              <div
+                                aria-hidden="true"
+                                data-landing-motion="bar"
+                                data-motion-delay={
+                                  index * 45 +
+                                  (label === "Receita"
+                                    ? 0
+                                    : label === "Lucro líquido"
+                                      ? 100
+                                      : 170)
+                                }
+                                style={{
+                                  height: `${(value / maxValue) * 84}%`,
+                                }}
+                              />
+                              <span>{annualLabels[index]}</span>
+                              <span className="sr-only">
+                                : R$ {value} milhões
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    );
+                  })}
+                </div>
+                <details className={styles.explain}>
+                  <summary>
+                    Ver resultados anuais{" "}
+                    <ChevronDown aria-hidden="true" size={16} />
+                  </summary>
+                  <div className={styles.annualTable}>
+                    <table>
+                      <caption className="sr-only">
+                        Valores de exemplo em milhões de reais
+                      </caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">R$ mi</th>
+                          {annualLabels.map((year) => (
+                            <th scope="col" key={year}>
+                              {year}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {annualFundamentals.map(({ label, values }) => (
+                          <tr key={label}>
+                            <th scope="row">{label}</th>
+                            {values.map((value, index) => (
+                              <td key={annualLabels[index]}>{value}</td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              </section>
+              <section
+                aria-labelledby="price-history-heading"
+                className={styles.analysisPrice}
+              >
+                <h5 id="price-history-heading">Cotação histórica</h5>
+                <p className={styles.quote}>R$ 30,11</p>
+                <p className={styles.instrument}>
+                  Histórico de preço de fechamento
+                </p>
+                <div className={styles.pricePlot}>
+                  <span aria-hidden="true">R$ 32</span>
+                  <span aria-hidden="true">R$ 28</span>
+                  <span aria-hidden="true">R$ 24</span>
+                  <svg
+                    className={styles.priceArt}
+                    viewBox="0 0 480 144"
+                    preserveAspectRatio="none"
+                    role="img"
+                    aria-label="Linha ilustrativa de fechamentos entre janeiro e junho, em escala de 24 a 32 reais"
                   >
-                    <stop stopColor="#91eacb" stopOpacity="0.36" />
-                    <stop offset="1" stopColor="#91eacb" stopOpacity="0.02" />
-                  </linearGradient>
-                </defs>
-                <path
-                  stroke="#aac4e0"
-                  strokeOpacity="0.22"
-                  d="M0 18H480 M0 71H480 M0 124H480"
-                />
-                <g className={styles.priceStroke}>
-                  <path
-                    fill="url(#public-close-area)"
-                    d="M0 98 C31 98 53 52 96 52 S144 82 192 82 S240 28 288 28 S336 70 384 70 S438 43 480 43 V144H0Z"
-                  />
-                  <path
-                    fill="none"
-                    stroke="#99f3d3"
-                    strokeWidth="2.5"
-                    vectorEffect="non-scaling-stroke"
-                    d="M0 98 C31 98 53 52 96 52 S144 82 192 82 S240 28 288 28 S336 70 384 70 S438 43 480 43"
-                  />
-                </g>
-              </svg>
+                    <defs>
+                      <linearGradient
+                        id="public-close-area"
+                        x1="0"
+                        x2="0"
+                        y1="0"
+                        y2="1"
+                      >
+                        <stop stopColor="#91eacb" stopOpacity="0.36" />
+                        <stop
+                          offset="1"
+                          stopColor="#91eacb"
+                          stopOpacity="0.02"
+                        />
+                      </linearGradient>
+                    </defs>
+                    <path
+                      stroke="#aac4e0"
+                      strokeOpacity="0.22"
+                      d="M0 18H480 M0 71H480 M0 124H480"
+                    />
+                    <g
+                      className={styles.priceStroke}
+                      data-landing-motion="curve"
+                      data-motion-delay="155"
+                    >
+                      <path
+                        fill="url(#public-close-area)"
+                        d="M0 98 C31 98 53 52 96 52 S144 82 192 82 S240 28 288 28 S336 70 384 70 S438 43 480 43 V144H0Z"
+                      />
+                      <path
+                        fill="none"
+                        stroke="#99f3d3"
+                        strokeWidth="2.5"
+                        vectorEffect="non-scaling-stroke"
+                        d="M0 98 C31 98 53 52 96 52 S144 82 192 82 S240 28 288 28 S336 70 384 70 S438 43 480 43"
+                      />
+                    </g>
+                  </svg>
+                </div>
+                <p className={styles.priceAxis} aria-hidden="true">
+                  <span>Jan</span>
+                  <span>Mar</span>
+                  <span>Jun</span>
+                </p>
+              </section>
             </div>
-            <p className={styles.priceAxis} aria-hidden="true">
-              <span>Jan</span>
-              <span>Mar</span>
-              <span>Jun</span>
-            </p>
-          </figure>
+          </div>
         </div>
       </article>
-    </div>
+    </LandingChartMotion>
   );
 }
 

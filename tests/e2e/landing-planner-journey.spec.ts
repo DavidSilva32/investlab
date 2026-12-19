@@ -224,3 +224,55 @@ test("the demo guides both audiences without adding marketing scenes", async ({
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320);
 });
+
+test("shows example annual results on touch without contacting a financial source", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 820 });
+  await page.goto("/");
+  const company = page.getByRole("article", { name: "Olhe além da cotação." });
+  await expect(
+    company.getByRole("heading", { name: "Fundamentos anuais" }),
+  ).toBeVisible();
+  await expect(
+    company.getByRole("heading", { name: "Patrimônio líquido" }),
+  ).toBeVisible();
+  await company.getByText("Ver resultados anuais").click();
+  await expect(
+    company.getByRole("cell", { name: "120", exact: true }),
+  ).toBeVisible();
+  await expect(
+    company.getByRole("cell", { name: "18", exact: true }),
+  ).toBeVisible();
+});
+
+test("reveals the charts once without native scroll timelines and leaves all data visible", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const supports = CSS.supports.bind(CSS);
+    CSS.supports = (...args: [string] | [string, string]) =>
+      args[0].includes("animation-timeline")
+        ? false
+        : args.length === 1
+          ? supports(args[0])
+          : supports(args[0], args[1]);
+  });
+  await page.goto("/");
+  await page.addStyleTag({
+    content: "[data-landing-motion] { animation: none !important; }",
+  });
+  const bars = page
+    .getByRole("article", { name: "Entenda seu mês" })
+    .locator('[data-landing-motion="bar"]');
+  const bar = bars.first();
+  expect(await bar.evaluate((e) => getComputedStyle(e).transform)).toBe("none");
+  await bar.scrollIntoViewIfNeeded();
+  await expect
+    .poll(() => bar.evaluate((e) => e.getAnimations().length))
+    .toBeGreaterThan(0);
+  await expect
+    .poll(() => bar.evaluate((e) => getComputedStyle(e).transform))
+    .toBe("none");
+  await expect(page.getByText("R$ 800", { exact: true })).toBeVisible();
+});
