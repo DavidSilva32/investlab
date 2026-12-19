@@ -105,8 +105,12 @@ for (const width of [320, 1440]) {
       await expect(
         page.getByText("Veja como funciona · Valores ilustrativos"),
       ).toBeVisible();
-      await expect(page.getByText("70% da meta")).toBeVisible();
-      const bar = page.locator("#beneficios [style]").first();
+      await expect(
+        page.getByText("70% da meta", { exact: true }),
+      ).toBeVisible();
+      const bar = page
+        .getByRole("article", { name: "Enxergue sua carteira" })
+        .locator("[data-chart-reveal]");
       await expect(bar).toHaveCSS("animation-name", "none");
       const lessons = page.locator("#aprender video");
       await expect(lessons).toHaveCount(2);
@@ -121,3 +125,154 @@ for (const width of [320, 1440]) {
     }
   });
 }
+
+test("explains the month by keyboard and animates the chart only during scrolling", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  const breakdown = page.getByText("Como chegamos a esse valor");
+  await breakdown.focus();
+  await expect(breakdown).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByText(/É o resultado dos registros do mês/),
+  ).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByText(/É o resultado dos registros do mês/),
+  ).toBeHidden();
+  const stack = page
+    .getByRole("article", { name: "Enxergue sua carteira" })
+    .locator("[data-chart-reveal]");
+  await stack.scrollIntoViewIfNeeded();
+  await expect(stack).toHaveCSS("animation-timeline", "view()");
+});
+
+test.describe("touch landing", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+
+  test("reveals the cash calculation and keeps the invitation instructions reachable", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByText("Como chegamos a esse valor").tap();
+    await expect(
+      page.getByText(/É o resultado dos registros do mês/),
+    ).toBeVisible();
+    await page.getByText("Recebi um convite").tap();
+    await expect(
+      page.getByRole("link", { name: "Entrar na minha conta" }),
+    ).toHaveAttribute("href", "/entrar");
+  });
+});
+
+test("serves both landing lessons, captions and covers to anonymous visitors", async ({
+  request,
+}) => {
+  for (const name of ["quanto-sobrou", "reserva-emergencia"]) {
+    const path = `/videos/${name}`;
+    const mp4 = await request.get(`${path}.mp4`, {
+      headers: { Range: "bytes=0-1023" },
+      maxRedirects: 0,
+    });
+    expect([200, 206]).toContain(mp4.status());
+    expect(mp4.headers()["content-type"]).toContain("video/mp4");
+    const vtt = await request.get(`${path}.pt-BR.vtt`, { maxRedirects: 0 });
+    expect(vtt.ok()).toBe(true);
+    expect(vtt.headers()["content-type"]).toContain("text/vtt");
+    expect(await vtt.text()).toMatch(/^WEBVTT/);
+    const poster = await request.get(`${path}.webp`, { maxRedirects: 0 });
+    expect(poster.ok()).toBe(true);
+    expect(poster.headers()["content-type"]).toContain("image/webp");
+  }
+});
+
+test("the demo guides both audiences without adding marketing scenes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 840 });
+  await page.goto("/demonstracao");
+  const nav = page.getByRole("navigation", {
+    name: "Escolha por onde começar",
+  });
+  await nav.getByRole("link", { name: "Começar pelo meu mês" }).click();
+  await expect(page).toHaveURL(/#visita-financeira$/);
+  const tour = page.locator("#visita-financeira");
+  await tour
+    .getByRole("button", { name: /Adicionar compra de mercado/ })
+    .click();
+  await expect(tour.getByText("R$ 700", { exact: true })).toBeVisible();
+  await expect(tour.getByRole("status")).toContainText("R$ 700");
+  await nav.getByRole("link", { name: "Ver carteira" }).click();
+  await expect(page).toHaveURL(/#explorar-demonstracao$/);
+  await nav.getByRole("link", { name: "Sou planejador financeiro" }).click();
+  await expect(page).toHaveURL(/#mesa-do-planejador$/);
+  await expect(
+    page
+      .locator("#mesa-do-planejador")
+      .getByRole("button", { name: "Gerar resumo" }),
+  ).toBeVisible();
+  await expect(page.getByText("Histórico de preço de fechamento")).toHaveCount(
+    0,
+  );
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+});
+
+test("shows example annual results on touch without contacting a financial source", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 820 });
+  await page.goto("/");
+  const company = page.getByRole("article", { name: "Olhe além da cotação." });
+  await expect(
+    company.getByRole("heading", { name: "Fundamentos anuais" }),
+  ).toBeVisible();
+  await expect(
+    company.getByRole("heading", { name: "Patrimônio líquido" }),
+  ).toBeVisible();
+  await company.getByText("Ver resultados anuais").click();
+  await expect(
+    company.getByRole("cell", { name: "120", exact: true }),
+  ).toBeVisible();
+  await expect(
+    company.getByRole("cell", { name: "18", exact: true }),
+  ).toBeVisible();
+});
+
+test("reveals the charts once without native scroll timelines and leaves all data visible", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const supports = CSS.supports.bind(CSS);
+    CSS.supports = (...args: [string] | [string, string]) =>
+      args[0].includes("animation-timeline")
+        ? false
+        : args.length === 1
+          ? supports(args[0])
+          : supports(args[0], args[1]);
+  });
+  await page.goto("/");
+  await page.addStyleTag({
+    content: "[data-landing-motion] { animation: none !important; }",
+  });
+  const bars = page
+    .getByRole("article", { name: "Entenda seu mês" })
+    .locator('[data-landing-motion="bar"]');
+  const bar = bars.first();
+  expect(await bar.evaluate((e) => getComputedStyle(e).transform)).toBe("none");
+  await bar.scrollIntoViewIfNeeded();
+  await expect
+    .poll(() => bar.evaluate((e) => e.getAnimations().length))
+    .toBeGreaterThan(0);
+  await expect
+    .poll(() => bar.evaluate((e) => getComputedStyle(e).transform))
+    .toBe("none");
+  await expect(page.getByText("R$ 800", { exact: true })).toBeVisible();
+});
