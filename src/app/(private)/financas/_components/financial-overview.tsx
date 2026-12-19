@@ -457,9 +457,16 @@ export function FinancialOverview() {
   );
   const overviewLoaded = overview.isSuccess;
   useEffect(() => {
-    if ((focusedEntryId || importReview || categoryFocus) && overviewLoaded)
+    if ((focusedEntryId || importReview) && overviewLoaded)
       entriesHeading.current?.focus();
-  }, [focusedEntryId, importReview, categoryFocus, overviewLoaded, month]);
+  }, [focusedEntryId, importReview, overviewLoaded, month]);
+
+  useEffect(() => {
+    if (!categoryFocus) return;
+    const heading = entriesHeading.current;
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView?.({ block: "start", behavior: "instant" });
+  }, [categoryFocus]);
 
   function handleEntrySaved(saved: SavedFinancialEntry) {
     void invalidateFinances(client);
@@ -804,7 +811,7 @@ export function FinancialOverview() {
                 <h3
                   ref={entriesHeading}
                   tabIndex={-1}
-                  className="text-lg font-semibold"
+                  className="scroll-mt-20 text-lg font-semibold"
                 >
                   Lançamentos e vencimentos
                 </h3>
@@ -854,6 +861,10 @@ export function FinancialOverview() {
                     {categoryTotal !== undefined
                       ? ` · ${money(categoryTotal)}`
                       : ""}
+                    {" · "}
+                    {categoryRows.length === 1
+                      ? "1 lançamento"
+                      : `${categoryRows.length} lançamentos`}
                   </p>
                   <Button
                     type="button"

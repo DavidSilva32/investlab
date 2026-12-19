@@ -626,6 +626,79 @@ describe("FinancialOverview", () => {
     ).toHaveLength(0);
   });
 
+  it("does not refocus the ledger when a category's data recovers from a background error", async () => {
+    state.owner = "test-owner";
+    state.searchParams = "mes=2026-10";
+    const overviewData = {
+      ...overview,
+      month: "2026-10",
+      categoryBreakdown: {
+        income: [],
+        expenses: [{ categoryId, categoryName: "Moradia", amount: "80.00" }],
+      },
+      categoryContributions: {
+        income: [],
+        expenses: [
+          {
+            categoryId,
+            entryId: "e1",
+            description: "Aluguel",
+            date: "2026-10-03",
+            amount: "80.00",
+            originalAmount: "80.00",
+          },
+          {
+            categoryId,
+            entryId: "e2",
+            description: "Condomínio",
+            date: "2026-10-04",
+            amount: "40.00",
+            originalAmount: "40.00",
+          },
+        ],
+      },
+    };
+    let fail = false;
+    api.request.mockImplementation((url: string) => {
+      if (url.startsWith("/api/finance-overview")) {
+        return fail
+          ? Promise.reject(new ApiError("Falha temporária", 503))
+          : Promise.resolve(overviewData);
+      }
+      if (url.startsWith("/api/portfolio/monthly-review"))
+        return Promise.resolve(noPortfolioHistory);
+      return Promise.resolve({});
+    });
+    const { client } = renderFinance();
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Ver lançamentos de Moradia" }),
+    );
+    const heading = screen.getByRole("heading", {
+      name: "Lançamentos e vencimentos",
+    });
+    expect(document.activeElement).toBe(heading);
+    expect(screen.getByText(/Moradia .*2 lançamentos/)).toBeTruthy();
+    const newEntry = screen.getByRole("button", { name: "Novo lançamento" });
+    newEntry.focus();
+    const queryKey = [
+      ...queryKeys.finances.overview("2026-10"),
+      { owner: state.owner },
+    ];
+    fail = true;
+    await act(() => client.refetchQueries({ queryKey }));
+    await waitFor(() =>
+      expect(client.getQueryState(queryKey)?.status).toBe("error"),
+    );
+    expect(document.activeElement).toBe(newEntry);
+    fail = false;
+    await act(() => client.refetchQueries({ queryKey }));
+    await waitFor(() =>
+      expect(client.getQueryState(queryKey)?.status).toBe("success"),
+    );
+    expect(document.activeElement).toBe(newEntry);
+  });
+
   it("opens net realized entries from the selected chart category and clears on month change", async () => {
     state.searchParams = "mes=2026-12&lancamento=not-here";
     const amount = { categoryId, categoryName: "Moradia", amount: "80.00" };
@@ -676,6 +749,7 @@ describe("FinancialOverview", () => {
     );
     expect(rows.getByText("Aluguel pago")).toBeTruthy();
     expect(rows.getByText(/Após estornos/)).toBeTruthy();
+    expect(screen.getByText(/Moradia .*1 lançamento/)).toBeTruthy();
     expect(rows.queryByText("Salário recebido")).toBeNull();
     const heading = screen.getByRole("heading", {
       name: "Lançamentos e vencimentos",
@@ -704,6 +778,7 @@ describe("FinancialOverview", () => {
         "Nenhum lançamento realizado nesta categoria neste mês.",
       ),
     ).toBeTruthy();
+    expect(screen.getByText(/Salário .*0 lançamentos/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: /mês anterior/i }));
     await waitFor(() =>
       expect(

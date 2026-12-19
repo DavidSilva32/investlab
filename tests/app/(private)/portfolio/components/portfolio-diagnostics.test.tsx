@@ -83,7 +83,7 @@ describe("PortfolioDiagnostics", () => {
       screen
         .getByRole("link", { name: /Importar posições/ })
         .getAttribute("href"),
-    ).toBe("/?openImport=1");
+    ).toBe("/dashboard?openImport=1");
     expect(screen.queryByRole("list")).toBeNull();
   });
 
