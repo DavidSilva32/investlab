@@ -598,7 +598,7 @@ describe("AuthRepository", () => {
     expect(update).not.toHaveBeenCalled();
   });
 
-  it("allows extending a legacy beta account without an expiry date", async () => {
+  it("does not put a deadline back on an unlimited account", async () => {
     const limit = vi.fn().mockResolvedValue([
       {
         id: "user-1",
@@ -628,11 +628,8 @@ describe("AuthRepository", () => {
         actorId: "admin-1",
         betaExpiresAt,
       }),
-    ).resolves.toEqual({ kind: "updated" });
-    expect(updateQuery.set).toHaveBeenCalledWith({
-      betaExpiresAt,
-      updatedAt: expect.any(Date),
-    });
+    ).resolves.toEqual({ kind: "no-beta-deadline" });
+    expect(updateQuery.set).not.toHaveBeenCalled();
   });
 
   it("looks up a user by id without returning password fields", async () => {
@@ -811,69 +808,74 @@ describe("AuthRepository", () => {
     },
   );
 
-  it("claims the invitation and inserts the Better Auth credential and terms event in one transaction", async () => {
-    const returning = vi
-      .fn()
-      .mockResolvedValue([{ email: "bound@example.com" }]);
-    const where = vi.fn().mockReturnValue({ returning });
-    const set = vi.fn().mockReturnValue({ where });
-    const insertValues: unknown[] = [];
-    const transaction = {
-      update: vi.fn().mockReturnValue({ set }),
-      insert: vi.fn(() => ({
-        values: vi.fn((value) => {
-          insertValues.push(value);
-          return Promise.resolve();
+  it.each([false, true])(
+    "atomically claims the invitation and creates the account (noExpiry=%s)",
+    async (noExpiry) => {
+      const returning = vi
+        .fn()
+        .mockResolvedValue([{ email: "bound@example.com" }]);
+      const where = vi.fn().mockReturnValue({ returning });
+      const set = vi.fn().mockReturnValue({ where });
+      const insertValues: unknown[] = [];
+      const transaction = {
+        update: vi.fn().mockReturnValue({ set }),
+        insert: vi.fn(() => ({
+          values: vi.fn((value) => {
+            insertValues.push(value);
+            return Promise.resolve();
+          }),
+        })),
+      };
+      database.transaction.mockImplementation(async (callback) =>
+        callback(transaction),
+      );
+
+      await expect(
+        repository.activateInvitation({
+          tokenHash: "hashed-token",
+          noExpiry,
+          name: "Invitee",
+          passwordHash: "better-auth-compatible-password-hash",
+          termsVersion: "2026-10-17",
         }),
-      })),
-    };
-    database.transaction.mockImplementation(async (callback) =>
-      callback(transaction),
-    );
+      ).resolves.toBe(true);
 
-    await expect(
-      repository.activateInvitation({
-        tokenHash: "hashed-token",
-        name: "Invitee",
-        passwordHash: "better-auth-compatible-password-hash",
-        termsVersion: "2026-10-17",
-      }),
-    ).resolves.toBe(true);
-
-    expect(database.transaction).toHaveBeenCalledOnce();
-    expect(transaction.update).toHaveBeenCalledOnce();
-    expect(set).toHaveBeenCalledWith({ usedAt: expect.any(Date) });
-    expect(transaction.insert).toHaveBeenCalledTimes(3);
-    expect(insertValues[0]).toEqual(
-      expect.objectContaining({
-        name: "Invitee",
-        email: "bound@example.com",
-        emailVerified: false,
-        role: "USER",
-        accountStatus: "PENDING",
-      }),
-    );
-    expect(insertValues[1]).toEqual(
-      expect.objectContaining({
-        accountId: expect.any(String),
-        providerId: "credential",
-        password: "better-auth-compatible-password-hash",
-      }),
-    );
-    expect(insertValues[2]).toEqual(
-      expect.objectContaining({
-        userId: expect.any(String),
-        termsVersion: "2026-10-17",
-        acceptedAt: expect.any(Date),
-      }),
-    );
-    expect((insertValues[1] as { userId: string }).userId).toBe(
-      (insertValues[0] as { id: string }).id,
-    );
-    expect((insertValues[2] as { userId: string }).userId).toBe(
-      (insertValues[0] as { id: string }).id,
-    );
-  });
+      expect(database.transaction).toHaveBeenCalledOnce();
+      expect(transaction.update).toHaveBeenCalledOnce();
+      expect(set).toHaveBeenCalledWith({ usedAt: expect.any(Date) });
+      expect(transaction.insert).toHaveBeenCalledTimes(3);
+      expect(insertValues[0]).toEqual(
+        expect.objectContaining({
+          name: "Invitee",
+          email: "bound@example.com",
+          emailVerified: false,
+          role: "USER",
+          accountStatus: "PENDING",
+          betaExpiresAt: noExpiry ? null : expect.any(Date),
+        }),
+      );
+      expect(insertValues[1]).toEqual(
+        expect.objectContaining({
+          accountId: expect.any(String),
+          providerId: "credential",
+          password: "better-auth-compatible-password-hash",
+        }),
+      );
+      expect(insertValues[2]).toEqual(
+        expect.objectContaining({
+          userId: expect.any(String),
+          termsVersion: "2026-10-17",
+          acceptedAt: expect.any(Date),
+        }),
+      );
+      expect((insertValues[1] as { userId: string }).userId).toBe(
+        (insertValues[0] as { id: string }).id,
+      );
+      expect((insertValues[2] as { userId: string }).userId).toBe(
+        (insertValues[0] as { id: string }).id,
+      );
+    },
+  );
 
   it("does not create account or acceptance records if the invite was already used", async () => {
     const returning = vi.fn().mockResolvedValue([]);

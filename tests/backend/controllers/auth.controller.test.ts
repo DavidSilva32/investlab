@@ -257,6 +257,26 @@ describe("AuthController", () => {
     });
   });
 
+  it("accepts an explicit null expiry only for an administrator", async () => {
+    expect(
+      (await controller.updateUser(request({ betaExpiresAt: null }), "user-1"))
+        .status,
+    ).toBe(200);
+    expect(mocks.service.updateManagedUser).toHaveBeenCalledWith({
+      id: "user-1",
+      actorId: "admin-1",
+      betaExpiresAt: null,
+    });
+    mocks.requireRole.mockRejectedValueOnce(
+      new ApplicationError("Sem acesso", 403),
+    );
+    expect(
+      (await controller.updateUser(request({ betaExpiresAt: null }), "user-1"))
+        .status,
+    ).toBe(403);
+    expect(mocks.service.updateManagedUser).toHaveBeenCalledTimes(1);
+  });
+
   it("deletes a managed user only after administrator authorization and email confirmation", async () => {
     const success = await controller.deleteUser(
       request({ confirmEmail: "person@example.com" }),

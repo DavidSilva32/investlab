@@ -140,8 +140,8 @@ export function CredentialSetupForm({
         <CardHeader>
           <CardTitle>{title}</CardTitle>
           <CardDescription>
-            Escolha uma senha com pelo menos 12 caracteres. O link é válido por
-            24 horas e pode ser usado uma vez.
+            Escolha uma senha com pelo menos 12 caracteres. O link pode ser
+            usado uma única vez.
           </CardDescription>
         </CardHeader>
         <CardContent>
