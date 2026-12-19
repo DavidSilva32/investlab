@@ -182,7 +182,7 @@ export class AuthRepository {
     name?: string;
     role?: "USER" | "ADMIN";
     isActive?: boolean;
-    betaExpiresAt?: Date;
+    betaExpiresAt?: Date | null;
   }) {
     return getDatabaseClient().transaction(async (transaction) => {
       const auditResult = async <T>(
@@ -216,6 +216,9 @@ export class AuthRepository {
         .for("update")
         .limit(1);
       if (!target) return auditResult("not-found" as const, null, "DENIED");
+      if (input.betaExpiresAt && !target.betaExpiresAt) {
+        return auditResult("no-beta-deadline" as const, target.id, "DENIED");
+      }
       if (
         input.betaExpiresAt &&
         target.betaExpiresAt &&
@@ -251,7 +254,7 @@ export class AuthRepository {
         name?: string;
         role?: "USER" | "ADMIN";
         accountStatus?: "ACTIVE" | "DISABLED";
-        betaExpiresAt?: Date;
+        betaExpiresAt?: Date | null;
       } = { updatedAt: new Date() };
       if (input.name !== undefined) updates.name = input.name;
       if (input.role !== undefined) updates.role = input.role;
@@ -481,6 +484,7 @@ export class AuthRepository {
 
   async activateInvitation(input: {
     tokenHash: string;
+    noExpiry?: boolean;
     name: string;
     passwordHash: string;
     termsVersion: string;
@@ -509,10 +513,10 @@ export class AuthRepository {
         emailVerified: false,
         role: "USER",
         accountStatus: "PENDING",
-        betaActivatedAt: acceptedAt,
-        betaExpiresAt: new Date(
-          acceptedAt.getTime() + 30 * 24 * 60 * 60 * 1000,
-        ),
+        betaActivatedAt: input.noExpiry ? null : acceptedAt,
+        betaExpiresAt: input.noExpiry
+          ? null
+          : new Date(acceptedAt.getTime() + 30 * 24 * 60 * 60 * 1000),
         createdAt: acceptedAt,
         updatedAt: acceptedAt,
       });

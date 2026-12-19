@@ -597,7 +597,10 @@ describe("AuthService", () => {
     expect(values.email).toBe("person@example.com");
     expect(values.tokenHash).toHaveLength(64);
     expect(values.tokenHash).not.toBe(rawToken);
-    expect(result.url).toMatch(/^\/convite\/[\w-]{40,}$/);
+    expect(result.url).toMatch(/^\/convite\/private-v1-[\w-]{43}$/);
+    expect(values.expiresAt.getTime() - Date.now()).toBeGreaterThan(
+      6 * 24 * 60 * 60 * 1000,
+    );
   });
 
   it("allows invitation issuance independently of Terms activation or acceptance", async () => {
@@ -703,6 +706,68 @@ describe("AuthService", () => {
         "terms-2026-10-19.1",
       ),
     ).rejects.toBeInstanceOf(ApplicationError);
+  });
+
+  it("honors the deadline-free mode only from a valid newly issued invite", async () => {
+    mocks.getCurrentTermsVersion.mockReturnValue("terms-2026-10-19.1");
+    mocks.repository.findUserByEmail.mockResolvedValue(null);
+    mocks.repository.createInvitation.mockResolvedValue({ id: "invite-1" });
+    const invite = await authService.createInvitation(
+      "person@example.com",
+      "admin-1",
+    );
+    const token = invite.url.split("/").at(-1)!;
+    const { tokenHash } = mocks.repository.createInvitation.mock.calls[0][0];
+    mocks.repository.claimInvitationExistsUnused.mockImplementation(
+      async (hash: string) => hash === tokenHash,
+    );
+    mocks.hashPassword.mockResolvedValue("credential-hash");
+    mocks.repository.activateInvitation.mockResolvedValue(true);
+    const accept = (value: string) =>
+      authService.activateInvitation(
+        value,
+        "Invitee",
+        "A-long-safe-password-123",
+        true,
+        "terms-2026-10-19.1",
+      );
+    await expect(
+      accept(token.replace("private-v1-", "")),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    await expect(accept(token)).resolves.toBeUndefined();
+    expect(mocks.repository.activateInvitation).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ tokenHash, noExpiry: true }),
+    );
+  });
+
+  it("clears only the expiry for an existing account", async () => {
+    mocks.repository.updateManagedUser.mockResolvedValue({ kind: "updated" });
+    await authService.updateManagedUser({
+      id: "u1",
+      actorId: "admin-1",
+      betaExpiresAt: null,
+    });
+    expect(mocks.repository.updateManagedUser).toHaveBeenCalledWith({
+      id: "u1",
+      actorId: "admin-1",
+      betaExpiresAt: null,
+    });
+  });
+
+  it("rejects a stale beta extension after the deadline was removed", async () => {
+    mocks.repository.updateManagedUser.mockResolvedValue({
+      kind: "no-beta-deadline",
+    });
+    await expect(
+      authService.updateManagedUser({
+        id: "u1",
+        actorId: "admin-1",
+        betaExpiresAt: new Date(Date.now() + 60_000),
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      message: "Esta conta já está sem prazo.",
+    });
   });
 
   it("rejects an invitation acceptance for a different terms version", async () => {

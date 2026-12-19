@@ -7,6 +7,9 @@ import { getCurrentTermsVersion } from "@/lib/privacy-policy";
 import { normalizeBrazilianPhone } from "@/lib/brazilian-phone";
 
 const tokenLifetimeMs = 1000 * 60 * 60 * 24;
+const privateInvitationPrefix = "private-v1-";
+// Bind the access policy to the token's entire stored digest. Legacy links
+// keep the original beta and cannot gain access by editing the prefix.
 const digest = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 const createToken = () => randomBytes(32).toString("base64url");
@@ -300,7 +303,7 @@ export class AuthService {
     name?: string;
     role?: "USER" | "ADMIN";
     isActive?: boolean;
-    betaExpiresAt?: Date;
+    betaExpiresAt?: Date | null;
   }) {
     const updates = { ...input };
     if (updates.name !== undefined) {
@@ -322,7 +325,7 @@ export class AuthService {
     }
 
     if (
-      updates.betaExpiresAt !== undefined &&
+      updates.betaExpiresAt instanceof Date &&
       updates.betaExpiresAt.getTime() <= Date.now()
     ) {
       throw new ApplicationError(
@@ -346,6 +349,9 @@ export class AuthService {
         "Não é possível desativar ou remover o papel do último administrador ativo.",
         409,
       );
+    }
+    if (result.kind === "no-beta-deadline") {
+      throw new ApplicationError("Esta conta já está sem prazo.", 409);
     }
     if (result.kind === "trial-not-extended") {
       throw new ApplicationError(
@@ -392,11 +398,11 @@ export class AuthService {
     if (await authRepository.findUserByEmail(email)) {
       throw new ApplicationError("Não foi possível emitir o convite.", 409);
     }
-    const token = createToken();
+    const token = privateInvitationPrefix + createToken();
     await authRepository.createInvitation({
       email,
       tokenHash: digest(token),
-      expiresAt: new Date(Date.now() + tokenLifetimeMs),
+      expiresAt: new Date(Date.now() + 7 * tokenLifetimeMs),
       createdByUserId,
     });
     return { url: `/convite/${token}` };
@@ -457,6 +463,7 @@ export class AuthService {
       if (
         !(await authRepository.activateInvitation({
           tokenHash,
+          ...(token.startsWith(privateInvitationPrefix) && { noExpiry: true }),
           name: name.trim(),
           passwordHash,
           termsVersion,

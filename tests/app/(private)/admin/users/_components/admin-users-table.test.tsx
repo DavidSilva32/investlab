@@ -749,34 +749,89 @@ describe("AdminUsersTable", () => {
     );
   });
 
-  it("extends beta from the current date when no expiry has been recorded", async () => {
-    const onUpdate = vi.fn().mockResolvedValue(true);
+  it("shows unlimited access and hides deadline actions for that account", async () => {
     const user = userEvent.setup();
     render(
       <AdminUsersTable
         users={[{ ...users[0], betaExpiresAt: null }]}
         invitations={[]}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Sem prazo")).toBeTruthy();
+    await user.click(
+      screen.getByRole("button", { name: "Ações para ana@example.com" }),
+    );
+    expect(
+      screen.queryByRole("menuitem", { name: "Estender beta por 30 dias" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("menuitem", { name: "Remover prazo" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("menuitem", { name: "Desativar conta" }),
+    ).toBeTruthy();
+  });
+
+  it("requires confirmation before removing the deadline without changing the role", async () => {
+    const user = userEvent.setup();
+    const onUpdate = vi.fn().mockResolvedValue(true);
+    render(
+      <AdminUsersTable
+        users={[users[0]]}
+        invitations={[]}
         onUpdate={onUpdate}
         onDelete={vi.fn()}
       />,
     );
+    const select = async () => {
+      await user.click(
+        screen.getByRole("button", { name: "Ações para ana@example.com" }),
+      );
+      await user.click(screen.getByRole("menuitem", { name: "Remover prazo" }));
+    };
+    await select();
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onUpdate).not.toHaveBeenCalled();
+    await select();
+    await user.click(screen.getByRole("button", { name: "Remover prazo" }));
+    expect(onUpdate).toHaveBeenCalledExactlyOnceWith("user-1", {
+      betaExpiresAt: null,
+    });
+  });
 
+  it("keeps the confirmation open if removing the deadline fails", async () => {
+    const user = userEvent.setup();
+    let finish!: (value: boolean) => void;
+    const onUpdate = vi.fn(
+      () =>
+        new Promise<boolean>((r) => {
+          finish = r;
+        }),
+    );
+    render(
+      <AdminUsersTable
+        users={[users[0]]}
+        invitations={[]}
+        onUpdate={onUpdate}
+        onDelete={vi.fn()}
+      />,
+    );
     await user.click(
       screen.getByRole("button", { name: "Ações para ana@example.com" }),
     );
-    await user.click(
-      screen.getByRole("menuitem", { name: "Estender beta por 30 dias" }),
+    await user.click(screen.getByRole("menuitem", { name: "Remover prazo" }));
+    const confirm = screen.getByRole("button", { name: "Remover prazo" });
+    await user.click(confirm);
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    finish(false);
+    await waitFor(() =>
+      expect((confirm as HTMLButtonElement).disabled).toBe(false),
     );
-
-    const [, changes] = onUpdate.mock.calls[0] as [
-      string,
-      { betaExpiresAt: string },
-    ];
-    expect(changes.betaExpiresAt).toMatch(/^\d{4}-\d\d-\d\dT/);
-    expect(onUpdate).toHaveBeenCalledWith(
-      "user-1",
-      expect.objectContaining({ betaExpiresAt: expect.any(String) }),
-    );
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
   });
 
   it("shows read-only beta state when access has expired", () => {
