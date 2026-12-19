@@ -58,13 +58,22 @@ it("shows the impact of a custom expense and can recategorize or remove it", asy
   expect(screen.getByText("R$ 1.324,90")).toBeTruthy();
   expect(screen.getByRole("status").textContent).toContain("R$ 725,10");
 
-  await user.selectOptions(screen.getByLabelText("Categoria"), "Transporte");
+  await user.click(screen.getByRole("combobox", { name: "Categoria" }));
+  await user.click(await screen.findByRole("option", { name: "Transporte" }));
   await user.clear(value);
   await user.type(value, "250.25");
   await user.click(screen.getByRole("button", { name: "Atualizar gasto" }));
   expect(screen.getByText("R$ 900,25")).toBeTruthy();
   expect(screen.getByText("R$ 1.250")).toBeTruthy();
   expect(screen.getByRole("status").textContent).toContain("R$ 549,75");
+
+  await user.clear(value);
+  await user.type(value, "1000");
+  await user.click(screen.getByRole("button", { name: "Atualizar gasto" }));
+  expect(screen.getByRole("status").textContent).toContain(
+    "Faltam no mês: R$ 200",
+  );
+  expect(screen.getByText("-R$ 200")).toBeTruthy();
 
   await user.click(screen.getByRole("button", { name: "Remover gasto" }));
   expect(screen.queryByText("Farmácia")).toBeNull();
