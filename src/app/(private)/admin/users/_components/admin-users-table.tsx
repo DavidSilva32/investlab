@@ -3,6 +3,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import {
   Clock3,
+  Infinity as InfinityIcon,
   MoreHorizontal,
   Pencil,
   ShieldAlert,
@@ -90,7 +91,7 @@ type Props = {
       name?: string;
       role?: "USER" | "ADMIN";
       isActive?: boolean;
-      betaExpiresAt?: string;
+      betaExpiresAt?: string | null;
     },
   ) => Promise<boolean>;
   onDelete: (id: string, confirmEmail: string) => Promise<boolean>;
@@ -150,6 +151,10 @@ export function AdminUsersTable({
   const [deactivatingUser, setDeactivatingUser] = useState<ManagedUser | null>(
     null,
   );
+  const [removingExpiry, setRemovingExpiry] = useState<ManagedUser | null>(
+    null,
+  );
+  const [savingExpiry, setSavingExpiry] = useState(false);
   type RoleChange = { user: ManagedUser; role: ManagedUser["role"] };
   const [roleChange, setRoleChange] = useState<RoleChange | null>(null);
   const roleChoice = useRef<RoleChange | null>(null);
@@ -271,6 +276,11 @@ export function AdminUsersTable({
       render: (row) => (
         <span className="space-y-1">
           {statusBadge(row.status)}
+          {row.sourceUser &&
+            row.role === "USER" &&
+            !row.sourceUser.betaExpiresAt && (
+              <span className="mobile-key-detail block">Sem prazo</span>
+            )}
           {row.sourceUser?.betaExpiresAt && row.role === "USER" && (
             <span className="mobile-key-detail block break-words">
               {new Date(row.sourceUser.betaExpiresAt) <= new Date()
@@ -302,6 +312,7 @@ export function AdminUsersTable({
         if (row.isPendingInvite) return null;
         const user = row.sourceUser;
         const isActive = user.accountStatus !== "DISABLED";
+        const betaExpiresAt = user.betaExpiresAt;
         return (
           <div className="flex justify-end">
             <DropdownMenu>
@@ -345,14 +356,14 @@ export function AdminUsersTable({
                   )}
                   {isActive ? "Desativar conta" : "Ativar conta"}
                 </DropdownMenuItem>
-                {canExtendBetaAccess(user) && (
+                {canExtendBetaAccess(user) && betaExpiresAt && (
                   <>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
                       onSelect={() => {
-                        const existingExpiry = user.betaExpiresAt
-                          ? new Date(user.betaExpiresAt).getTime()
-                          : 0;
+                        const existingExpiry = new Date(
+                          betaExpiresAt,
+                        ).getTime();
                         const newExpiry = new Date(
                           Math.max(Date.now(), existingExpiry) +
                             30 * 24 * 60 * 60 * 1000,
@@ -364,6 +375,10 @@ export function AdminUsersTable({
                     >
                       <Clock3 aria-hidden="true" />
                       Estender beta por 30 dias
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setRemovingExpiry(user)}>
+                      <InfinityIcon aria-hidden="true" />
+                      Remover prazo
                     </DropdownMenuItem>
                   </>
                 )}
@@ -558,6 +573,29 @@ export function AdminUsersTable({
               .finally(() => {
                 roleChangeInFlight.current = false;
                 setSavingRole(false);
+              });
+          }}
+        />
+      )}
+      {removingExpiry && (
+        <ConfirmActionDialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !savingExpiry) setRemovingExpiry(null);
+          }}
+          hideTrigger
+          title="Remover prazo de acesso?"
+          description={`A conta de ${removingExpiry.name} (${removingExpiry.email}) ficará sem data de expiração. Você ainda poderá desativá-la.`}
+          confirmLabel="Remover prazo"
+          loading={savingExpiry}
+          onConfirm={() => {
+            setSavingExpiry(true);
+            void onUpdate(removingExpiry.id, { betaExpiresAt: null })
+              .then((updated) => {
+                if (updated) setRemovingExpiry(null);
+              })
+              .finally(() => {
+                setSavingExpiry(false);
               });
           }}
         />
