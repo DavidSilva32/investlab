@@ -206,7 +206,8 @@ test("the demo guides both audiences without adding marketing scenes", async ({
   await tour
     .getByRole("button", { name: /Adicionar compra de mercado/ })
     .click();
-  await expect(tour.getByText("R$ 700")).toBeVisible();
+  await expect(tour.getByText("R$ 700", { exact: true })).toBeVisible();
+  await expect(tour.getByRole("status")).toContainText("R$ 700");
   await nav.getByRole("link", { name: "Ver carteira" }).click();
   await expect(page).toHaveURL(/#explorar-demonstracao$/);
   await nav.getByRole("link", { name: "Sou planejador financeiro" }).click();
