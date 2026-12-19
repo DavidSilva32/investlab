@@ -80,6 +80,7 @@ const managedUserUpdateSchema = z
     betaExpiresAt: z.iso
       .datetime()
       .transform((value) => new Date(value))
+      .nullable()
       .optional(),
   })
   .strict()
@@ -222,9 +223,11 @@ export class AuthController {
           { message: "Informe um e-mail válido." },
           { status: 400 },
         );
-      return Response.json(
-        await authService.createInvitation(body.data.email, admin.id),
-        { status: 201 },
+      return noStore(
+        Response.json(
+          await authService.createInvitation(body.data.email, admin.id),
+          { status: 201 },
+        ),
       );
     } catch (error) {
       return errorResponse(error);

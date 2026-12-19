@@ -166,7 +166,7 @@ export function AdminUsersClient({
       name?: string;
       role?: "USER" | "ADMIN";
       isActive?: boolean;
-      betaExpiresAt?: string;
+      betaExpiresAt?: string | null;
     },
   ): Promise<boolean> {
     try {
@@ -314,6 +314,9 @@ export function AdminUsersClient({
                 <h2 id="invite-heading" className="text-sm font-semibold">
                   Convidar participante
                 </h2>
+                <p className="text-muted-foreground text-sm">
+                  Conta sem prazo. O link é de uso único e vale por 7 dias.
+                </p>
                 <form
                   className="flex flex-col gap-3 sm:flex-row"
                   onSubmit={(event) => {
