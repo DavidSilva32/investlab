@@ -25,19 +25,22 @@ import { mcpToolGroups as toolGroups } from "@/infrastructure/mcp/mcp-tool-catal
 
 const connectionSteps = [
   {
-    title: "Abra a área de conectores",
+    title: "Adicione o InvestLab",
+    trail: ["Plugins", "+", "Add custom MCP server"],
     description:
-      "Nas configurações do ChatGPT, procure a opção para adicionar um servidor MCP personalizado. Os nomes dos menus podem variar conforme sua conta ou espaço de trabalho.",
+      "No ChatGPT pelo navegador, abra Plugins e adicione um servidor MCP personalizado.",
   },
   {
-    title: "Copie os dados do InvestLab",
+    title: "Preencha e autorize",
+    trail: ["URL do servidor", "OAuth", "Criar plugin"],
     description:
-      "Use os botões Copiar abaixo e cole cada informação no campo com o mesmo nome. A imagem do InvestLab é opcional.",
+      "Use os dados abaixo, escolha OAuth e leia o aviso antes de continuar. Entre no InvestLab para autorizar a consulta.",
   },
   {
-    title: "Escolha OAuth e autorize",
+    title: "Faça a primeira consulta",
+    trail: ["Nova conversa", "@InvestLab", "Pergunte"],
     description:
-      "Para só consultar, use a configuração padrão. Atualizar a lista de ferramentas não libera a escrita. Se a ação de cadastro ou edição aparecer e o ChatGPT oferecer a opção de autorizar, revise e confirme a permissão no InvestLab. Se a ação ou a opção de autorizar não aparecer, você pode continuar consultando normalmente.",
+      "Com o plugin instalado, abra uma conversa nova e selecione InvestLab digitando @. Experimente: “Quanto eu gastei neste mês?”",
   },
 ];
 
@@ -243,12 +246,21 @@ export function McpDocumentation({ endpoint }: { endpoint: string }) {
                   </h2>
                 </div>
               </div>
-              <p className="max-w-3xl text-sm leading-6 text-muted-foreground">
-                Os nomes dos controles variam entre contas e workspaces. Se a
-                opção de servidor MCP personalizado não aparecer, confira se o
-                recurso está habilitado no seu ChatGPT.
-              </p>
-              <ol className="grid gap-3 md:grid-cols-3">
+              <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm leading-6">
+                <p className="font-semibold text-foreground">
+                  Antes de começar: confira se sua conta permite criar plugins
+                </p>
+                <p className="mt-1 text-muted-foreground">
+                  A OpenAI documenta a conexão personalizada no ChatGPT web para
+                  Business, Enterprise e Edu, com permissões do espaço de
+                  trabalho. Se a opção não aparecer, você pode usar o InvestLab
+                  pelo navegador normalmente.
+                </p>
+              </div>
+              <ol
+                aria-label="Três etapas para conectar o InvestLab"
+                className="grid gap-3 xl:grid-cols-3"
+              >
                 {connectionSteps.map((step, index) => (
                   <li
                     key={step.title}
@@ -260,11 +272,29 @@ export function McpDocumentation({ endpoint }: { endpoint: string }) {
                     >
                       {index + 1}
                     </span>
-                    <div>
+                    <div className="min-w-0">
                       <h3 className="font-semibold text-foreground">
                         {step.title}
                       </h3>
-                      <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-medium text-primary">
+                        {step.trail.map((label, position) => (
+                          <span
+                            key={label}
+                            className="inline-flex min-w-0 items-center gap-1.5"
+                          >
+                            {position > 0 && (
+                              <ArrowRight
+                                aria-hidden="true"
+                                className="size-3 shrink-0"
+                              />
+                            )}
+                            <span className="rounded-md bg-primary/10 px-2 py-1 break-words">
+                              {label}
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                      <p className="mt-2 text-sm leading-6 text-muted-foreground">
                         {step.description}
                       </p>
                     </div>
@@ -295,6 +325,56 @@ export function McpDocumentation({ endpoint }: { endpoint: string }) {
                 <p className="mt-4 text-sm leading-6 text-muted-foreground">
                   Este endereço é da implantação pública. Para testar uma
                   instância local no ChatGPT, selecione a opção Tunnel.
+                </p>
+              </section>
+              <section
+                aria-labelledby="mcp-chatgpt-permissions-title"
+                className="space-y-3"
+              >
+                <h3
+                  id="mcp-chatgpt-permissions-title"
+                  className="text-lg font-semibold text-foreground"
+                >
+                  O que a conexão pode fazer?
+                </h3>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <Card className="border-border/70">
+                    <CardContent className="space-y-2 p-4">
+                      <h4 className="flex items-center gap-2 font-semibold">
+                        <LockKeyhole
+                          aria-hidden="true"
+                          className="size-4 text-primary"
+                        />
+                        Consultar · padrão
+                      </h4>
+                      <p className="text-sm leading-6 text-muted-foreground">
+                        Consulte gastos, carteira e metas da sua própria conta.
+                        Para registrar um gasto novo, use Finanças no InvestLab.
+                      </p>
+                    </CardContent>
+                  </Card>
+                  <Card className="border-border/70">
+                    <CardContent className="space-y-2 p-4">
+                      <h4 className="flex items-center gap-2 font-semibold">
+                        <ShieldCheck
+                          aria-hidden="true"
+                          className="size-4 text-primary"
+                        />
+                        Alterar · opcional
+                      </h4>
+                      <p className="text-sm leading-6 text-muted-foreground">
+                        Só autorize escrita se o ChatGPT oferecer essa opção e o
+                        InvestLab mostrar a permissão. Pode alterar posições
+                        manuais e metas ou registrar saldos observados. Não
+                        compra, vende nem movimenta dinheiro.
+                      </p>
+                    </CardContent>
+                  </Card>
+                </div>
+                <p className="text-sm leading-6 text-muted-foreground">
+                  Se a ação de cadastro não aparecer, continue pela consulta ou
+                  use o site. Atualizar a lista de ferramentas, por si só, não
+                  concede escrita.
                 </p>
               </section>
               <Link

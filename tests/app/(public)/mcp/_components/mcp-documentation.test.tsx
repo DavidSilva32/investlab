@@ -84,14 +84,37 @@ describe("McpDocumentation", () => {
     selectTab(/Conectar ao ChatGPT/);
 
     const setupPanel = screen.getByRole("tabpanel");
-    const orderedSteps = within(setupPanel).getByRole("list");
+    const orderedSteps = within(setupPanel).getByRole("list", {
+      name: "Três etapas para conectar o InvestLab",
+    });
     for (const step of [
-      "Abra a área de conectores",
-      "Copie os dados do InvestLab",
-      "Escolha OAuth e autorize",
+      "Adicione o InvestLab",
+      "Preencha e autorize",
+      "Faça a primeira consulta",
     ]) {
       expect(within(orderedSteps).getByText(step)).toBeTruthy();
     }
+    expect(
+      within(orderedSteps).getByText("Add custom MCP server"),
+    ).toBeTruthy();
+    expect(within(orderedSteps).getByText("@InvestLab")).toBeTruthy();
+    expect(
+      within(setupPanel).getByText(/Business, Enterprise e Edu/),
+    ).toBeTruthy();
+    expect(
+      within(setupPanel).getByRole("heading", { name: "Consultar · padrão" }),
+    ).toBeTruthy();
+    expect(
+      within(setupPanel).getByRole("heading", { name: "Alterar · opcional" }),
+    ).toBeTruthy();
+    expect(
+      within(setupPanel).getByText(
+        /Para registrar um gasto novo, use Finanças no InvestLab/,
+      ),
+    ).toBeTruthy();
+    expect(
+      within(setupPanel).getByText(/por si só, não concede escrita/),
+    ).toBeTruthy();
     expect(within(setupPanel).getByText(publicMcpEndpoint)).toBeTruthy();
     expect(
       within(setupPanel).getByText("Nome do servidor (Name)"),
