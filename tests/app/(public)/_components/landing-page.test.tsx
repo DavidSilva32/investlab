@@ -29,5 +29,10 @@ it("tells a single short product story using labeled example charts without pret
   expect(screen.getByText("70% da meta")).toBeTruthy();
   expect(screen.getByText("Histórico realizado")).toBeTruthy();
   expect(screen.getByText("Evolução patrimonial")).toBeTruthy();
+  expect(screen.getByText("Fundamentos anuais")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Receita" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Lucro líquido" })).toBeTruthy();
+  expect(screen.getByText("R$ 120 mi em 2025")).toBeTruthy();
+  expect(screen.getByText("R$ 18 mi em 2025")).toBeTruthy();
   expect(screen.getByText("Histórico de preço de fechamento")).toBeTruthy();
 });

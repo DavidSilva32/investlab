@@ -15,6 +15,12 @@ const reais = new Intl.NumberFormat("pt-BR", {
   maximumFractionDigits: 0,
 });
 
+const annualFundamentals = [
+  { label: "Receita", values: [92, 110, 120] },
+  { label: "Lucro líquido", values: [12, 15, 18] },
+];
+const annualLabels = ["2023", "2024", "2025"];
+
 function ProductStory() {
   return (
     <div id="beneficios">
@@ -164,8 +170,41 @@ function ProductStory() {
             <p>Consulte cotações e fundamentos no InvestLab.</p>
           </div>
           <figure className={styles.chartPanel}>
-            <figcaption>Histórico de preço de fechamento</figcaption>
-            <p className={styles.instrument}>Empresa de exemplo · jan–jun</p>
+            <figcaption>Fundamentos anuais</figcaption>
+            <p className={styles.instrument}>Empresa de exemplo</p>
+            <div className={styles.fundamentals}>
+              {annualFundamentals.map(({ label, values }) => {
+                const maxValue = Math.max(...values);
+                return (
+                  <section
+                    key={label}
+                    aria-label={label}
+                    className={styles.metric}
+                  >
+                    <h4>{label}</h4>
+                    <p>R$ {values[2]} mi em 2025</p>
+                    <ul
+                      aria-label={`${label} por ano`}
+                      className={styles.metricBars}
+                    >
+                      {values.map((value, index) => (
+                        <li key={annualLabels[index]}>
+                          <div
+                            aria-hidden="true"
+                            style={{ height: `${(value / maxValue) * 84}%` }}
+                          />
+                          <span>{annualLabels[index]}</span>
+                          <span className="sr-only">: R$ {value} milhões</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })}
+            </div>
+            <p className={styles.secondaryChart}>
+              Histórico de preço de fechamento
+            </p>
             <div className={styles.pricePlot}>
               <span aria-hidden="true">R$ 32</span>
               <span aria-hidden="true">R$ 28</span>

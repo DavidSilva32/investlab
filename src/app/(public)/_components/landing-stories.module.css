@@ -202,6 +202,59 @@
   color: #c3d4e8;
   font-size: 0.83rem;
 }
+.fundamentals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(0.65rem, 2vw, 1.2rem);
+}
+.metric {
+  padding-block: 0.55rem;
+  border-block-start: 1px solid #aac4e040;
+}
+.metric h4 {
+  font-size: 0.78rem;
+  font-weight: 670;
+}
+.metric > p {
+  color: #a4f0d3;
+  font-size: clamp(0.8rem, 1.45vw, 1.1rem);
+  font-weight: 700;
+}
+.metricBars {
+  display: flex;
+  gap: 0.35rem;
+  margin-top: 0.2rem;
+  color: #c3d4e8;
+  font-size: 0.65rem;
+}
+.metricBars li {
+  display: grid;
+  width: 33.3%;
+  height: clamp(2.7rem, 5.25vw, 4.1rem);
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
+  align-items: end;
+}
+.metricBars li > div {
+  width: min(70%, 2rem);
+  transform-origin: bottom;
+  border-radius: 0.2rem 0.2rem 0 0;
+  background: #a4f0d3;
+}
+.metric:nth-child(2) .metricBars li > div {
+  background: #9aaeca;
+}
+.secondaryChart {
+  margin-top: 0.9rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #aac4e040;
+  color: #d9e7f5;
+  font-size: 0.8rem;
+  font-weight: 670;
+}
+.company .pricePlot {
+  height: clamp(5.5rem, 11vw, 8rem);
+}
 .reserve {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -287,6 +340,14 @@
       animation: fill-column linear both;
       animation-timeline: view();
       animation-range: entry 0% cover 35%;
+    }
+    .metricBars li > div {
+      animation: fill-column linear both;
+      animation-timeline: view();
+      animation-range: entry 3% cover 35%;
+    }
+    .metric:nth-child(2) .metricBars li > div {
+      animation-range: entry 12% cover 45%;
     }
     .priceStroke {
       animation: reveal-flow linear both;
