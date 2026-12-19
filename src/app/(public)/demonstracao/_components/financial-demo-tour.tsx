@@ -12,6 +12,13 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const demoIncome = 5_000;
@@ -158,7 +165,9 @@ export function FinancialDemoTour() {
                     <dt className="text-sm text-muted-foreground">
                       Resultado do mês
                     </dt>
-                    <dd className="mt-1 font-semibold text-primary tabular-nums">
+                    <dd
+                      className={`mt-1 font-semibold tabular-nums ${leftover < 0 ? "text-destructive" : "text-primary"}`}
+                    >
                       {formatMoney(leftover)}
                     </dd>
                   </div>
@@ -214,20 +223,26 @@ export function FinancialDemoTour() {
                     </div>
                     <div className="min-w-0 space-y-1.5">
                       <Label htmlFor="demo-expense-category">Categoria</Label>
-                      <select
-                        id="demo-expense-category"
-                        className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      <Select
                         value={expenseCategory}
-                        onChange={(event) =>
-                          setExpenseCategory(
-                            event.target.value as ExpenseCategory,
-                          )
+                        onValueChange={(value) =>
+                          setExpenseCategory(value as ExpenseCategory)
                         }
                       >
-                        {spendingCategories.map(({ name }) => (
-                          <option key={name}>{name}</option>
-                        ))}
-                      </select>
+                        <SelectTrigger
+                          id="demo-expense-category"
+                          className="min-h-11"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {spendingCategories.map(({ name }) => (
+                            <SelectItem key={name} value={name}>
+                              {name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
                   </div>
                   {expenseError && (
@@ -319,7 +334,8 @@ export function FinancialDemoTour() {
                 </Button>
               </div>
               <p className="sr-only" role="status">
-                Sobra no mês: {formatMoney(leftover)}.
+                {leftover < 0 ? "Faltam no mês:" : "Sobra no mês:"}{" "}
+                {formatMoney(Math.abs(leftover))}.
               </p>
             </TabsContent>
             <TabsContent value="reserve" className="mt-4">
