@@ -5,35 +5,56 @@ import { FinancialDemoTour } from "./_components/financial-demo-tour";
 import { PortfolioDemo } from "./_components/portfolio-demo";
 import { PlannerDemo } from "./_components/planner-demo";
 import { publicPageMetadata } from "@/lib/public-seo";
+import styles from "./demo-page.module.css";
 
 export const metadata = publicPageMetadata("/demonstracao");
 
 export default function DemoPage() {
   return (
-    <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
-      <Link
-        href="/apresentacao"
-        className="inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    <main>
+      <section
+        id="investlab-hero"
+        className={styles.intro}
+        aria-labelledby="demo-heading"
       >
-        <ArrowLeft aria-hidden="true" className="size-4" />
-        Voltar à landing page
-      </Link>
-
-      <div className="mt-7 flex flex-col gap-5 border-b border-border pb-7 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="inline-flex items-center gap-2 text-sm font-medium text-primary">
+        <div className={styles.shell}>
+          <Link href="/apresentacao" className={styles.back}>
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            Voltar à landing page
+          </Link>
+          <p className={styles.eyebrow}>
             <ChartNoAxesCombined aria-hidden="true" className="size-4" />
             Prévia interativa · não usa seus dados
           </p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-            Experimente organizar seu mês.
-          </h1>
-          <p className="mt-3 max-w-3xl text-base leading-7 text-muted-foreground">
+          <h1 id="demo-heading">Experimente organizar seu mês.</h1>
+          <p className={styles.lede}>
             Lance uma compra, explore a carteira ou prepare uma reunião sem
             criar conta.
           </p>
+          <nav
+            aria-label="Escolha por onde começar"
+            className={styles.shortcuts}
+          >
+            <a href="#visita-financeira" className={styles.primary}>
+              Começar pelo meu mês <ArrowRight aria-hidden="true" size={16} />
+            </a>
+            <a href="#explorar-demonstracao">Ver carteira</a>
+            <a href="#mesa-do-planejador">Sou planejador financeiro</a>
+          </nav>
         </div>
-        <div className="flex shrink-0 flex-col gap-2 sm:items-end">
+      </section>
+
+      <div className={`${styles.shell} ${styles.workbench}`}>
+        <FinancialDemoTour />
+        <PlannerDemo />
+        <section
+          id="explorar-demonstracao"
+          aria-label="Explore a carteira"
+          className="scroll-mt-4"
+        >
+          <PortfolioDemo />
+        </section>
+        <div className={styles.account}>
           <Button asChild variant="outline" className="min-h-11">
             <Link href="/cadastro">
               Criar conta beta gratuita <ArrowRight aria-hidden="true" />
@@ -44,16 +65,6 @@ export default function DemoPage() {
           </Button>
         </div>
       </div>
-
-      <FinancialDemoTour />
-      <PlannerDemo />
-      <section
-        id="explorar-demonstracao"
-        aria-label="Explore a carteira"
-        className="scroll-mt-4"
-      >
-        <PortfolioDemo />
-      </section>
     </main>
   );
 }
