@@ -4,12 +4,16 @@ import { LandingHeroSection } from "./landing-hero-section";
 import { LandingLearningSection } from "./landing-learning-section";
 import styles from "./landing-stories.module.css";
 
-const allocation = [
-  { label: "Renda fixa", value: 40, color: "#96f0ca" },
-  { label: "ETFs internacionais", value: 30, color: "#71b7ff" },
-  { label: "Fundos imobiliários", value: 20, color: "#adaaff" },
-  { label: "Sem destino", value: 10, color: "#6f859f" },
+const monthlyHistory = [
+  { label: "Out", income: 4_850, expenses: 4_380 },
+  { label: "Nov", income: 5_000, expenses: 4_040 },
+  { label: "Dez", income: 5_000, expenses: 4_200 },
 ];
+const reais = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+  maximumFractionDigits: 0,
+});
 
 function ProductStory() {
   return (
@@ -24,51 +28,34 @@ function ProductStory() {
             <h3 id="scene-month">Entenda seu mês</h3>
             <p>Do que entrou ao que sobrou.</p>
           </div>
-          <figure className={styles.flow}>
-            <figcaption>O caminho do dinheiro</figcaption>
-            <div className={styles.flowBody}>
-              <div className={styles.flowIn}>
-                <span>Entradas</span>
-                <strong>R$ 5.000</strong>
-              </div>
-              <svg
-                className={styles.flowArt}
-                aria-hidden="true"
-                viewBox="0 0 340 150"
-                preserveAspectRatio="none"
-              >
-                <defs>
-                  <linearGradient id="month-expenses">
-                    <stop stopColor="#126d69" />
-                    <stop offset="1" stopColor="#6192ab" />
-                  </linearGradient>
-                  <linearGradient id="month-left">
-                    <stop stopColor="#16897b" />
-                    <stop offset="1" stopColor="#30b288" />
-                  </linearGradient>
-                </defs>
-                <path
-                  className={styles.flowBand}
-                  fill="url(#month-expenses)"
-                  d="M0 47 C155 47 175 8 340 8 L340 78 C175 78 155 117 0 117Z"
-                />
-                <path
-                  className={styles.flowBand}
-                  fill="url(#month-left)"
-                  d="M0 117 C155 117 175 129 340 129 L340 143 C175 143 155 131 0 131Z"
-                />
-              </svg>
-              <div className={styles.flowOut}>
-                <div>
-                  <span>Saídas</span>
-                  <strong>R$ 4.200</strong>
-                </div>
-                <div>
-                  <span>Sobrou</span>
-                  <strong className={styles.leftover}>R$ 800</strong>
-                </div>
-              </div>
+          <figure className={styles.chartPanel}>
+            <figcaption>Histórico realizado</figcaption>
+            <div className={styles.monthSummary}>
+              <p>Resultado em dezembro</p>
+              <strong>R$ 800</strong>
             </div>
+            <div className={styles.seriesLegend}>
+              <span>Entradas</span>
+              <span>Saídas</span>
+            </div>
+            <ul
+              className={styles.monthBars}
+              aria-label="Entradas e saídas por mês"
+            >
+              {monthlyHistory.map(({ label, income, expenses }) => (
+                <li key={label}>
+                  <div className={styles.pair} aria-hidden="true">
+                    <span style={{ height: `${income / 55}%` }} />
+                    <span style={{ height: `${expenses / 55}%` }} />
+                  </div>
+                  <p>{label}</p>
+                  <span className="sr-only">
+                    Entradas {reais.format(income)}. Saídas{" "}
+                    {reais.format(expenses)}.
+                  </span>
+                </li>
+              ))}
+            </ul>
             <details className={styles.explain}>
               <summary>
                 Como chegamos a esse valor{" "}
@@ -91,82 +78,142 @@ function ProductStory() {
           <div className={styles.copy}>
             <p className={styles.kicker}>02 / Sua carteira</p>
             <h3 id="scene-portfolio">Enxergue sua carteira</h3>
-            <p>Veja onde está o que você já investiu.</p>
+            <p>Acompanhe o patrimônio mês a mês e veja o avanço da reserva.</p>
           </div>
-          <figure className={styles.composition}>
-            <figcaption>Valor em posições</figcaption>
-            <p className={styles.bigValue}>R$ 46.000</p>
-            <div className={styles.stack} aria-hidden="true">
-              {allocation.map(({ label, value, color }) => (
-                <span
-                  key={label}
-                  style={{ flex: value, backgroundColor: color }}
-                />
-              ))}
+          <figure className={styles.chartPanel}>
+            <figcaption>Evolução patrimonial</figcaption>
+            <div className={styles.monthSummary}>
+              <p>Patrimônio conhecido em junho</p>
+              <strong>R$ 46.000</strong>
             </div>
-            <dl className={styles.assetList}>
-              {allocation.map(({ label, value, color }) => (
-                <div key={label}>
-                  <dt>
-                    <span
-                      aria-hidden="true"
-                      style={{ backgroundColor: color }}
-                    />
-                    {label}
-                  </dt>
-                  <dd>{value}%</dd>
+            <div className={styles.pricePlot}>
+              <span aria-hidden="true">R$ 60 mil</span>
+              <span aria-hidden="true">R$ 30 mil</span>
+              <span aria-hidden="true">R$ 0</span>
+              <svg
+                className={styles.priceArt}
+                viewBox="0 0 480 144"
+                preserveAspectRatio="none"
+                role="img"
+                aria-label="Janeiro 32 mil reais, fevereiro 51 mil, março 36 mil, abril 49 mil, maio 37 mil, junho 46 mil"
+              >
+                <defs>
+                  <linearGradient
+                    id="public-portfolio-area"
+                    x1="0"
+                    x2="0"
+                    y1="0"
+                    y2="1"
+                  >
+                    <stop stopColor="#91eacb" stopOpacity="0.36" />
+                    <stop offset="1" stopColor="#91eacb" stopOpacity="0.02" />
+                  </linearGradient>
+                </defs>
+                <path
+                  stroke="#aac4e0"
+                  strokeOpacity="0.22"
+                  d="M0 18H480 M0 71H480 M0 124H480"
+                />
+                <g className={styles.priceStroke} data-chart-reveal>
+                  <path
+                    fill="url(#public-portfolio-area)"
+                    d="M0 67 C34 67 62 34 96 34 S158 60 192 60 S254 37 288 37 S350 59 384 59 S446 43 480 43 V124H0Z"
+                  />
+                  <path
+                    fill="none"
+                    stroke="#99f3d3"
+                    strokeWidth="2.5"
+                    vectorEffect="non-scaling-stroke"
+                    d="M0 67 C34 67 62 34 96 34 S158 60 192 60 S254 37 288 37 S350 59 384 59 S446 43 480 43"
+                  />
+                </g>
+              </svg>
+            </div>
+            <p className={styles.priceAxis} aria-hidden="true">
+              <span>Jan</span>
+              <span>Fev</span>
+              <span>Mar</span>
+              <span>Abr</span>
+              <span>Mai</span>
+              <span>Jun</span>
+            </p>
+            <div className={styles.reserve}>
+              <div>
+                <p>Reserva de emergência</p>
+                <strong>R$ 12.600</strong> de R$ 18.000
+              </div>
+              <div>
+                <p>70% da meta</p>
+                <div className={styles.reserveTrack} aria-hidden="true">
+                  <span />
                 </div>
-              ))}
-            </dl>
+              </div>
+            </div>
           </figure>
         </div>
       </article>
 
       <article
-        className={`${styles.scene} ${styles.goal}`}
-        aria-labelledby="scene-goal"
+        className={`${styles.scene} ${styles.company}`}
+        aria-labelledby="scene-company"
       >
         <div className={styles.frame}>
           <div className={styles.copy}>
-            <p className={styles.kicker}>03 / Seu próximo passo</p>
-            <h3 id="scene-goal">Transforme metas em plano</h3>
-            <p>Saiba quanto já guardou e o que falta.</p>
+            <p className={styles.kicker}>03 / Análise de empresas</p>
+            <h3 id="scene-company">Antes do preço, entenda a empresa.</h3>
+            <p>Consulte cotações e fundamentos no InvestLab.</p>
           </div>
-          <figure className={styles.goalArt}>
-            <div className={styles.ring}>
-              <svg aria-hidden="true" viewBox="0 0 220 220">
-                <circle
-                  cx="110"
-                  cy="110"
-                  r="96"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeOpacity="0.16"
-                  strokeWidth="15"
+          <figure className={styles.chartPanel}>
+            <figcaption>Histórico de preço de fechamento</figcaption>
+            <p className={styles.instrument}>Empresa de exemplo · jan–jun</p>
+            <div className={styles.pricePlot}>
+              <span aria-hidden="true">R$ 32</span>
+              <span aria-hidden="true">R$ 28</span>
+              <span aria-hidden="true">R$ 24</span>
+              <svg
+                className={styles.priceArt}
+                viewBox="0 0 480 144"
+                preserveAspectRatio="none"
+                role="img"
+                aria-label="Linha ilustrativa de fechamentos entre janeiro e junho, em escala de 24 a 32 reais"
+              >
+                <defs>
+                  <linearGradient
+                    id="public-close-area"
+                    x1="0"
+                    x2="0"
+                    y1="0"
+                    y2="1"
+                  >
+                    <stop stopColor="#91eacb" stopOpacity="0.36" />
+                    <stop offset="1" stopColor="#91eacb" stopOpacity="0.02" />
+                  </linearGradient>
+                </defs>
+                <path
+                  stroke="#aac4e0"
+                  strokeOpacity="0.22"
+                  d="M0 18H480 M0 71H480 M0 124H480"
                 />
-                <circle
-                  className={styles.ringFill}
-                  cx="110"
-                  cy="110"
-                  r="96"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="15"
-                  strokeLinecap="round"
-                  pathLength="100"
-                  strokeDasharray="70 100"
-                  transform="rotate(-90 110 110)"
-                />
+                <g className={styles.priceStroke}>
+                  <path
+                    fill="url(#public-close-area)"
+                    d="M0 98 C31 98 53 52 96 52 S144 82 192 82 S240 28 288 28 S336 70 384 70 S438 43 480 43 V144H0Z"
+                  />
+                  <path
+                    fill="none"
+                    stroke="#99f3d3"
+                    strokeWidth="2.5"
+                    vectorEffect="non-scaling-stroke"
+                    d="M0 98 C31 98 53 52 96 52 S144 82 192 82 S240 28 288 28 S336 70 384 70 S438 43 480 43"
+                  />
+                </g>
               </svg>
-              <p>
-                <strong>70%</strong> da meta
-              </p>
             </div>
-            <figcaption>
-              <p className={styles.goalName}>Reserva de emergência</p>
-              <p className={styles.goalValue}>R$ 12.600</p>
-              <p>de R$ 18.000</p>
-            </figcaption>
+            <p className={styles.priceAxis} aria-hidden="true">
+              <span>Jan</span>
+              <span>Mar</span>
+              <span>Jun</span>
+            </p>
           </figure>
         </div>
       </article>

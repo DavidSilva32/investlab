@@ -10,7 +10,7 @@ it("tells a single short product story using labeled example charts without pret
   for (const name of [
     "Entenda seu mês",
     "Enxergue sua carteira",
-    "Transforme metas em plano",
+    "Antes do preço, entenda a empresa.",
   ]) {
     expect(screen.getByRole("heading", { name })).toBeTruthy();
   }
@@ -26,5 +26,8 @@ it("tells a single short product story using labeled example charts without pret
   expect(screen.getByText("Como chegamos a esse valor")).toBeTruthy();
   expect(screen.getByText("Recebi um convite")).toBeTruthy();
   expect(screen.getByText("R$ 46.000")).toBeTruthy();
-  expect(screen.getByText("70%")).toBeTruthy();
+  expect(screen.getByText("70% da meta")).toBeTruthy();
+  expect(screen.getByText("Histórico realizado")).toBeTruthy();
+  expect(screen.getByText("Evolução patrimonial")).toBeTruthy();
+  expect(screen.getByText("Histórico de preço de fechamento")).toBeTruthy();
 });

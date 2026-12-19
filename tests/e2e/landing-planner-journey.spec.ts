@@ -105,11 +105,12 @@ for (const width of [320, 1440]) {
       await expect(
         page.getByText("Veja como funciona · Valores ilustrativos"),
       ).toBeVisible();
-      await expect(page.getByText("70%", { exact: true })).toBeVisible();
+      await expect(
+        page.getByText("70% da meta", { exact: true }),
+      ).toBeVisible();
       const bar = page
         .getByRole("article", { name: "Enxergue sua carteira" })
-        .locator("figure > div")
-        .first();
+        .locator("[data-chart-reveal]");
       await expect(bar).toHaveCSS("animation-name", "none");
       const lessons = page.locator("#aprender video");
       await expect(lessons).toHaveCount(2);
@@ -143,8 +144,7 @@ test("explains the month by keyboard and animates the chart only during scrollin
   ).toBeHidden();
   const stack = page
     .getByRole("article", { name: "Enxergue sua carteira" })
-    .locator("figure > div")
-    .first();
+    .locator("[data-chart-reveal]");
   await stack.scrollIntoViewIfNeeded();
   await expect(stack).toHaveCSS("animation-timeline", "view()");
 });
@@ -190,4 +190,36 @@ test("serves both landing lessons, captions and covers to anonymous visitors", a
     expect(poster.ok()).toBe(true);
     expect(poster.headers()["content-type"]).toContain("image/webp");
   }
+});
+
+test("the demo guides both audiences without adding marketing scenes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 840 });
+  await page.goto("/demonstracao");
+  const nav = page.getByRole("navigation", {
+    name: "Escolha por onde começar",
+  });
+  await nav.getByRole("link", { name: "Começar pelo meu mês" }).click();
+  await expect(page).toHaveURL(/#visita-financeira$/);
+  const tour = page.locator("#visita-financeira");
+  await tour
+    .getByRole("button", { name: /Adicionar compra de mercado/ })
+    .click();
+  await expect(tour.getByText("R$ 700")).toBeVisible();
+  await nav.getByRole("link", { name: "Ver carteira" }).click();
+  await expect(page).toHaveURL(/#explorar-demonstracao$/);
+  await nav.getByRole("link", { name: "Sou planejador financeiro" }).click();
+  await expect(page).toHaveURL(/#mesa-do-planejador$/);
+  await expect(
+    page
+      .locator("#mesa-do-planejador")
+      .getByRole("button", { name: "Gerar resumo" }),
+  ).toBeVisible();
+  await expect(page.getByText("Histórico de preço de fechamento")).toHaveCount(
+    0,
+  );
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
 });

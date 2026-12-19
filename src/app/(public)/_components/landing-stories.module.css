@@ -33,19 +33,17 @@
   isolation: isolate;
 }
 .month {
-  background:
-    radial-gradient(ellipse at 80% 35%, #d7fff3, transparent 55%), #b3f1de;
-  color: #093832;
+  background: #0b1f33;
+  color: #eff6ff;
 }
 .portfolio {
   background:
-    radial-gradient(ellipse at 75% 20%, #254572, transparent 60%), #101d3b;
+    radial-gradient(ellipse at 78% 38%, #174553, transparent 60%), #09182d;
   color: #f0f5ff;
 }
-.goal {
-  background:
-    radial-gradient(ellipse at 75% 50%, #fff0d4, transparent 55%), #f9cf92;
-  color: #492c21;
+.company {
+  background: #0d2238;
+  color: #edf4ff;
 }
 .frame {
   display: grid;
@@ -67,62 +65,86 @@
   margin-top: 1.15rem;
   font-size: clamp(1rem, 1.8vw, 1.4rem);
 }
-.flow,
-.composition,
-.goalArt {
+.chartPanel {
   min-width: 0;
-}
-.flow {
-  padding: clamp(1rem, 3vw, 2.2rem);
-  border: 1px solid #4eac97;
+  padding: clamp(1rem, 3vw, 2.15rem);
+  border: 1px solid #8caac54a;
   border-radius: 1.6rem;
-  background: #eefff5;
-  box-shadow: 0 1.3rem 4rem #14584325;
+  background: #0e263c;
+  box-shadow: 0 1.3rem 4rem #06111c50;
+  font-variant-numeric: tabular-nums;
 }
-.flow figcaption,
-.composition figcaption {
+.chartPanel figcaption {
   font-size: 0.9rem;
-  font-weight: 650;
+  font-weight: 670;
 }
-.flowBody {
-  display: grid;
-  min-height: 9rem;
-  grid-template-columns: max-content minmax(0, 1fr) max-content;
-  align-items: center;
-  gap: clamp(0.25rem, 1vw, 0.8rem);
+.monthSummary {
+  margin-block: 0.75rem 0.9rem;
+  color: #bed3e6;
+  font-size: 0.8rem;
 }
-.flowArt {
-  width: 100%;
-  height: 8rem;
-  overflow: visible;
-}
-.flowIn span,
-.flowOut span,
-.flowIn strong,
-.flowOut strong {
+.monthSummary strong {
   display: block;
+  color: #a4f0d3;
+  font-size: clamp(1.8rem, 4.5vw, 4.1rem);
+  font-weight: 720;
+  letter-spacing: -0.055em;
+  line-height: 1.05;
 }
-.flowIn span,
-.flowOut span {
+.seriesLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+  margin-block: 0.5rem 0.6rem;
+  color: #d0dfef;
   font-size: 0.75rem;
 }
-.flowIn strong,
-.flowOut strong {
-  font-size: clamp(0.875rem, 2.2vw, 1.65rem);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+.seriesLegend span::before {
+  display: inline-block;
+  width: 0.54rem;
+  height: 0.54rem;
+  margin-right: 0.3rem;
+  border-radius: 50%;
+  background: #a4f0d3;
+  content: "";
 }
-.flowOut {
+.seriesLegend span:last-child::before {
+  background: #9aaeca;
+}
+.monthBars {
   display: grid;
-  min-height: 7.5rem;
-  align-content: space-between;
-  text-align: right;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0 0 0.8rem;
+  color: #d0dfef;
+  text-align: center;
+  font-size: 0.8rem;
 }
-.flowOut .leftover {
-  color: #06725c;
+.pair {
+  display: flex;
+  height: clamp(5.5rem, 16vw, 11rem);
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0.3rem;
+  margin-bottom: 0.3rem;
+  background: repeating-linear-gradient(
+    to top,
+    #aac4e030 0 1px,
+    transparent 1px 33.3%
+  );
+  border-bottom: 1px solid #aac4e030;
+}
+.pair span {
+  width: min(22%, 2.2rem);
+  transform-origin: bottom;
+  border-radius: 0.25rem 0.25rem 0 0;
+  background: #a4f0d3;
+}
+.pair span:last-child {
+  background: #9aaeca;
 }
 .explain {
-  border-top: 1px solid #add1c7;
+  border-top: 1px solid #aac4e040;
 }
 .explain summary {
   display: flex;
@@ -149,93 +171,60 @@
   font-size: 0.85rem;
   line-height: 1.55;
 }
-.composition {
-  padding-block: 1rem;
-  font-variant-numeric: tabular-nums;
-}
-.bigValue {
-  margin: 0.35rem 0 1.25rem;
-  font-size: clamp(2.75rem, 7.7vw, 7rem);
-  font-weight: 740;
-  letter-spacing: -0.075em;
-  line-height: 1;
-  white-space: nowrap;
-}
-.stack {
-  display: flex;
-  height: clamp(2.6rem, 7vw, 5.25rem);
-  gap: 0.28rem;
-  overflow: hidden;
-  border-radius: 0.9rem;
-}
-.assetList {
+.pricePlot {
   display: grid;
-  margin-top: 1.05rem;
-  gap: 0.55rem;
-}
-.assetList div,
-.assetList dt {
-  display: flex;
+  grid-template-columns: 3.75rem minmax(0, 1fr);
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  height: clamp(7.25rem, 17vw, 13.5rem);
   align-items: center;
-  gap: 0.55rem;
+  color: #c3d4e8;
+  font-size: 0.68rem;
 }
-.assetList div {
+.pricePlot > span {
+  grid-column: 1;
+}
+.priceArt {
+  width: 100%;
+  height: 100%;
+  grid-area: 1 / 2 / 4 / 3;
+  overflow: visible;
+}
+.priceAxis {
+  display: flex;
   justify-content: space-between;
-  padding-bottom: 0.4rem;
-  border-bottom: 1px solid #ffffff30;
+  gap: 0.16rem;
+  padding-inline-start: 3.75rem;
+  color: #c3d4e8;
+  font-size: 0.68rem;
 }
-.assetList dt {
-  font-size: 0.86rem;
+.instrument {
+  margin-block: 0.5rem 0.75rem;
+  color: #c3d4e8;
+  font-size: 0.83rem;
 }
-.assetList dt span {
-  width: 0.54rem;
-  height: 0.54rem;
-  flex: none;
-  border-radius: 50%;
-}
-.assetList dd {
-  font-weight: 700;
-}
-.goalArt {
+.reserve {
   display: grid;
-  justify-items: center;
-  gap: 1rem;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+  align-items: end;
+  margin-top: 1.2rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid #aac4e040;
+  color: #d4e3f0;
+  font-size: 0.76rem;
 }
-.ring {
-  position: relative;
-  width: min(100%, clamp(11rem, 23vw, 21rem));
-  aspect-ratio: 1;
-  color: #754427;
+.reserveTrack {
+  height: 0.32rem;
+  margin-top: 0.5rem;
+  border-radius: 1rem;
+  background: #435c70;
 }
-.ring svg {
-  position: absolute;
-  inset: 0;
-}
-.ring p {
-  text-align: center;
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  color: #492c21;
-  line-height: 1;
-}
-.ring p strong {
-  font-size: clamp(3rem, 7vw, 6rem);
-  letter-spacing: -0.07em;
-}
-.goalName {
-  margin-bottom: 0.4rem;
-  font-weight: 680;
-}
-.goalValue {
-  font-size: clamp(1.75rem, 4vw, 3.35rem);
-  font-weight: 740;
-  letter-spacing: -0.055em;
-  line-height: 1.05;
-  white-space: nowrap;
+.reserveTrack span {
+  display: block;
+  width: 70%;
+  height: inherit;
+  border-radius: inherit;
+  background: #a4f0d3;
 }
 .cta {
   background:
@@ -291,29 +280,18 @@
   .frame {
     grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
   }
-  .goalArt {
-    grid-template-columns: minmax(9rem, 1fr) auto;
-    align-items: center;
-    justify-items: start;
-    text-align: left;
-  }
 }
 @media (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) {
-    .flowBand {
+    .pair span {
+      animation: fill-column linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 35%;
+    }
+    .priceStroke {
       animation: reveal-flow linear both;
       animation-timeline: view();
-      animation-range: entry 2% cover 38%;
-    }
-    .stack {
-      animation: reveal-flow linear both;
-      animation-timeline: view();
-      animation-range: entry 2% cover 40%;
-    }
-    .ringFill {
-      animation: complete-reserve linear both;
-      animation-timeline: view();
-      animation-range: entry 4% cover 44%;
+      animation-range: entry 0% cover 40%;
     }
   }
 }
@@ -325,11 +303,11 @@
     clip-path: inset(0 0 0 0);
   }
 }
-@keyframes complete-reserve {
+@keyframes fill-column {
   from {
-    stroke-dasharray: 0 100;
+    transform: scaleY(0.08);
   }
   to {
-    stroke-dasharray: 70 100;
+    transform: scaleY(1);
   }
 }
